@@ -1,0 +1,38 @@
+// 앱 상태 한 곳. set 은 바뀐 값만 알린다. 매 프레임 바뀌는 timeMs 는 main.js 가 직접 고치고 알리지 않는다.
+export function createState(initial) {
+  const subs = new Set(), s = { ...initial }
+  s.set = patch => {
+    const changed = Object.keys(patch).filter(k => s[k] !== patch[k])
+    if (!changed.length) return
+    Object.assign(s, patch)
+    for (const f of subs) f(changed)
+  }
+  s.subscribe = f => { subs.add(f) }
+  return s
+}
+export const DEFAULTS = {
+  timeMs: 0, rate: 3600, playing: true, // rate: 실제 1초에 흐르는 시뮬레이션 초(음수는 거꾸로)
+  focusId: 'sun', view: 'free', // 'free' | 'surface'(천체와 함께 도는 카메라 + 고른 조명)
+  sizeScale: 1, distPower: 1, // 크기 배율(1=실제), 거리 압축 지수(1=실제, 작을수록 압축)
+  showOrbits: true, showLabels: true,
+  sunBand: 'visible', // 'visible' | '171' | '193' | '304'
+  covered: [], // 화면에서 패널이 가린 자리(px 사각형). timeMs 처럼 ui.js 가 직접 고치고 알리지 않는다.
+}
+
+export const hasFlow = id => id === 'jupiter' || id === 'saturn'
+const FLOW_RATE = 6 * 3600
+// 표면 시점으로 목성·토성을 보는 동안만 구름의 흐름이 보이는 속도로 올린다. 떠날 때까지 손대지 않았으면 되돌린다.
+export function boostRate(state) {
+  const wanted = () => state.view === 'surface' && hasFlow(state.focusId)
+  let on = wanted(), before = 0
+  state.subscribe(() => {
+    const size = Math.abs(state.rate), sign = Math.sign(state.rate)
+    if (on === wanted()) {
+      if (size !== FLOW_RATE) before = 0
+      return
+    }
+    on = !on
+    if (on) before = size < FLOW_RATE ? size : 0
+    if (before) state.set({ rate: sign * (on ? FLOW_RATE : before) })
+  })
+}

@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?xml-model href="http://pds.nasa.gov/pds4/pds/v1/PDS4_PDS_1B00.sch" schematypens="http://purl.oclc.org/dsdl/schematron" ?>
+<Product_Observational
+    xmlns="http://pds.nasa.gov/pds4/pds/v1"
+    xmlns:pds="http://pds.nasa.gov/pds4/pds/v1"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://pds.nasa.gov/pds4/pds/v1
+	http://pds.nasa.gov/pds4/pds/v1/PDS4_PDS_1B00.xsd">
+    <Identification_Area>
+        <logical_identifier>urn:nasa:pds:coiss_zonal_winds:data_derived:irzonal</logical_identifier>
+        <version_id>1.0</version_id>
+        <title>Saturn Zonal Winds Methane Absorption Band Observations</title>
+        <information_model_version>1.11.0.0</information_model_version>
+        <product_class>Product_Observational</product_class>
+    </Identification_Area>
+    <Observation_Area>
+        <Time_Coordinates>
+            <start_date_time>2004-09-06T12:00:00Z</start_date_time>
+            <stop_date_time>2009-01-12T12:00:00Z</stop_date_time>
+        </Time_Coordinates>
+        <Primary_Result_Summary>
+            <purpose>Science</purpose>
+            <processing_level>Derived</processing_level>
+      		<Science_Facets>
+                <domain>Atmosphere</domain>
+                <discipline_name>Atmospheres</discipline_name>
+      		    <facet1>Structure</facet1>
+      		</Science_Facets>
+        </Primary_Result_Summary>
+        <Investigation_Area>
+            <name>Cassini</name>
+            <type>Mission</type>
+            <Internal_Reference>
+                <lid_reference>urn:nasa:pds:context:investigation:mission.cassini-huygens</lid_reference>
+                <reference_type>data_to_investigation</reference_type>
+            </Internal_Reference>
+        </Investigation_Area>
+        <Observing_System>
+            <name>Observing system for Cassini Orbiter Imaging Science Subsystem</name>
+            <Observing_System_Component>
+                <name>Imaging Science Subsystem - Narrow Angle</name>
+                <type>Instrument</type>
+                <Internal_Reference>
+                    <lid_reference>urn:nasa:pds:context:instrument:issna.co</lid_reference>
+                    <reference_type>is_instrument</reference_type>
+                </Internal_Reference>
+            </Observing_System_Component>
+            <Observing_System_Component>
+                <name>Imaging Science Subsystem - Wide Angle</name>
+                <type>Instrument</type>
+                <Internal_Reference>
+                    <lid_reference>urn:nasa:pds:context:instrument:isswa.co</lid_reference>
+                    <reference_type>is_instrument</reference_type>
+                </Internal_Reference>
+            </Observing_System_Component>
+            <Observing_System_Component>
+                <name>Cassini Orbiter</name>
+                <type>Spacecraft</type>
+                <Internal_Reference>
+                    <lid_reference>urn:nasa:pds:context:instrument_host:spacecraft.co</lid_reference>
+                    <reference_type>is_instrument_host</reference_type>
+                </Internal_Reference>
+            </Observing_System_Component>
+        </Observing_System>
+        <Target_Identification>
+            <name>Saturn</name>
+            <type>Planet</type>
+            <Internal_Reference>
+                <lid_reference>urn:nasa:pds:context:target:planet.saturn</lid_reference>
+                <reference_type>data_to_target</reference_type>
+            </Internal_Reference>
+        </Target_Identification>
+    </Observation_Area>
+    <Reference_List>
+        <Internal_Reference>
+            <lid_reference>urn:nasa:pds:document:document_coiss_zonal_winds</lid_reference>
+            <reference_type>data_to_document</reference_type>
+        </Internal_Reference>
+    </Reference_List>
+    <File_Area_Observational>
+        <File>
+            <file_name>irzonal.csv</file_name>
+            <local_identifier>irzonal.CSV</local_identifier>
+            <creation_date_time>2011-02-09T12:00:00</creation_date_time>
+            <file_size unit="byte">17621</file_size>
+            <records>750</records>
+        </File>
+        <Table_Delimited>
+            <name>irzonal.table</name>
+            <local_identifier>irzonal</local_identifier>
+            <offset unit="byte">0</offset>
+            <object_length unit="byte">17621</object_length>
+            <parsing_standard_id>PDS DSV 1</parsing_standard_id>
+            <description>
+                Table contains an averaged mean zonal flow from
+                Cassini ISS intermediate (MT2, 727 nm) and strong
+                (MT3, 890 nm) methane absorption band filters.
+            </description>
+            <records>750</records>
+            <record_delimiter>Carriage-Return Line-Feed</record_delimiter>
+            <field_delimiter>Comma</field_delimiter>
+            <Record_Delimited>
+                <fields>5</fields>
+                <groups>0</groups>
+                <Field_Delimited>
+                    <name>Planetocentric Latitude</name>
+                    <field_number>1</field_number>
+                    <data_type>ASCII_Real</data_type>
+                    <unit>degree</unit>
+                    <description>
+                        Planetocentric Latitude
+                    </description>
+                </Field_Delimited>
+                <Field_Delimited>
+                    <name>Planetographic Latitude</name>
+                    <field_number>2</field_number>
+                    <data_type>ASCII_Real</data_type>
+                    <unit>degree</unit>
+                    <description>
+                        Planetographic Latitude
+                    </description>
+                </Field_Delimited>
+                <Field_Delimited>
+                    <name>u - Zonal Velocity</name>
+                    <field_number>3</field_number>
+                    <data_type>ASCII_Real</data_type>
+                    <unit>m/s</unit>
+                    <description>
+                        Averaged mean zonal flow from Cassini ISS
+                        intermediate (MT2, 727 nm) and strong
+                       (MT3, 890 nm) methane absorption band filters.
+                    </description>
+                </Field_Delimited>
+                <Field_Delimited>
+                    <name>Sigma-u</name>
+                    <field_number>4</field_number>
+                    <data_type>ASCII_Real</data_type>
+                    <unit>m/s</unit>
+                    <description>
+                       Error in zonal velocity
+                    </description>
+                </Field_Delimited>
+                <Field_Delimited>
+                    <name>Number of points</name>
+                    <field_number>5</field_number>
+                    <data_type>ASCII_Integer</data_type>
+                    <description>
+                        Number of points used in average
+                    </description>
+                </Field_Delimited>
+            </Record_Delimited>
+        </Table_Delimited>
+    </File_Area_Observational>
+</Product_Observational>

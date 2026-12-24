@@ -1,0 +1,15 @@
+{
+ "width": 4096,
+ "height": 2048,
+ "frames": 96,
+ "frameHours": 6,
+ "epochMs": 1789392660000,
+ "lon0Deg": 0,
+ "driftDegPerDay": 0,
+ "velocity": {
+  "file": "velocity.bin",
+  "width": 1024,
+  "height": 512
+ },
+ "credit": "Solar System Scope (CC BY 4.0, modified), NASA/ESA HST OPAL (PI Simon, CC BY 4.0), Cassini ISS zonal winds (Garcia-Melendo et al. 2011, NASA PDS 10.17189/1518962)"
+}

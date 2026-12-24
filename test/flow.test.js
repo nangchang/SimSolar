@@ -1,0 +1,71 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { Texture } from 'three'
+import { flowWeight, frameAt, framesToLoad, lonShift } from '../src/flow.js'
+import { upload } from '../src/upload.js'
+
+const H = 3600000
+const m = { epochMs: Date.UTC(2025, 0, 1), frameHours: 5, frames: 24, lon0Deg: 40, driftDegPerDay: -3.7 }
+const at = x => frameAt(m.epochMs + x * 5 * H, m)
+const near = (a, b, e = 1e-9) => assert.ok(Math.abs(a - b) < e, `${a} ≠ ${b}`)
+
+test('프레임 번호: 시작, 중간, 끝에서 처음으로, 기준 시각 이전', () => {
+  assert.deepEqual(at(0), { i: 0, j: 1, f: 0 })
+  assert.deepEqual(at(7.5), { i: 7, j: 8, f: 0.5 })
+  assert.deepEqual(at(23.25), { i: 23, j: 0, f: 0.25 })
+  assert.deepEqual(at(24), { i: 0, j: 1, f: 0 })
+  assert.deepEqual(at(-0.25), { i: 23, j: 0, f: 0.75 })
+  assert.deepEqual(at(-24), { i: 0, j: 1, f: 0 })
+  assert.deepEqual(at(-24.5), { i: 23, j: 0, f: 0.5 })
+  for (const ms of [Date.UTC(1900, 0, 1), Date.UTC(2100, 0, 1)]) {
+    const { i, j, f } = frameAt(ms, m)
+    assert.ok(i >= 0 && i < 24 && j === (i + 1) % 24 && f >= 0 && f < 1)
+  }
+})
+test('경도 이동: lon0 + drift × 일, 0~1로 접는다', () => {
+  near(lonShift(m.epochMs, m), 40 / 360)
+  near(lonShift(m.epochMs + 2 * 24 * H, m), (40 - 7.4) / 360)
+  near(lonShift(m.epochMs - 24 * H, m), 43.7 / 360)
+  near(lonShift(m.epochMs + 20 * 24 * H, m), (40 - 74 + 360) / 360)
+  for (const d of [-40000, 40000]) { const s = lonShift(m.epochMs + d * 24 * H, m); assert.ok(s >= 0 && s < 1) }
+})
+test('흐름의 몫: 속도의 크기만 보고 1에서 0으로 줄어든다', () => {
+  const w = perSec => flowWeight(perSec * 5 * 3600, m)
+  assert.equal(w(0), 1); assert.equal(w(3), 1); assert.equal(w(6), 0); assert.equal(w(1000), 0)
+  near(w(4.5), 0.5)
+  assert.equal(w(-4), w(4))
+  for (let k = 30; k < 60; k++) assert.ok(w((k + 1) / 10) < w(k / 10))
+})
+test('받을 순서: 지금 두 장 먼저, 다음은 시간이 흐르는 쪽', () => {
+  assert.deepEqual(framesToLoad(5, 3600, 24), [5, 6, 7, 8, 9])
+  assert.deepEqual(framesToLoad(5, 0, 24), [5, 6, 7, 8, 9])
+  assert.deepEqual(framesToLoad(5, -3600, 24), [5, 6, 4, 3, 2])
+  assert.deepEqual(framesToLoad(22, 1, 24), [22, 23, 0, 1, 2])
+  assert.deepEqual(framesToLoad(1, -1, 24), [1, 2, 0, 23, 22])
+  assert.deepEqual(framesToLoad(0, 1, 3), [0, 1, 2]) // 프레임이 적으면 겹치지 않는다
+})
+test('띠로 올리기: 두 장이 함께 올라가도 화면 한 번에 한 띠, 모든 행을 한 번씩, 밉맵은 마지막 띠에서만', async t => {
+  let frame = 0
+  globalThis.requestAnimationFrame = f => setImmediate(() => f(++frame))
+  t.after(() => { delete globalThis.requestAnimationFrame })
+  const log = [], renderer = { copyTextureToTexture: (src, tex, box, at) => log.push({ tex, frame, y0: box.min.y, y1: box.max.y, at: at.y, px: (box.max.x - box.min.x) * (box.max.y - box.min.y), mip: tex.mipmapsAutoUpdate, closed: src.image.closed }) }
+  const image = (width, height) => ({ width, height, closed: 0, close() { this.closed++ } })
+  const a = new Texture(), b = new Texture(), big = image(8192, 4096), odd = image(4096, 700)
+  await Promise.all([upload(renderer, a, big), upload(renderer, b, odd)])
+  assert.equal(new Set(log.map(l => l.frame)).size, log.length)
+  for (const [tex, img] of [[a, big], [b, odd]]) {
+    const mine = log.filter(l => l.tex === tex)
+    let y = 0
+    for (const l of mine) { assert.equal(l.y0, y); assert.equal(l.at, y); assert.ok(l.px <= 2 ** 20 && !l.closed); y = l.y1 }
+    assert.equal(y, img.height)
+    assert.deepEqual(mine.map(l => l.mip), mine.map((_, i) => i === mine.length - 1))
+    assert.equal(img.closed, 1)
+  }
+  const version = a.version
+  await upload(renderer, a, image(8192, 4096)) // 재사용할 때 자리를 다시 잡으면 그림이 지워진다
+  assert.equal(a.version, version)
+  const left = image(8192, 4096), before = log.length
+  await upload(renderer, new Texture(), left, () => log.length === before + 3) // 떠난 천체의 지도는 그만 올린다
+  assert.equal(log.length, before + 3)
+  assert.equal(left.closed, 1)
+})

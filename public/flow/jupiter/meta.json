@@ -1,0 +1,15 @@
+{
+ "width": 4096,
+ "height": 2048,
+ "frames": 96,
+ "frameHours": 6,
+ "epochMs": 1765452720000,
+ "lon0Deg": 38.2,
+ "driftDegPerDay": -0.36,
+ "velocity": {
+  "file": "velocity.bin",
+  "width": 1024,
+  "height": 512
+ },
+ "credit": "Solar System Scope (CC BY 4.0, modified), NASA/ESA HST OPAL (PI Simon, CC BY 4.0), HST WFCJ zonal winds (Tollefson et al. 2017, CC BY 4.0)"
+}

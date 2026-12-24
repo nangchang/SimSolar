@@ -1,0 +1,487 @@
+import * as THREE from 'three'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { BODIES, BODY } from './bodies.js'
+import { orbitPathKm, orientation } from './ephemeris.js'
+import { carry, clearLift, flightAt, gaze, hidden, turnTo, unwrap } from './flight.js'
+import { createBodyGeometry } from './geo.js'
+import { keepSunView, scaledPositionKm, scaledRadii, scaleRelative } from './scale.js'
+import { createAtmosphere, createRing, patchClouds, patchEarth, patchMatte, patchSaturn } from './shading.js'
+import { loadImage, upload } from './upload.js'
+
+const UNIT_KM = 1000, FOV = 45, TAN = Math.tan(FOV / 2 * Math.PI / 180)
+const FLY_MS = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1400
+const DAY = 864e5
+const PATH = 256, LINE = 400 // 궤도 한 바퀴의 표본 수, 화면에 그리는 꼭짓점 수
+const DOT_PX = 5, TAP_PX = 12
+const WHEEL_ZOOM = 2.5
+const NORMAL_MAPS = ['earth', 'moon', 'mars', 'mercury']
+const UP = new THREE.Vector3(0, 1, 0), IDENTITY = new THREE.Quaternion()
+
+// 황도 J2000 km → 화면 좌표. 배정도 배열로 두고 초점을 뺀 뒤에만 three.js 에 넣는다.
+const toScene = ([x, y, z]) => [x / UNIT_KM, z / UNIT_KM, -y / UNIT_KM]
+const minus = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+const clamp = THREE.MathUtils.clamp, smooth = THREE.MathUtils.smoothstep
+
+export function createScene({ canvas, state }) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true })
+  renderer.toneMapping = THREE.NeutralToneMapping
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(FOV)
+  const sunLight = new THREE.PointLight('#fff', Math.PI, 0, 0)
+  const ambient = new THREE.AmbientLight('#fff'), headLight = new THREE.DirectionalLight('#fff')
+  scene.add(camera, sunLight, ambient, headLight)
+
+  // ---- 텍스처: 자리마다 1×1 임시 지도를 넣어 두어 지도가 도착해도 셰이더를 다시 컴파일하지 않는다. ----
+  const slots = [] // { id, name, srgb, gray, apply, base }
+  function slot(id, name, fill, apply, { srgb = false, gray = false } = {}) {
+    const base = new THREE.DataTexture(new Uint8Array(fill), 1, 1)
+    if (srgb) base.colorSpace = THREE.SRGBColorSpace
+    base.needsUpdate = true
+    apply(base)
+    slots.push({ id, name, srgb, gray, apply, base })
+  }
+  // shortcut: 올린 뒤 원본을 버려 WebGL 컨텍스트를 잃으면 되살리지 못한다, 컨텍스트 복구를 지원할 때 다시 받는다
+  async function load(s, suffix = '', stale) {
+    const bitmap = await loadImage(`${import.meta.env.BASE_URL}textures/${s.name}${suffix}.${s.name === 'ring' ? 'png' : 'jpg'}`)
+    const t = new THREE.Texture()
+    if (s.srgb) t.colorSpace = THREE.SRGBColorSpace
+    if (s.gray) t.format = THREE.RedFormat // 8k 한 장이 178MB 에서 45MB 로 준다
+    if (s.name !== 'ring') t.wrapS = THREE.RepeatWrapping
+    if (s.name === 'stars') t.generateMipmaps = false, t.minFilter = THREE.LinearFilter
+    t.anisotropy = renderer.capabilities.getMaxAnisotropy()
+    if (suffix) await upload(renderer, t, bitmap, stale)
+    else { // 기본판은 (별 배경 말고는) 한 장에 약 2ms 다. 25장이 줄을 서면 첫 화면만 늦어진다.
+      t.image = bitmap
+      t.needsUpdate = true
+      renderer.initTexture(t)
+      bitmap.close()
+    }
+    return t
+  }
+
+  // ---- 천체 ----
+  const bodies = new Map(), items = []
+  for (const b of BODIES) {
+    const { id } = b, geometry = createBodyGeometry(b.radiusKm[1] / b.radiusKm[0])
+    const material = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 })
+    const mesh = new THREE.Mesh(geometry, material), spin = new THREE.Group(), group = new THREE.Group()
+    scene.add(group.add(spin.add(mesh)))
+    bodies.set(id, { group, spin, mesh })
+    const item = { id, b, group, spin, sun: { value: new THREE.Vector3(1, 0, 0) }, pos: null, r: 1, screen: {} }
+    items.push(item)
+    if (id === 'sun') {
+      material.color.set(0)
+      material.emissive.set(b.color)
+      material.emissiveIntensity = 1.6
+    } else {
+      const c = new THREE.Color(b.color).getHex()
+      slot(id, id, [c >> 16, c >> 8 & 255, c & 255, 255], t => { material.map = t }, { srgb: true })
+    }
+    if (id !== 'sun' && id !== 'earth') patchMatte(material)
+    if (NORMAL_MAPS.includes(id)) slot(id, id + '_normal', [128, 128, 255, 255], t => { material.normalMap = t })
+  }
+  const item = Object.fromEntries(items.map(i => [i.id, i])), even = { value: 0 }
+
+  const earth = bodies.get('earth'), earthMaterial = earth.mesh.material
+  slot('earth', 'earth_spec', [0, 0, 0, 255], t => { earthMaterial.roughnessMap = t }, { gray: true })
+  slot('earth', 'earth_night', [0, 0, 0, 255], t => { earthMaterial.emissiveMap = t }, { srgb: true })
+  earthMaterial.emissive.set('#fff')
+  patchEarth(earthMaterial, { sun: item.earth.sun, even })
+  const clouds = new THREE.Mesh(earth.mesh.geometry, new THREE.MeshStandardMaterial({ roughness: 1, transparent: true, depthWrite: false }))
+  slot('earth', 'earth_clouds', [0, 0, 0, 255], t => { clouds.material.alphaMap = t }, { gray: true })
+  patchClouds(clouds.material)
+  patchMatte(clouds.material)
+  clouds.scale.setScalar(1.004)
+  clouds.renderOrder = 1
+  earth.spin.add(clouds, createAtmosphere(earth.mesh.geometry, { sun: item.earth.sun, even }))
+
+  const saturn = bodies.get('saturn'), ringMap = { value: null }
+  slot('saturn', 'ring', [0, 0, 0, 0], t => { ringMap.value = t }, { srgb: true })
+  patchSaturn(saturn.mesh.material, { sun: item.saturn.sun, even, ring: ringMap })
+  saturn.spin.add(createRing({ sun: item.saturn.sun, even, ring: ringMap }))
+
+  // ---- 배경: 카메라를 따라다니는 안쪽 면. z 를 뒤집으면 uv 가 DESIGN.md 의 별 지도 식과 같아진다. ----
+  const stars = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32).scale(1, 1, -1),
+    new THREE.MeshBasicMaterial({ depthTest: false, depthWrite: false, toneMapped: false }))
+  stars.material.color.setScalar(0.7)
+  stars.renderOrder = -1
+  stars.frustumCulled = false
+  slot(null, 'stars', [0, 0, 0, 255], t => { stars.material.map = t }, { srgb: true })
+  scene.add(stars)
+
+  // ---- 태양의 빛무리와, 너무 작아 보이지 않는 천체의 점 ----
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: radialTexture([[0, 1], [0.12, 0.75], [0.3, 0.3], [0.6, 0.07], [1, 0]]), color: BODY.sun.color,
+    blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false,
+  }))
+  item.sun.group.add(glow)
+  const dots = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({
+    map: radialTexture([[0, 1], [0.7, 1], [1, 0]]), vertexColors: true, size: DOT_PX, sizeAttenuation: false,
+    transparent: true, depthWrite: false, toneMapped: false,
+  }))
+  const dotPos = new THREE.BufferAttribute(new Float32Array(3 * items.length), 3)
+  const dotColor = new THREE.BufferAttribute(new Float32Array(4 * items.length), 4)
+  items.forEach((it, i) => new THREE.Color(it.b.color).toArray(dotColor.array, 4 * i))
+  dots.geometry.setAttribute('position', dotPos).setAttribute('color', dotColor)
+  dots.frustumCulled = false
+  dots.renderOrder = 4
+  scene.add(dots)
+
+  // ---- 궤도선. 꼭짓점은 천체의 지금 위치에서 뺀 값이라 천체 가까이에서 가장 정밀하다. ----
+  for (const it of items) {
+    if (!it.b.parent) continue
+    const geometry = new THREE.BufferGeometry(), color = new THREE.Color(it.b.color), rgba = new Float32Array(4 * (LINE + 1))
+    // 지나온 쪽은 밝고 멀수록 흐리게, 나아갈 쪽은 흐리게
+    for (let j = 0; j <= LINE; j++) color.toArray(rgba, 4 * j), rgba[4 * j + 3] = 0.16 + 0.6 * (j <= LINE / 2 ? (2 * j / LINE) ** 2 : 0)
+    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * (LINE + 1)), 3))
+    geometry.setAttribute('color', new THREE.BufferAttribute(rgba, 4))
+    geometry.boundingSphere = new THREE.Sphere() // 비워 두면 처음 그린 날짜의 모양으로 정해져, 겹친 궤도선의 그리는 순서가 날짜마다 달라진다
+    it.line = new THREE.Line(geometry, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, toneMapped: false }))
+    it.line.frustumCulled = false
+    it.line.renderOrder = 3
+    it.group.add(it.line)
+    // 한 공전보다 짧게 나누면 빠른 재생에서 매 프레임 다시 계산하게 된다. 그 사이의 작은 차이는 drawOrbit 이 메운다.
+    it.quantum = Math.max(30, it.b.orbitDays ?? it.b.orbitYears * 365.25) * DAY
+  }
+  function drawOrbit(it, ms, opts) {
+    const step = Math.round(ms / it.quantum), n = PATH
+    if (it.step !== step) {
+      it.step = step
+      it.raw = orbitPathKm(it.id, step * it.quantum, n + 1) // 처음과 끝이 같은 점이라 하나를 버린다
+      it.path = null
+    }
+    if (!it.path) {
+      it.path = new Float64Array(3 * n)
+      for (let k = 0; k < n; k++) it.path.set(toScene(scaleRelative(it.id, it.raw.slice(3 * k, 3 * k + 3), opts)), 3 * k)
+    }
+    const p = it.path, c = minus(it.pos, item[it.b.parent].pos)
+    // 지금 위치에 가장 가까운 선분과 그 위의 자리 t
+    let best = Infinity, t = 0
+    for (let k = 0; k < n; k++) {
+      const a = 3 * k, b = 3 * ((k + 1) % n), dx = p[b] - p[a], dy = p[b + 1] - p[a + 1], dz = p[b + 2] - p[a + 2]
+      const ex = c[0] - p[a], ey = c[1] - p[a + 1], ez = c[2] - p[a + 2]
+      const f = clamp((ex * dx + ey * dy + ez * dz) / (dx * dx + dy * dy + dz * dz), 0, 1)
+      const d = (ex - f * dx) ** 2 + (ey - f * dy) ** 2 + (ez - f * dz) ** 2
+      if (d < best) best = d, t = k + f
+    }
+    const at = [0, 0, 0]
+    const sample = u => { // 닫힌 Catmull-Rom 곡선
+      const k = Math.floor(u), f = u - k, i = q => 3 * (((k + q) % n + n) % n), [a, b, d, e] = [i(-1), i(0), i(1), i(2)]
+      for (let x = 0; x < 3; x++) {
+        at[x] = p[b + x] + 0.5 * f * (p[d + x] - p[a + x] + f * (2 * p[a + x] - 5 * p[b + x] + 4 * p[d + x] - p[e + x]
+          + f * (3 * (p[b + x] - p[d + x]) + p[e + x] - p[a + x])))
+      }
+      return at
+    }
+    // 곡선이 지금 위치를 정확히 지나도록 차이 g 를 더한다. 천체에서 멀수록 줄어 반대편에서는 0 이다.
+    const g = minus(c, sample(t)), out = it.line.geometry.attributes.position
+    for (let j = 0; j <= LINE; j++) {
+      const x = 2 * j / LINE - 1, off = Math.sign(x) * Math.abs(x) ** 2.2 * n / 2, w = Math.cos(Math.PI * off / n) ** 2
+      sample(t + off)
+      for (let i = 0; i < 3; i++) out.array[3 * j + i] = at[i] - c[i] + g[i] * w
+    }
+    out.needsUpdate = true
+  }
+
+  // ---- 이름표. 끌기와 확대를 가로막지 않게 클릭은 pick 이 처리한다. ----
+  const labels = document.createElement('div')
+  labels.style.cssText = 'position:absolute;inset:0;overflow:hidden;pointer-events:none;color:#e8ecf4;font:500 12px/16px system-ui,sans-serif;text-shadow:0 0 3px #000,0 0 6px #000;user-select:none'
+  canvas.after(labels)
+  for (const it of items) {
+    it.label = document.createElement('div')
+    it.label.style.cssText = 'position:absolute;left:0;top:0;white-space:nowrap;visibility:hidden'
+    it.label.textContent = it.b.name
+    labels.append(it.label)
+    it.labelWidth = it.label.offsetWidth
+  }
+
+  // ---- 카메라: 조작은 기준틀(자유 시점은 화면 좌표, 표면 시점은 spin) 안의 rig 가 받고, 실제 카메라는 매번 기준틀 × rig 로 만든다. ----
+  const rig = new THREE.PerspectiveCamera(FOV), controls = new OrbitControls(rig, canvas)
+  controls.enablePan = false
+  controls.enableDamping = true
+  controls.zoomSpeed = WHEEL_ZOOM
+  let focus = null, view = state.view, frame = IDENTITY, fly = null, systemR = 1, width = 0, height = 0
+  let asked = null, home = null // asked: 초점은 그대로 두고 새로 잡을 구도, home: 표면 시점에서 처음 선 낮 쪽 자리(밤 쪽이었으면 null)
+  const changed = new Set(['sizeScale'])
+  state.subscribe(keys => { for (const k of keys) changed.add(k) })
+
+  const narrow = () => Math.min(1, width / height)
+  const others = it => items.filter(o => o !== it).map(o => ({ c: o.group.position.clone(), r: o.r }))
+  function frameBody(it) { // 화면 높이(좁으면 너비)의 1/3, 해가 비추는 쪽에서. 보름 무렵의 지구처럼 다른 천체가 앞을 가리면 옆으로 더 돈다.
+    const away = it.r / Math.sin(Math.atan(TAN * narrow() / 3)), rest = others(it)
+    const views = (it.id === 'sun' ? [0] : [0.6, -0.6, 1.2, -1.2]).map(turn => {
+      const dir = it.id === 'sun' ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(...it.pos).negate().normalize().applyAxisAngle(UP, turn)
+      dir.y += 0.3
+      return dir.setLength(away)
+    })
+    return views.find(eye => !hidden(eye, rest)) ?? views[0]
+  }
+  function frameSystem() { // 태양계 끝과 그 이름표가 양옆 패널 사이에 들어오게
+    const dir = new THREE.Vector3(0, 0.55, 1).normalize(), focal = height / 2 / TAN
+    const beside = state.covered.filter(r => r.top < height * 0.7 && r.bottom > height * 0.3)
+      .map(r => r.left > width / 2 ? r.left - width / 2 : r.right < width / 2 ? width / 2 - r.right : Infinity)
+    const half = Math.max(40, Math.min(width / 2, ...beside) - 26)
+    return dir.setLength(systemR * Math.max(Math.hypot(focal / half, dir.z), focal * dir.y / (height * 0.4) + dir.z))
+  }
+
+  function moveCamera(resize) {
+    const now = performance.now(), it = item[state.focusId], oldFrame = frame.clone()
+    const first = focus === null, moved = focus !== it.id, turned = view !== state.view
+    frame = state.view === 'surface' ? it.spin.quaternion : IDENTITY
+    const toFrame = frame.clone().invert()
+    // 같은 천체를 표면 시점으로 볼 때는 떠난 자리도 천체와 함께 돌려야 행성이 출렁이지 않는다(frame)
+    if (!first && (moved || asked || turned)) fly = { t0: now, id: focus, frame: !moved && state.view === 'surface' ? toFrame : null, pos: camera.position.clone(), quat: camera.quaternion.clone(), gap: null, lift: 0, rel: new THREE.Quaternion() }
+    const night = () => rig.position.dot(new THREE.Vector3(...it.pos)) > 0 // rig 가 화면 좌표일 때만
+    if (moved || asked) {
+      rig.position.copy((asked ?? frameBody)(it))
+      focus = it.id
+      if (moved) dropHi(), loadHi(it.id)
+    } else if (turned) {
+      const still = home && home.angleTo(rig.position) < 0.02
+      rig.position.applyQuaternion(oldFrame)
+      // 낮 쪽에 서서 손대지 않았는데 함께 도는 동안 밤 쪽으로 넘어갔으면 낮 쪽으로 돌아온다
+      if (state.view === 'free' && still && night()) rig.position.copy(frameBody(it).setLength(rig.position.length()))
+    } else if (resize) rig.position.setLength(resize(focus, rig.position.length()))
+    if (moved || asked || turned) {
+      const dark = night()
+      rig.position.applyQuaternion(toFrame)
+      home = dark ? null : rig.position.clone()
+    }
+    if (resize && fly) fly.pos.setLength(resize(fly.id, fly.pos.length()))
+    view = state.view
+    asked = null
+
+    controls.minDistance = it.r * 1.15
+    controls.maxDistance = 10 * systemR // 세로로 긴 화면에서 전체 보기에 필요한 거리(약 7배)보다 넉넉하게
+    controls.rotateSpeed = Math.min(1, 0.7 * (rig.position.length() / it.r - 1)) // 표면에 가까울수록 천천히
+    controls.update()
+    camera.position.copy(rig.position)
+    camera.quaternion.copy(rig.quaternion)
+    if (fly && now - fly.t0 >= FLY_MS) fly = null
+    if (fly) {
+      const s = smooth((now - fly.t0) / FLY_MS, 0, 1), left = fly.frame ?? toFrame, quat = fly.quat.clone().premultiply(left)
+      const from = new THREE.Spherical().setFromVector3(fly.pos.clone().add(new THREE.Vector3(...minus(item[fly.id].pos, it.pos))).applyQuaternion(left))
+      const to = new THREE.Spherical().setFromVector3(rig.position), start = fly.gap === null
+      fly.gap = unwrap(from.theta - to.theta, fly.gap ?? 0)
+      if (start) fly.lift = clearLift(from, to, fly.gap, others(it).map(o => ({ ...o, c: o.c.applyQuaternion(toFrame) })))
+      flightAt(from, to, fly.gap, fly.lift, s, camera.position)
+      // 시선은 앞의 절반 동안 새 초점으로 돌린다
+      const leave = fly.id === it.id ? carry(quat, new THREE.Vector3().setFromSpherical(from), camera.position) : quat
+      camera.quaternion.copy(turnTo(leave, gaze(camera.position), Math.min(1, 2 * s), fly.rel))
+    }
+    camera.position.applyQuaternion(frame)
+    camera.quaternion.premultiply(frame)
+
+    const gap = Math.min(...items.map(i => camera.position.distanceTo(i.group.position) - i.r))
+    camera.near = Math.max(1e-3, gap * 0.02)
+    camera.far = camera.position.length() + 3 * systemR
+    camera.aspect = width / height
+    camera.updateProjectionMatrix()
+    camera.updateMatrixWorld()
+  }
+
+  // ---- 화면에 비친 자리: 점, 이름표, 고르기가 함께 쓴다. ----
+  const v = new THREE.Vector3()
+  function project() {
+    const px = height / 2 / TAN
+    for (const it of items) {
+      const s = it.screen
+      v.copy(it.group.position).applyMatrix4(camera.matrixWorldInverse)
+      const d = v.length()
+      s.depth = -v.z
+      s.x = width / 2 + v.x / s.depth * px
+      s.y = height / 2 - v.y / s.depth * px
+      s.r = it.r * px / Math.sqrt(Math.max(d * d - it.r * it.r, 1e-12))
+      s.world = d / px // 화면 1px 의 길이
+      // 궤도가 화면에서 몇 px 안 되는 위성은 모행성 점에 합친다
+      const parent = item[it.b.parent]
+      s.away = it.id === focus || !parent?.b.parent ? Infinity : Math.hypot(...minus(it.pos, parent.pos)) / d * px
+      s.own = smooth(s.away, 14, 24)
+    }
+    for (const it of items) {
+      const s = it.screen
+      s.seen = s.depth > 0 && s.own > 0 && !items.some(({ screen: o }) =>
+        o !== s && o.r > 3 && o.depth > 0 && o.depth < s.depth && Math.hypot(o.x - s.x, o.y - s.y) < o.r)
+    }
+  }
+  function drawMarks() {
+    items.forEach((it, i) => {
+      // 점이 제 천체의 밤 쪽에 가려 구멍이 나지 않게 반지름만큼 카메라 쪽으로 당긴다
+      v.copy(camera.position).sub(it.group.position).setLength(it.r * 2).add(it.group.position).toArray(dotPos.array, 3 * i)
+      dotColor.array[4 * i + 3] = it.screen.own * (1 - smooth(it.screen.r, 1.5, 2.5))
+      it.spin.visible = it.screen.r > 0.5
+      if (it.line) {
+        it.line.visible = state.showOrbits && it.screen.own > 0
+        // 초점 천체에 다가가면 표면을 가로지르는 제 궤도선을 지운다
+        it.line.material.opacity = it.screen.own * (it.id === focus ? smooth(camera.position.length() / it.r, 3, 7) : 1)
+      }
+    })
+    dotPos.needsUpdate = dotColor.needsUpdate = true
+    // 멀리서는 화면 크기를 지키고, 태양이 크게 보이면 src/sun.js 의 코로나에 자리를 내준다
+    glow.scale.setScalar(Math.max(6 * item.sun.r, 64 * item.sun.screen.world))
+    glow.material.opacity = 1 - smooth(item.sun.screen.r, 25, 90)
+
+    const placed = []
+    for (const it of [...items].sort((a, b) => (b.id === focus) - (a.id === focus) || b.screen.r - a.screen.r)) {
+      const s = it.screen, w = it.labelWidth, x = s.x - w / 2, gap = Math.max(s.r, 3) + 4
+      const y = state.showLabels && s.seen && s.away > 50 && s.r < height * 0.3 && x >= 0 && x + w <= width
+        ? [s.y + gap, s.y - gap - 16].find(y => y >= 0 && y + 16 <= height
+          && !placed.some(p => x < p.x + p.w + 4 && p.x < x + w + 4 && y < p.y + 16 && p.y < y + 16)
+          && !state.covered.some(r => x < r.right && r.left < x + w && y < r.bottom && r.top < y + 16)) : undefined
+      it.box = y === undefined ? null : { x, y, w }
+      if (it.box) {
+        placed.push(it.box)
+        it.label.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`
+      }
+      it.label.style.visibility = it.box ? 'visible' : 'hidden'
+    }
+  }
+
+  // x, y: 캔버스 왼쪽 위에서 잰 CSS px. 없으면 null.
+  function pick(x, y) {
+    const inBox = items.find(({ box: b }) => b && x >= b.x - 4 && x <= b.x + b.w + 4 && y >= b.y && y <= b.y + 16)
+    if (inBox) return inBox.id
+    const seen = items.filter(i => i.screen.seen), away = i => Math.hypot(i.screen.x - x, i.screen.y - y)
+    const nearest = (list, key) => list.reduce((a, i) => a && key(a) <= key(i) ? a : i, null)
+    const hit = nearest(seen.filter(i => i.screen.r < TAP_PX && away(i) < TAP_PX), away)
+      ?? nearest(seen.filter(i => away(i) < i.screen.r), i => i.screen.depth)
+    return hit?.id ?? null
+  }
+  const on = (type, fn) => canvas.addEventListener(type, fn)
+  let down = null
+  // 휠에 맞춘 배율을 두 손가락 확대에 쓰면 손가락 간격의 2.5제곱으로 움직인다
+  const matchZoom = e => { controls.zoomSpeed = e.pointerType === 'touch' ? 1 : WHEEL_ZOOM }
+  on('pointerdown', e => { matchZoom(e); down = e.isPrimary && e.button === 0 ? [e.offsetX, e.offsetY] : null })
+  on('pointerup', e => {
+    const id = down && Math.hypot(e.offsetX - down[0], e.offsetY - down[1]) < 5 && pick(e.offsetX, e.offsetY)
+    down = null
+    if (!id) return
+    if (id === state.focusId && rig.position.length() <= 20 * item[id].r) return // 가까이서 보던 천체를 눌러도 구도를 지킨다
+    lookAt(id)
+  })
+  // 크롬은 누른 뒤에 키를 치면 :focus-visible 을 참으로 바꾼다. 초점 테두리는 Tab 으로 들어왔을 때만 그린다(style.css). 창만 바뀐 blur 는 뺀다.
+  on('pointerdown', () => canvas.classList.add('pressed'))
+  on('blur', () => { if (document.activeElement !== canvas) canvas.classList.remove('pressed') })
+  on('pointermove', e => { matchZoom(e); if (!e.buttons) canvas.style.cursor = pick(e.offsetX, e.offsetY) ? 'pointer' : '' })
+
+  const turn = (left, up) => { controls.rotateLeft(left * 0.15 * controls.rotateSpeed); controls.rotateUp(up * 0.15 * controls.rotateSpeed) }
+  const KEYS = {
+    ArrowLeft: () => turn(1, 0), ArrowRight: () => turn(-1, 0), ArrowUp: () => turn(0, 1), ArrowDown: () => turn(0, -1),
+    '+': () => controls.dollyIn(0.85), '=': () => controls.dollyIn(0.85), '-': () => controls.dollyOut(0.85),
+  }
+  on('keydown', e => {
+    if (!KEYS[e.key] || e.ctrlKey || e.metaKey || e.altKey) return
+    e.preventDefault()
+    KEYS[e.key]()
+  })
+
+  // ---- 텍스처 받기 ----
+  const failed = e => console.error('텍스처를 읽지 못했습니다:', e)
+  const manifest = fetch(import.meta.env.BASE_URL + 'textures/manifest.json').then(r => r.json()).catch(failed)
+  let hi = [], hiTurn = 0
+  const ready = Promise.all(slots.map(async s => {
+    const t = await load(s).catch(failed)
+    if (!t) return false
+    s.base.dispose()
+    s.apply(s.base = t)
+    return true
+  })).then(all => { renderer.compile(scene, camera); return all.every(Boolean) }) // 모두 받았으면 true
+  const coarse = matchMedia('(pointer: coarse)').matches
+  async function loadHi(id) { // null 은 배경
+    // shortcut: 휴대기기는 기본판만 쓴다(지구 고해상도는 약 500MB), 압축 텍스처(KTX2)를 만들면 없앤다
+    if (coarse) return
+    const mine = hiTurn, stale = () => id && mine !== hiTurn
+    await ready
+    const sizes = await manifest
+    // 지나가는 천체의 지도까지 받지 않게 카메라가 도착한 뒤에 한 장씩 받는다
+    if (id) await new Promise(r => setTimeout(r, FLY_MS + 100))
+    for (const s of slots) {
+      if (s.id !== id || !sizes?.[s.name]?.hi || sizes[s.name].hi[0] > renderer.capabilities.maxTextureSize) continue
+      if (stale()) return
+      const t = await load(s, '_hi', stale).catch(failed)
+      if (!t) continue
+      if (stale()) return t.dispose()
+      s.apply(t)
+      hi.push({ s, t })
+    }
+  }
+  function dropHi() {
+    hiTurn++
+    hi = hi.filter(({ s, t }) => {
+      if (s.id) s.apply(s.base), t.dispose()
+      return !s.id
+    })
+  }
+  loadHi(null)
+
+  new ResizeObserver(() => changed.add('resize')).observe(canvas)
+  let radii
+  const inverse = new THREE.Quaternion()
+  function update(ms) {
+    const ratio = Math.min(devicePixelRatio, 2)
+    if (changed.has('resize') || !width || renderer.getPixelRatio() !== ratio) { // 다른 모니터로 옮기면 크기는 그대로고 배율만 바뀐다
+      width = canvas.clientWidth || 1
+      height = canvas.clientHeight || 1
+      renderer.setPixelRatio(ratio)
+      renderer.setSize(width, height, false)
+    }
+    const opts = { sizeScale: state.sizeScale, distPower: state.distPower }
+    const rescaled = changed.has('sizeScale') || changed.has('distPower')
+    changed.clear()
+
+    const old = radii && { radii, system: systemR }
+    if (rescaled) radii = scaledRadii(opts)
+    for (const it of items) {
+      it.pos = toScene(scaledPositionKm(it.id, ms, opts))
+      it.r = radii[it.id] / UNIT_KM
+      if (rescaled) it.path = null
+    }
+    systemR = Math.hypot(...item.neptune.pos)
+    const origin = item[state.focusId].pos
+    for (const it of items) {
+      it.group.position.set(...minus(it.pos, origin))
+      it.spin.quaternion.set(...orientation(it.id, ms))
+      it.spin.scale.setScalar(it.r)
+      it.sun.value.set(...it.pos).negate().normalize().applyQuaternion(inverse.copy(it.spin.quaternion).invert())
+    }
+    // 배율을 바꿔도 보던 천체의 화면 크기를 지킨다. 태양은 멀리서 보면 태양계 전체의 크기를 지킨다.
+    moveCamera(rescaled && old && ((id, far) => id === 'sun'
+      ? keepSunView(far, { r: old.radii.sun / UNIT_KM, system: old.system }, { r: item.sun.r, system: systemR })
+      : far * radii[id] / old.radii[id]))
+
+    const surface = state.view === 'surface'
+    even.value = surface ? 1 : 0
+    sunLight.position.copy(item.sun.group.position)
+    sunLight.intensity = surface ? 0 : Math.PI
+    ambient.intensity = Math.PI * (surface ? 0.6 : 0.012)
+    headLight.intensity = surface ? 0.45 * Math.PI : 0
+    headLight.position.copy(camera.position)
+    stars.position.copy(camera.position)
+    stars.scale.setScalar(camera.far / 2)
+
+    project()
+    drawMarks()
+    for (const it of items) if (it.line?.visible) drawOrbit(it, ms, opts)
+    renderer.render(scene, camera)
+  }
+
+  // 천체로 간다. dir(화면 좌표의 방향)과 radii(중심까지의 거리, 반지름의 배수)를 주면 그쪽에서 본다.
+  function lookAt(id, dir, radii) {
+    asked = dir ? it => dir.clone().setLength(it.r * radii / narrow()) : frameBody
+    state.set({ focusId: id })
+  }
+  // 태양계 전체가 보이는 자리로 간다.
+  function overview() {
+    asked = frameSystem
+    state.set({ focusId: 'sun', view: 'free' }) // 표면 시점이면 태양계가 태양의 자전을 따라 돈다
+  }
+  return { renderer, scene, camera, controls, bodies, update, pick, lookAt, overview, ready }
+}
+
+function radialTexture(stops) {
+  const c = document.createElement('canvas'), g = c.getContext('2d'), n = c.width = c.height = 128
+  const grad = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2)
+  for (const [at, a] of stops) grad.addColorStop(at, `rgba(255,255,255,${a})`)
+  g.fillStyle = grad
+  g.fillRect(0, 0, n, n)
+  return new THREE.CanvasTexture(c)
+}

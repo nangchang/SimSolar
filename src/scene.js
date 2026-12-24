@@ -274,9 +274,9 @@ export function createScene({ canvas, state, onPick }) {
   function moveCamera(resize) {
     const now = performance.now(), it = item[state.focusId], oldFrame = frame.clone()
     const first = focus === null, moved = focus !== it.id, turned = view !== state.view
-    if (asked && !moved && !turned && camera.position.distanceTo(asked(it)) < 0.02 * camera.position.length()) asked = null // 보고 있던 것을 다시 골랐고 이미 그 자리다
     frame = state.view === 'surface' ? it.spin.quaternion : IDENTITY
     const toFrame = frame.clone().invert()
+    if (asked && !moved && !turned && !resize && rig.position.distanceTo(asked(it).applyQuaternion(toFrame)) < 0.02 * rig.position.length()) asked = null // 보고 있던 것을 다시 골랐고 이미 그 자리거나 그리로 가는 중이다
     // 같은 천체를 표면 시점으로 볼 때는 떠난 자리도 천체와 함께 돌려야 행성이 출렁이지 않는다(frame)
     if (!first && (moved || asked || turned)) fly = { t0: now, id: focus, frame: !moved && state.view === 'surface' ? toFrame : null, pos: camera.position.clone(), quat: camera.quaternion.clone(), gap: null, lift: 0, rel: new THREE.Quaternion() }
     const night = () => rig.position.dot(new THREE.Vector3(...it.pos)) > 0 // rig 가 화면 좌표일 때만
@@ -506,10 +506,10 @@ export function createScene({ canvas, state, onPick }) {
   let radii, edge
   const inverse = new THREE.Quaternion()
   function update(ms) {
+    const resized = changed.has('resize') || !width
+    if (resized) width = canvas.clientWidth || 1, height = canvas.clientHeight || 1
     const ratio = Math.min(devicePixelRatio, 2, maxDraw / Math.max(width, height)) // 한도를 넘으면 화면 일부만 그려진다
-    if (changed.has('resize') || !width || renderer.getPixelRatio() !== ratio) { // 다른 모니터로 옮기면 크기는 그대로고 배율만 바뀐다
-      width = canvas.clientWidth || 1
-      height = canvas.clientHeight || 1
+    if (resized || renderer.getPixelRatio() !== ratio) { // 다른 모니터로 옮기면 크기는 그대로고 배율만 바뀐다
       renderer.setPixelRatio(ratio)
       renderer.setSize(width, height, false)
     }

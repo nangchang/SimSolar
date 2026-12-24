@@ -107,6 +107,15 @@ test('빠르게 재생하다 다른 천체로 날아가는 동안에는 시간�
     if (rate === 1200) assert.ok(!s.again, '보고 있던 천체를 다시 골랐는데 또 날아간다')
   }
 })
+test('다음 플레어를 잇달아 골라도 카메라는 고른 플레어를 바라본다', () => {
+  // 앞은 자전한 만큼 되돌아와 화면에서는 제자리인 플레어, 뒤는 빨리 두 번 눌러 처음 자리와 거의 같은 곳으로 가는 플레어
+  for (const [query, gaps] of [['?focus=sun&view=surface&t=1995-01-24T10:00Z&rate=0', [1700, 1700]], ['?focus=sun&t=2024-12-10T06:30Z&rate=0', [1700, 120, 1700]]]) {
+    const off = open(query, `let to; const look = view.lookAt; view.lookAt = (id, dir, r) => { to = dir.clone(); return look(id, dir, r) }
+      for (const gap of ${JSON.stringify(gaps)}) { press('[data-flare="1"][data-min="0.00001"]'); const t = performance.now(); while (performance.now() - t < gap) await frames(1) }
+      return view.camera.position.angleTo(to) * 180 / Math.PI`, 'matchMedia = () => ({ matches: false, addEventListener() {} })')
+    assert.ok(off < 0.5, `${query}: ${off}°`)
+  }
+})
 test('사건 단추: 시간을 멈추고, 함께 볼 천체가 패널에 가리지 않은 곳에 보이며 10초 재생해도 남는다', t => {
   const list = PROBES.flatMap(({ id, events }) => events.map((e, k) => [id, k, e.near, e.name]))
   const seen = open('', `const { camera } = view, V = camera.position.constructor, W = innerWidth, H = innerHeight, out = []

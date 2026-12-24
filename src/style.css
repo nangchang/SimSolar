@@ -19,6 +19,9 @@ body { margin: 0; background: #000; overflow: hidden }
   background: #0f1219; border: 1px solid var(--line); border-radius: 10px; color: var(--text); font: 13px/1.45 system-ui, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
 }
 .notice:empty { display: none }
+@media (min-width: 720px) and (max-width: 991.98px) and (orientation: landscape) { /* 양옆 패널(212px, 276px) 사이에 맞춘다 */
+  .ui .notice { left: calc(50% - 32px); max-width: calc(100% - 528px) }
+}
 
 .ui {
   position: fixed; inset: 0; z-index: 10; box-sizing: border-box; pointer-events: none;

@@ -568,7 +568,7 @@ export function createScene({ canvas, state, onPick }) {
     asked = frameSystem
     state.set({ focusId: 'sun', view: 'free' }) // 표면 시점이면 태양계가 태양의 자전을 따라 돈다
   }
-  return { renderer, scene, camera, controls, bodies, update, pick, lookAt, overview, loadModel, ready }
+  return { renderer, scene, camera, controls, bodies, update, pick, lookAt, overview, loadModel, ready, get flying() { return !!fly } }
 }
 
 function radialTexture(stops) {

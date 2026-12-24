@@ -89,6 +89,16 @@ test('빠르게 재생하거나 날아가도 카메라가 다른 천체 속에 �
     return out`, 'matchMedia = () => ({ matches: false, addEventListener() {} })') // 움직임 줄이기를 켠 컴퓨터에서도 날아가게
   for (const [name, near, turn, ok] of s) assert.ok(near > 1 && turn < 12 && ok, `${name}: ${near} ${turn} ${ok}`)
 })
+test('빠르게 재생하다 다른 천체로 날아가는 동안에는 시간이 천천히 흐르고, 도착하면 고른 속도로 돌아온다', () => {
+  for (const rate of [30 * 86400, -30 * 86400]) {
+    const s = open(`?focus=jupiter&t=2026-01-01T00:00Z&rate=${rate}`, `press('[data-body=io]'); await frames(4) // 누른 뒤 첫 프레임은 아직 떠나기 전이라 그대로 흐른다
+      const pace = async go => { const ms = state.timeMs, t = performance.now(); await go(); return (state.timeMs - ms) / (performance.now() - t) }
+      const flying = view.flying, slow = await pace(async () => { while (view.flying) await frames(1); }), fast = await pace(() => frames(30))
+      return { flying, slow, fast, rate: state.rate }`, 'matchMedia = () => ({ matches: false, addEventListener() {} })')
+    assert.ok(s.flying && s.rate === rate && s.fast / rate > 0.5, JSON.stringify(s))
+    assert.ok(s.slow / Math.sign(rate) > 0 && Math.abs(s.slow) < 0.2 * Math.abs(rate), JSON.stringify(s))
+  }
+})
 test('사건 단추: 시간을 멈추고, 함께 볼 천체가 패널에 가리지 않은 곳에 보이며 10초 재생해도 남는다', t => {
   const list = PROBES.flatMap(({ id, events }) => events.map((e, k) => [id, k, e.near, e.name]))
   const seen = open('', `const { camera } = view, V = camera.position.constructor, W = innerWidth, H = innerHeight, out = []

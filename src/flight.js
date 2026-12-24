@@ -30,7 +30,7 @@ export function turnTo(from, to, k, rel) {
 }
 
 // 길이 다른 천체를 지나면 그 위나 아래로 넘어갈 가장 작은 lift. bodies: [{ c: 중심, r }].
-// shortcut: 출발할 때 한 번만 정하므로 빠른 재생에서 그 사이 움직인 천체는 길이 아니라 dodge 가 막는다, 그 움직임이 거칠어 보이면 매 프레임 다시 정한다
+// 출발할 때 한 번만 정한다. 날아가는 동안에는 시간이 천천히 흐르고(main.js 의 frame), 그래도 다가온 천체는 dodge 가 막는다.
 export function clearLift(from, to, gap, bodies) {
   const ends = [new Vector3().setFromSpherical(from), new Vector3().setFromSpherical(to)], p = new Vector3()
   const walls = bodies.map(({ c, r }) => ({ c, r: Math.min(CLEAR * r, 0.99 * c.distanceTo(ends[0]), 0.99 * c.distanceTo(ends[1])) }))

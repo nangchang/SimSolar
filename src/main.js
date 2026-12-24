@@ -133,7 +133,8 @@ function frame(now) {
   const dt = Math.min(0.25, Math.max(0, now - last) / 1000) // 탭이 가려졌다 돌아와도 시각이 튀지 않게. 첫 프레임의 now 는 last 보다 이를 수 있다.
   last = now
   if (state.playing) {
-    state.timeMs = clamp(state.timeMs + dt * state.rate * 1000)
+    const max = view.flying ? 3600 : Infinity // 날아가는 동안 천체가 몇 바퀴씩 돌면 화면도 홱홱 돈다. 한 시간/초까지만 흘린다.
+    state.timeMs = clamp(state.timeMs + dt * Math.min(max, Math.max(-max, state.rate)) * 1000)
     if (state.timeMs === (state.rate < 0 ? MIN_MS : MAX_MS)) {
       state.set({ playing: false })
       ui?.notify('1900년부터 2100년까지만 볼 수 있습니다.')

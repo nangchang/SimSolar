@@ -1,0 +1,114 @@
+API VERSION: 1.0
+API SOURCE: NASA/JPL Horizons API
+
+
+
+*******************************************************************************
+Ephemeris / WWW_USER Wed Dec 23 18:45:48 2026 Pasadena, USA      / Horizons
+*******************************************************************************
+Target body name: 136199 Eris (2003 UB313)        {source: JPL#103}
+Center body name: Sun (10)                        {source: DE441}
+Center-site name: BODY CENTER
+*******************************************************************************
+Start time      : A.D. 1900-Oct-27 12:01:17.7600 TDB
+Stop  time      : A.D. 2099-Jun-17 18:25:29.2800 TDB
+Step-size       : DISCRETE TIME-LIST
+*******************************************************************************
+Center geodetic : 0.0, 0.0, 0.0                   {E-lon(deg),Lat(deg),Alt(km)}
+Center cylindric: 0.0, 0.0, 0.0                   {E-lon(deg),Dxy(km),Dz(km)}
+Center radii    : 695700.0, 695700.0, 695700.0 km {Equator_a, b, pole_c}
+Small perturbers: Yes                             {source: SB441-N16}
+Output units    : AU-D
+Calendar mode   : Mixed Julian/Gregorian
+Output type     : GEOMETRIC cartesian states
+Output format   : 2 (position and velocity)
+Reference frame : ICRF
+*******************************************************************************
+Initial IAU76/J2000 heliocentric ecliptic osculating elements (au, days, deg.):
+  EPOCH=  2458430.5 ! 2018-Nov-08.00 (TDB)         Residual RMS= .1807         
+   EC= .43980550838359     QR= 37.92836976130601   TP= 2545928.9445556137      
+   OM= 35.89262158480285   W=  151.663880762629    IN= 44.1711725363427        
+  Equivalent ICRF heliocentric cartesian coordinates (au, au/d):
+   X= 8.634297987093606E+01  Y= 4.202585477484131E+01  Z=-3.497352083322539E+00
+  VX=-3.880544523148205E-04 VY= 4.493990416442214E-04 VZ= 1.198281203968504E-03
+Asteroid physical parameters (km, seconds, rotational period in hours):        
+   GM= n.a.                RAD= n.a.               ROTPER= 25.9                
+   H= -1.26                G= .150                 B-V= n.a.                   
+                           ALBEDO= n.a.            STYP= n.a.                  
+*******************************************************************************
+            JDTDB,            Calendar Date (TDB),                      X,                      Y,                      Z,                     VX,                     VY,                     VZ,
+**************************************************************************************************************************************************************************************************
+$$SOE
+2415320.000900000, A.D. 1900-Oct-27 12:01:17.7600,  7.686724032924310E+01,  1.238661745807135E+01, -4.909237105262265E+01,  8.466993532104357E-04,  8.580382840021843E-04,  7.933806755152367E-04,
+2425050.127700000, A.D. 1927-Jun-18 15:03:53.2800,  8.365314676254116E+01,  2.048450834492362E+01, -4.056133660207130E+01,  5.589340727897872E-04,  8.074255320380735E-04,  9.542369346365991E-04,
+2434875.218200000, A.D. 1954-May-12 17:14:12.4800,  8.773228542754822E+01,  2.798819855731812E+01, -3.060334884688897E+01,  2.693389336356581E-04,  7.201552200838211E-04,  1.067790423025681E-03,
+2445277.395800000, A.D. 1982-Nov-03 21:29:57.1200,  8.906238175578783E+01,  3.495913574517753E+01, -1.902778448350628E+01, -1.331184851509040E-05,  6.114305716907766E-04,  1.148971305914558E-03,
+2457191.687700000, A.D. 2015-Jun-18 04:30:17.2800,  8.680733664592150E+01,  4.146239208402172E+01, -4.979231025328325E+00, -3.625353403145557E-04,  4.629761951440474E-04,  1.195242748058793E-03,
+2466673.447900000, A.D. 2041-Jun-02 22:44:58.5600,  8.208993650950465E+01,  4.525229203730022E+01,  6.393314325031157E+00, -6.314078085160679E-04,  3.205316743042946E-04,  1.192148255778005E-03,
+2478280.934000000, A.D. 2073-Mar-14 10:24:57.6000,  7.272410992952291E+01,  4.788901692025481E+01,  1.998852553856309E+01, -9.867631259629598E-04,  1.168503439539415E-04,  1.134632958018696E-03,
+2487872.267700000, A.D. 2099-Jun-17 18:25:29.2800,  6.191095470603134E+01,  4.805416773234386E+01,  3.039913877979595E+01, -1.274599952581712E-03, -9.821819947341591E-05,  1.021434492849466E-03,
+$$EOE
+**************************************************************************************************************************************************************************************************
+ 
+TIME
+
+  Barycentric Dynamical Time ("TDB" or T_eph) output was requested. This
+continuous coordinate time is equivalent to the relativistic proper time
+of a clock at rest in a reference frame co-moving with the solar system
+barycenter but outside the system's gravity well. It is the independent
+variable in the solar system relativistic equations of motion.
+
+  TDB runs at a uniform rate of one SI second per second and is independent
+of irregularities in Earth's rotation.
+ 
+CALENDAR SYSTEM
+
+  Mixed calendar mode was active such that calendar dates after AD 1582-Oct-15
+(if any) are in the modern Gregorian system. Dates prior to 1582-Oct-5 (if any)
+are in the Julian calendar system, which is automatically extended for dates
+prior to its adoption on 45-Jan-1 BC.  The Julian calendar is useful for
+matching historical dates. The Gregorian calendar more accurately corresponds
+to the Earth's orbital motion and seasons. A "Gregorian-only" calendar mode is
+available if such physical events are the primary interest.
+
+REFERENCE FRAME AND COORDINATES
+
+  International Celestial Reference Frame (ICRF)
+
+    The ICRF is an adopted reference frame whose axes are defined relative to 
+    fixed extragalactic radio sources distributed across the sky.
+
+    The ICRF was aligned with the prior FK5/J2000 dynamical system at the ~0.02 
+    arcsecond level but is not identical and has no associated standard epoch.
+
+  Symbol meaning [1 au= 149597870.700 km, 1 day= 86400.0 s]:
+
+    JDTDB    Julian Day Number, Barycentric Dynamical Time
+      X      X-component of position vector (au)
+      Y      Y-component of position vector (au)
+      Z      Z-component of position vector (au)
+      VX     X-component of velocity vector (au/day)                           
+      VY     Y-component of velocity vector (au/day)                           
+      VZ     Z-component of velocity vector (au/day)                           
+
+ABERRATIONS AND CORRECTIONS
+
+ Geometric state vectors have NO corrections or aberrations applied.
+
+Computations by ...
+
+    Solar System Dynamics Group, Horizons On-Line Ephemeris System
+    4800 Oak Grove Drive, Jet Propulsion Laboratory
+    Pasadena, CA  91109   USA
+
+    General site: https://ssd.jpl.nasa.gov/
+    Mailing list: https://ssd.jpl.nasa.gov/email_list.html
+    System news : https://ssd.jpl.nasa.gov/horizons/news.html
+    User Guide  : https://ssd.jpl.nasa.gov/horizons/manual.html
+    Connect     : browser        https://ssd.jpl.nasa.gov/horizons/app.html#/x
+                  API            https://ssd-api.jpl.nasa.gov/doc/horizons.html
+                  command-line   telnet ssd.jpl.nasa.gov 6775
+                  e-mail/batch   https://ssd.jpl.nasa.gov/ftp/ssd/horizons_batch.txt
+                  scripts        https://ssd.jpl.nasa.gov/ftp/ssd/SCRIPTS
+    Inquiries   : Jon.D.Giorgini@jpl.nasa.gov
+*******************************************************************************

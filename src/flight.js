@@ -53,3 +53,19 @@ export const hidden = (eye, bodies) => bodies.some(({ c, r }) => {
   const t = Math.min(1, Math.max(0, c.dot(eye) / eye.lengthSq()))
   return c.distanceTo(eye.clone().multiplyScalar(t)) < 1.1 * r
 })
+
+// 원점의 탐사선을 보는 눈의 방향. target 쪽에 있는 겉보기 반지름 size 의 행성이 뒤에 함께 보이고, 그 가장자리가 시선에서 gap 만큼 비켜 있다. target, light(해의 방향)는 단위 벡터.
+// 그런 자리들은 target 둘레의 원이다. 탐사선이 가장 밝은 자리(turn = 1)에서 시작해, 화면에 걸친 큰 행성의 가장자리가 낮(햇빛의 세기 0.5)이 될 때까지만 반대쪽으로 돈다.
+export function beside(target, light, size, gap) {
+  const { sin, cos } = Math, angle = Math.min(Math.PI / 2, size + gap), back = target.clone().negate(), high = light.dot(back)
+  const side = light.clone().addScaledVector(back, -high), low = side.length()
+  if (low < 1e-3) side.crossVectors(Math.abs(back.y) < 0.9 ? new Vector3(0, 1, 0) : new Vector3(1, 0, 0), back) // 해가 바로 앞이나 뒤에 있다
+  side.normalize()
+  const lit = (sin(size) * high - 0.5) / (cos(size) * low), clear = (-0.9 - cos(angle) * high) / (sin(angle) * low) // clear: 해가 탐사선 뒤 25° 안에 들지 않게
+  const turn = Math.min(1, Math.max(-1, lit, clear))
+  if (size > 0.26 && sin(size) * high - cos(size) * low * turn > 0.1) { // 작은 행성은 다 보이고, 돌아도 밤인 행성은 그대로 둔다
+    const down = back.clone().cross(side)
+    side.multiplyScalar(turn).addScaledVector(down, (down.y > 0 ? -1 : 1) * Math.sqrt(1 - turn * turn)) // 행성이 화면 아래쪽에 오게
+  }
+  return back.multiplyScalar(cos(angle)).addScaledVector(side, sin(angle))
+}

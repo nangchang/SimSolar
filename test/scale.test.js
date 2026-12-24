@@ -38,7 +38,7 @@ test('어떤 두 천체도 겹치지 않고, 태양은 수성 근일점 안쪽�
 
 test('날짜와 무관하게 이웃한 행성계의 껍질이 떨어져 있다', t => {
   // 표본 날짜에 두 행성이 가까이 오지 않아도 걸리도록, 1900~2100년의 최소·최대 거리를 직접 훑어 계의 끝을 잰다
-  const planets = IDS.filter(id => BODY[id].parent === 'sun')
+  const planets = IDS.filter(id => BODY[id].parent === 'sun' && BODY[id].kind !== 'dwarf')
   const range = Object.fromEntries(IDS.slice(1).map(id => {
     let lo = Infinity, hi = 0
     for (let ms = MIN_MS; ms <= MAX_MS; ms += (BODY[id].parent === 'sun' ? 10 : 1.3) * 864e5) { const d = len(relativeKm(id, ms)); lo = Math.min(lo, d); hi = Math.max(hi, d) }

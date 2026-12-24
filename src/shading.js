@@ -34,6 +34,27 @@ export function patchMatte(material) {
   })
 }
 
+// 탐사선 모형. 안테나가 지구를 보면 햇빛도 거의 그쪽에서만 와서 옆면이 캄캄하므로 제 색으로 약하게 빛나게 한다.
+// 로그 깊이를 화소 가운데에서 계산하면 삼각형 모서리에서 값이 삼각형 밖으로 벗어나 뒤쪽 면이 점점이 비친다. centroid 로 받으면 안쪽 값이 된다.
+export function patchCraft(material) {
+  material.emissive.copy(material.color).multiplyScalar(0.3)
+  material.emissiveMap = material.map
+  addPatch(material, 'scene-craft', shader => {
+    for (const [stage, way] of [['vertex', 'out'], ['fragment', 'in']]) {
+      const chunk = `logdepthbuf_pars_${stage}`
+      shader[stage + 'Shader'] = shader[stage + 'Shader'].replace(`#include <${chunk}>`, THREE.ShaderChunk[chunk].replace('varying float vFragDepth', `centroid ${way} float vFragDepth`))
+    }
+  })
+}
+
+// 궤적선이 모형(원점, 반지름 r)을 가로지르지 않게 그 둘레에서 흐려진다
+export function patchTrail(material, r) {
+  addPatch(material, 'scene-trail', shader => {
+    shader.vertexShader = 'varying vec3 vScPos;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvScPos = position;')
+    shader.fragmentShader = 'varying vec3 vScPos;\n' + shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\ndiffuseColor.a *= smoothstep(${f(r)}, ${f(3 * r)}, length(vScPos));`)
+  })
+}
+
 // 바다만 반사하고(반사 지도: 바다가 1), 도시 불빛은 밤에만. 고른 조명에서는 둘 다 끈다.
 export function patchEarth(material, u) {
   patchLocal(material, 'scene-earth', { uScSun: u.sun, uScEven: u.even }, '', fs => fs

@@ -1,6 +1,6 @@
 // 화면 확인용: 화면 없는 크롬으로 페이지를 열고 window.__ready 를 기다린 뒤 저장한다.
-// 사용: node tools/shot.mjs <url> <out.png> [--size 1280x720] [--wait ms] [--eval "js"] [--timeout ms]
-// --eval 은 준비된 뒤 실행하고 결과를 JSON으로 출력한다. 콘솔 오류가 있으면 종료 코드 1.
+// 사용: node tools/shot.mjs <url> <out.png> [--size 1280x720] [--wait ms] [--eval "js"] [--before "js"] [--timeout ms]
+// --before 는 페이지가 시작하기 전에, --eval 은 준비된 뒤 실행하고 결과를 JSON으로 출력한다. 콘솔 오류가 있으면 종료 코드 1.
 import { spawn } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -40,6 +40,7 @@ try {
   await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false })
   // 개발 서버의 새로고침 신호를 막는다. 다른 곳에서 파일을 저장하면 측정 중에 페이지가 다시 열리기 때문이다.
   await send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.WebSocket = class { addEventListener() {} send() {} close() {} }' })
+  if (opt('before')) await send('Page.addScriptToEvaluateOnNewDocument', { source: opt('before') })
   await send('Page.navigate', { url })
   const t0 = Date.now()
   while ((await evaluate('window.__ready === true'))?.result?.value !== true) {

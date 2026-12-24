@@ -1,0 +1,107 @@
+API VERSION: 1.0
+API SOURCE: NASA/JPL Horizons API
+
+
+
+*******************************************************************************
+Ephemeris / WWW_USER Wed Dec 23 18:46:01 2026 Pasadena, USA      / Horizons
+*******************************************************************************
+Target body name: Cassini (spacecraft) (-82)      {source: cassini_merge}
+Center body name: Saturn (699)                    {source: cassini_merge}
+Center-site name: BODY CENTER
+*******************************************************************************
+Start time      : A.D. 2004-Apr-23 09:48:43.7961 TDB
+Stop  time      : A.D. 2017-Sep-07 07:08:19.3175 TDB
+Step-size       : DISCRETE TIME-LIST
+*******************************************************************************
+Center geodetic : 0.0, 0.0, 0.0                   {W-lon(deg),Lat(deg),Alt(km)}
+Center cylindric: 0.0, 0.0, 0.0                   {W-lon(deg),Dxy(km),Dz(km)}
+Center radii    : 60268.0, 60268.0, 54364.0 km    {Equator_a, b, pole_c}
+Output units    : AU-D
+Calendar mode   : Mixed Julian/Gregorian
+Output type     : GEOMETRIC cartesian states
+Output format   : 2 (position and velocity)
+Reference frame : ICRF
+*******************************************************************************
+            JDTDB,            Calendar Date (TDB),                      X,                      Y,                      Z,                     VX,                     VY,                     VZ,
+**************************************************************************************************************************************************************************************************
+$$SOE
+2453118.908840232, A.D. 2004-Apr-23 09:48:43.7961, -1.858604899096535E-01, -1.367867300677416E-01, -4.018310030818826E-02,  2.508940031270184E-03,  1.804316545404968E-03,  5.367595203329396E-04,
+2453187.537673001, A.D. 2004-Jul-01 00:54:14.9473,  3.614128827454669E-04, -9.494853300102419E-04,  5.140180274519021E-05,  5.455459749561133E-03,  1.199507420990147E-02,  1.372172678388805E-03,
+2453187.601643001, A.D. 2004-Jul-01 02:26:21.9553,  5.374055897363548E-04,  5.429061224281451E-06,  1.085391332691907E-04, -2.787864678932209E-03,  1.738625356687961E-02, -1.856152542070596E-04,
+2453187.611483001, A.D. 2004-Jul-01 02:40:32.1313,  4.964038217205752E-04,  1.745997288301338E-04,  1.038432543936923E-04, -5.538730737789146E-03,  1.684314699700456E-02, -7.711886416830826E-04,
+2453187.617343001, A.D. 2004-Jul-01 02:48:58.4353,  4.594121317655905E-04,  2.712528657526354E-04,  9.833195615279594E-05, -7.057630537427582E-03,  1.609696450410481E-02, -1.104772340868509E-03,
+2453187.720473001, A.D. 2004-Jul-01 05:17:28.8673, -6.362210356428547E-04,  1.148930328274794E-03, -1.089160023999894E-04, -1.029244693204364E-02,  3.954063942676000E-03, -2.031805889091824E-03,
+2454954.413484704, A.D. 2009-May-02 21:55:25.0784, -1.319529641886001E-03,  6.697625921424056E-03,  6.528876861312480E-03, -2.341518641641456E-03,  6.232015444281554E-04, -1.298036325676984E-03,
+2455972.729871936, A.D. 2012-Feb-15 05:31:00.9353, -7.461187469208337E-04,  1.611322257813417E-02, -1.184990474801307E-03, -9.543296408458621E-04, -1.227621452175502E-03,  2.019118225894729E-04,
+2457992.523653293, A.D. 2017-Aug-27 00:34:03.6445,  5.078984528043643E-04, -9.565501097231522E-05,  8.191408179988479E-04, -2.941980135245882E-03,  9.092901308761449E-03, -8.003822985133056E-03,
+2457992.587623293, A.D. 2017-Aug-27 02:06:10.6525,  1.445364591273685E-04,  4.008912124365903E-04,  6.623723648872534E-05, -1.002362403076410E-02,  2.206512714351137E-03, -1.643995299399645E-02,
+2457992.597463293, A.D. 2017-Aug-27 02:20:20.8285,  3.978772187579727E-05,  4.000531276630790E-04, -9.624768058689582E-05, -1.108896698714794E-02, -2.478699929160987E-03, -1.625453288914024E-02,
+2457992.603323293, A.D. 2017-Aug-27 02:28:47.1325, -2.556233344586066E-05,  3.774109585114741E-04, -1.887747674922008E-04, -1.113832718871148E-02, -5.184588009686636E-03, -1.522721324904142E-02,
+2457992.706453293, A.D. 2017-Aug-27 04:57:17.5645, -7.238780070286984E-04, -6.611090527889781E-04, -8.444858696073192E-04, -3.936405333641976E-03, -9.572318492385249E-03, -2.148419970309416E-03,
+2458003.797445805, A.D. 2017-Sep-07 07:08:19.3175, -2.538651539707222E-04, -6.764118237233848E-03,  2.596642910107403E-03,  7.122489137247961E-04,  1.962117553069918E-03,  2.290784430152321E-04,
+$$EOE
+**************************************************************************************************************************************************************************************************
+ 
+TIME
+
+  Barycentric Dynamical Time ("TDB" or T_eph) output was requested. This
+continuous coordinate time is equivalent to the relativistic proper time
+of a clock at rest in a reference frame co-moving with the solar system
+barycenter but outside the system's gravity well. It is the independent
+variable in the solar system relativistic equations of motion.
+
+  TDB runs at a uniform rate of one SI second per second and is independent
+of irregularities in Earth's rotation.
+ 
+CALENDAR SYSTEM
+
+  Mixed calendar mode was active such that calendar dates after AD 1582-Oct-15
+(if any) are in the modern Gregorian system. Dates prior to 1582-Oct-5 (if any)
+are in the Julian calendar system, which is automatically extended for dates
+prior to its adoption on 45-Jan-1 BC.  The Julian calendar is useful for
+matching historical dates. The Gregorian calendar more accurately corresponds
+to the Earth's orbital motion and seasons. A "Gregorian-only" calendar mode is
+available if such physical events are the primary interest.
+
+REFERENCE FRAME AND COORDINATES
+
+  International Celestial Reference Frame (ICRF)
+
+    The ICRF is an adopted reference frame whose axes are defined relative to 
+    fixed extragalactic radio sources distributed across the sky.
+
+    The ICRF was aligned with the prior FK5/J2000 dynamical system at the ~0.02 
+    arcsecond level but is not identical and has no associated standard epoch.
+
+  Symbol meaning [1 au= 149597870.700 km, 1 day= 86400.0 s]:
+
+    JDTDB    Julian Day Number, Barycentric Dynamical Time
+      X      X-component of position vector (au)
+      Y      Y-component of position vector (au)
+      Z      Z-component of position vector (au)
+      VX     X-component of velocity vector (au/day)                           
+      VY     Y-component of velocity vector (au/day)                           
+      VZ     Z-component of velocity vector (au/day)                           
+
+ABERRATIONS AND CORRECTIONS
+
+ Geometric state vectors have NO corrections or aberrations applied.
+
+Computations by ...
+
+    Solar System Dynamics Group, Horizons On-Line Ephemeris System
+    4800 Oak Grove Drive, Jet Propulsion Laboratory
+    Pasadena, CA  91109   USA
+
+    General site: https://ssd.jpl.nasa.gov/
+    Mailing list: https://ssd.jpl.nasa.gov/email_list.html
+    System news : https://ssd.jpl.nasa.gov/horizons/news.html
+    User Guide  : https://ssd.jpl.nasa.gov/horizons/manual.html
+    Connect     : browser        https://ssd.jpl.nasa.gov/horizons/app.html#/x
+                  API            https://ssd-api.jpl.nasa.gov/doc/horizons.html
+                  command-line   telnet ssd.jpl.nasa.gov 6775
+                  e-mail/batch   https://ssd.jpl.nasa.gov/ftp/ssd/horizons_batch.txt
+                  scripts        https://ssd.jpl.nasa.gov/ftp/ssd/SCRIPTS
+    Inquiries   : Jon.D.Giorgini@jpl.nasa.gov
+*******************************************************************************

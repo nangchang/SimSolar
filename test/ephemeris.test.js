@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { AstroTime } from 'astronomy-engine'
+import { AstroTime, HelioVector, KM_PER_AU, RotateVector, Rotation_EQJ_ECL } from 'astronomy-engine'
 import { BODIES, BODY, MAX_MS, MIN_MS } from '../src/bodies.js'
 import { info, orbitPathKm, orientation, positionKm, relativeKm, subsolarLonLat, sunL0 } from '../src/ephemeris.js'
 
@@ -51,7 +51,7 @@ for (const block of readFileSync(new URL('../reference/jpl/pck00011.tpc', import
     PCK[key] = (list ?? one).trim().split(/[\s,]+/).map(x => Number(x.replace('D', 'E')))
   }
 }
-const NAIF = { sun: 10, mercury: 199, venus: 299, moon: 301, mars: 499, jupiter: 599, io: 501, europa: 502, ganymede: 503, callisto: 504, saturn: 699, uranus: 799, neptune: 899 }
+const NAIF = { sun: 10, mercury: 199, venus: 299, moon: 301, mars: 499, jupiter: 599, io: 501, europa: 502, ganymede: 503, callisto: 504, saturn: 699, uranus: 799, neptune: 899, ceres: 2000001, pluto: 999, charon: 901 }
 function pckAxes(id, ms) {
   const n = NAIF[id], tt = new AstroTime((ms - J2000) / DAY).tt, T = tt / 36525, sys = Math.floor(n / 100)
   const deg = (PCK[`BODY${sys}_MAX_PHASE_DEGREE`]?.[0] ?? 1) + 1, angles = PCK[`BODY${sys}_NUT_PREC_ANGLES`]
@@ -67,7 +67,7 @@ function pckAxes(id, ms) {
   return [point(w), N, point(w + Math.PI / 2)].map(v => eclToScene(eqToEcl(v)))
 }
 
-test('자전: 본초자오선, 북극, 동경 90° 가 pck00011.tpc 와 같다 (지구 뺀 13개 천체)', t => {
+test('자전: 본초자오선, 북극, 동경 90° 가 pck00011.tpc 와 같다 (지구와 논문값을 쓴 셋을 뺀 16개 천체)', t => {
   const worst = {}
   for (const id in NAIF) for (const ms of dates(20)) {
     const q = orientation(id, ms), [prime, north, east] = pckAxes(id, ms)
@@ -83,6 +83,45 @@ test('자전: 화성·목성·토성 북극의 적경·적위(J2000)', () => {
   for (const [id, ra, dec] of [['mars', 317.6811, 52.8864], ['jupiter', 268.0572, 64.4958], ['saturn', 40.589, 83.537]]) {
     const ref = eqToEcl([Math.cos(dec * D2R) * Math.cos(ra * D2R), Math.cos(dec * D2R) * Math.sin(ra * D2R), Math.sin(dec * D2R)])
     assert.ok(angle(rotate(orientation(id, J2000), [0, 1, 0]), eclToScene(ref)) < 0.002, id)
+  }
+})
+
+test('왜소행성: Horizons 와 0.1′ 이내', t => {
+  for (const id of ['ceres', 'haumea', 'makemake', 'eris']) {
+    const rows = readFileSync(new URL(`../reference/horizons/${id}.txt`, import.meta.url), 'utf8').split('$$SOE')[1].split('$$EOE')[0].trim().split('\n')
+    const worst = max(rows.map(line => {
+      const c = line.split(','), ref = eqToEcl(c.slice(2, 5).map(Number)).map(x => x * 149597870.7), got = positionKm(id, ttToMs(Number(c[0]) - 2451545))
+      return len(got.map((x, i) => x - ref[i])) / len(ref) / D2R * 60 // 거리 오차까지 든 값
+    }))
+    t.diagnostic(`${id}: ${rows.length}개, 최대 ${worst.toFixed(3)}′`)
+    assert.ok(rows.length >= 6 && worst < 0.1, id)
+  }
+})
+
+test('하우메아, 마케마케, 에리스: 북극과 자전 주기가 reference/README.md 15번과 같다', () => {
+  for (const [id, ra, dec, hours] of [['haumea', 285.1, -10.6, 3.915341], ['makemake', 276.5, -9.2, 22.8266], ['eris', 36.17, 44.51, 378.862]]) {
+    const ref = eqToEcl([Math.cos(dec * D2R) * Math.cos(ra * D2R), Math.cos(dec * D2R) * Math.sin(ra * D2R), Math.sin(dec * D2R)])
+    for (const ms of dates(5)) {
+      const point = dt => rotate(orientation(id, ms + dt * hours * 36e5), [1, 0, 0])
+      assert.ok(angle(rotate(orientation(id, ms), [0, 1, 0]), eclToScene(ref)) < 1e-3, id)
+      assert.ok(angle(point(0), point(1)) < 0.01 && Math.abs(angle(point(0), point(0.25)) - 90) < 0.01, `${id} ${angle(point(0), point(1))}`)
+      // 북극에서 보아 시계 반대 방향
+      assert.ok(dot(rotate(orientation(id, ms), [0, 0, -1]), point(0.25)) > 0.99, id)
+    }
+  }
+})
+
+test('명왕성과 카론: 늘 같은 면을 마주 보고, 질량 중심이 HelioVector 의 명왕성이다', () => {
+  for (const ms of dates(40)) {
+    const toCharon = relativeKm('charon', ms), pluto = positionKm('pluto', ms)
+    for (const [id, v] of [['pluto', toCharon], ['charon', neg(toCharon)]]) {
+      const [lon, lat] = lonLat(id, ms, v)
+      assert.ok(Math.abs(lon) < 1e-3 && Math.abs(lat) < 1e-3, `${id} ${lon} ${lat}`)
+    }
+    assert.ok(Math.abs(len(toCharon) - 19596) < 1e-6)
+    const v = RotateVector(Rotation_EQJ_ECL(), HelioVector('Pluto', new AstroTime((ms - J2000) / DAY))), center = [v.x, v.y, v.z].map(x => x * KM_PER_AU)
+    const f = BODY.charon.mass / (BODY.charon.mass + BODY.pluto.mass)
+    assert.ok(len(center.map((x, i) => x - pluto[i] - f * toCharon[i])) < 0.01)
   }
 })
 
@@ -154,6 +193,17 @@ test('궤도선: 닫혀 있고, 가운데 점이 현재 위치이며, 실제 궤
     assert.ok(Math.abs(turn - 360) < 1, `${id} ${turn}`)
     const P = (BODY[id].orbitDays ?? BODY[id].orbitYears * 365.25) * DAY, q = relativeKm(id, ms + P / 4 * (n / (n - 1))) // 1/4 바퀴 뒤
     assert.ok(len(at(n * 3 / 4).map((x, i) => x - q[i])) < 0.03 * r, id)
+  }
+})
+
+test('궤도선: 1900년과 2100년의 끝에서도 표 밖으로 나가지 않는다', () => {
+  for (const b of BODIES) for (const end of [MIN_MS, MAX_MS]) {
+    if (!b.parent) continue
+    const quantum = Math.max(30, b.orbitDays ?? b.orbitYears * 365.25) * DAY // scene.js 가 가운데 시각을 반올림하는 단위
+    for (const ms of [end, Math.round(end / quantum) * quantum]) {
+      const p = orbitPathKm(b.id, ms, 65)
+      assert.ok(p.every(Number.isFinite) && len(p.subarray(0, 3)) > 0, `${b.id} ${new Date(ms).toISOString()}`)
+    }
   }
 })
 

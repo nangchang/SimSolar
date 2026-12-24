@@ -1,10 +1,14 @@
 import { AstroTime, GeoMoon, HelioVector, JupiterMoons, KM_PER_AU, RotateVector, RotationAxis, Rotation_EQD_EQJ, Rotation_EQJ_ECL, SiderealTime, Vector } from 'astronomy-engine'
 import { BODY } from './bodies.js'
+import { DWARF_TRACKS } from './dwarfs.js'
+import { probeState } from './probes.js'
+import { trackAt, unpackGrid } from './track.js'
 
 const D2R = Math.PI / 180, DAY = 864e5, J2000 = Date.UTC(2000, 0, 1, 12)
 const EQJ_ECL = Rotation_EQJ_ECL()
+const isProbe = id => BODY[id].kind === 'probe'
 // Date 로 만들면 1ms 미만이 잘리므로 날짜 수로 만든다.
-const time = ms => new AstroTime((ms - J2000) / DAY)
+export const time = ms => new AstroTime((ms - J2000) / DAY)
 const ecl = v => { const e = RotateVector(EQJ_ECL, v); return [e.x, e.y, e.z] }
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
@@ -17,16 +21,27 @@ const memo = fn => { // 천체마다 마지막 시각 하나만 기억한다
 // ---- 위치: 모천체 기준 황도 J2000 km. ----
 let jup = {}
 const jupiterMoons = ms => jup.ms === ms ? jup : (jup = { ms, ...JupiterMoons(time(ms)) })
+const GRIDS = Object.fromEntries(Object.entries(DWARF_TRACKS).map(([id, g]) => [id, unpackGrid(g)]))
+// 명왕성에서 카론까지. 서로 경도 0° 쪽을 마주 보며 거의 원으로 돈다(이심률 0.0002).
+const CHARON_KM = 19596, CHARON_SHARE = BODY.charon.mass / (BODY.charon.mass + BODY.pluto.mass)
 function rawRelative(id, ms) {
   if (id === 'sun') return [0, 0, 0]
-  const { parent } = BODY[id]
+  const { parent } = BODY[id], grid = GRIDS[id]
+  if (grid) return trackAt(grid.times, grid.states, 0, grid.times.length, time(ms).tt).slice(0, 3)
+  if (id === 'charon') return axes('pluto', ms)[0].map(x => x * CHARON_KM)
+  if (id === 'pluto') { // HelioVector 는 카론과의 질량 중심이다
+    const toCharon = axes('pluto', ms)[0]
+    return ecl(HelioVector('Pluto', time(ms))).map((x, i) => x * KM_PER_AU - toCharon[i] * CHARON_KM * CHARON_SHARE)
+  }
   const v = parent === 'jupiter' ? jupiterMoons(ms)[id] : id === 'moon' ? GeoMoon(time(ms)) : HelioVector(engineName(id), time(ms))
   return ecl(v).map(x => x * KM_PER_AU)
 }
 const engineName = id => id[0].toUpperCase() + id.slice(1)
 const relative = memo(rawRelative)
 export const relativeKm = (id, ms) => [...relative(id, ms)]
+// 탐사선은 자료를 받기 전이거나 기간 밖이면 null. 받은 뒤에 나타나야 하므로 null 을 기억해 두지 않는다.
 export function positionKm(id, ms) {
+  if (isProbe(id)) return probeState(id, ms)?.pos ?? null
   const { parent } = BODY[id], r = relativeKm(id, ms)
   return parent ? r.map((x, i) => x + relative(parent, ms)[i]) : r
 }
@@ -42,31 +57,50 @@ export function orbitPathKm(id, ms, n) {
   return out
 }
 
+// 모천체 기준 공전 속도 [x, y, z] km/s
+export const velocityKms = (id, ms) => sub(rawRelative(id, ms + 6e4), rawRelative(id, ms - 6e4)).map(x => x / 120)
+
+// 탐사선이 1초에 그 천체까지 거리의 몇 배를 가는가. 그 천체가 하늘에서 1초에 도는 각(rad)은 이보다 크지 않다.
+export function pace(id, body, ms) {
+  const from = t => sub(positionKm(id, t), positionKm(body, t)), r = from(ms)
+  return Math.hypot(...sub(from(ms + 1000), r)) / Math.hypot(...r)
+}
+
+// 탐사선의 speedKms 는 태양 기준이고, near 는 중력권 안에 있는 행성(또는 명왕성)의 중심에서 잰 거리와 속력이다.
 export function info(id, ms) {
-  const p = positionKm(id, ms)
+  const probe = isProbe(id) ? probeState(id, ms) : null, p = positionKm(id, ms)
+  if (!p) return null
+  const near = probe?.near
   return {
     distSunKm: Math.hypot(...p),
     distEarthKm: Math.hypot(...sub(p, positionKm('earth', ms))),
-    speedKms: Math.hypot(...sub(rawRelative(id, ms + 6e4), rawRelative(id, ms - 6e4))) / 120, // 모천체 기준 공전 속도
+    speedKms: Math.hypot(...probe?.vel ?? velocityKms(id, ms)),
+    ...probe && { near: near && { id: near.id, distKm: Math.hypot(...near.rel), speedKms: Math.hypot(...near.vel) } },
   }
 }
 
 // ---- 자전 ----
-// astronomy-engine 에 없는 목성 위성: reference/jpl/pck00011.tpc 의 BODY501~504.
+// astronomy-engine 에 없는 천체. 목성 위성, 세레스, 카론: reference/jpl/pck00011.tpc. 하우메아, 마케마케, 에리스: 논문값과 가정(reference/README.md 15번).
+// ra, dec: J2000 북극 [도, 도/율리우스세기], w: 본초자오선 [도, 도/일]. terms 는 목성 위성의 흔들림이다.
 // J1~J8: [도, 도/율리우스세기]. 항: [J 번호, 적경 sin, 적위 cos, W sin]
 const J = [[73.32, 91472.9], [24.62, 45137.2], [283.90, 4850.7], [355.80, 1191.3], [119.90, 262.1], [229.80, 64.3], [352.25, 2382.6], [113.35, 6070.0]]
-const GALILEAN = {
-  io: { ra: 268.05, dec: 64.50, w: [200.39, 203.4889538], terms: [[3, 0.094, 0.040, -0.085], [4, 0.024, 0.011, -0.022]] },
-  europa: { ra: 268.08, dec: 64.51, w: [36.022, 101.3747235], terms: [[4, 1.086, 0.468, -0.980], [5, 0.060, 0.026, -0.054], [6, 0.015, 0.007, -0.014], [7, 0.009, 0.002, -0.008]] },
-  ganymede: { ra: 268.20, dec: 64.57, w: [44.064, 50.3176081], terms: [[4, -0.037, -0.016, 0.033], [5, 0.431, 0.186, -0.389], [6, 0.091, 0.039, -0.082]] },
-  callisto: { ra: 268.72, dec: 64.83, w: [259.51, 21.5710715], terms: [[5, -0.068, -0.029, 0.061], [6, 0.590, 0.254, -0.533], [8, 0.010, -0.004, -0.009]] },
+const SPIN = {
+  io: { ra: [268.05, -0.009], dec: [64.50, 0.003], w: [200.39, 203.4889538], terms: [[3, 0.094, 0.040, -0.085], [4, 0.024, 0.011, -0.022]] },
+  europa: { ra: [268.08, -0.009], dec: [64.51, 0.003], w: [36.022, 101.3747235], terms: [[4, 1.086, 0.468, -0.980], [5, 0.060, 0.026, -0.054], [6, 0.015, 0.007, -0.014], [7, 0.009, 0.002, -0.008]] },
+  ganymede: { ra: [268.20, -0.009], dec: [64.57, 0.003], w: [44.064, 50.3176081], terms: [[4, -0.037, -0.016, 0.033], [5, 0.431, 0.186, -0.389], [6, 0.091, 0.039, -0.082]] },
+  callisto: { ra: [268.72, -0.009], dec: [64.83, 0.003], w: [259.51, 21.5710715], terms: [[5, -0.068, -0.029, 0.061], [6, 0.590, 0.254, -0.533], [8, 0.010, -0.004, -0.009]] },
+  ceres: { ra: [291.418, 0], dec: [66.764, 0], w: [170.650, 952.1532] },
+  charon: { ra: [132.993, 0], dec: [-6.163, 0], w: [122.695, 56.3625225] },
+  haumea: { ra: [285.1, 0], dec: [-10.6, 0], w: [253.13, 2206.704346] },
+  makemake: { ra: [276.5, 0], dec: [-9.2, 0], w: [0, 378.505777] },
+  eris: { ra: [36.17, 0], dec: [44.51, 0], w: [291.84, 22.80516301] },
 }
 function poleAndSpin(id, t) { // [적경, 적위, W] 도
-  const g = GALILEAN[id]
+  const g = SPIN[id]
   if (!g) { const a = RotationAxis(engineName(id), t); return [a.ra * 15, a.dec, a.spin] } // a.ra 는 시간 단위
   const T = t.tt / 36525
-  let ra = g.ra - 0.009 * T, dec = g.dec + 0.003 * T, w = g.w[0] + g.w[1] * t.tt
-  for (const [j, a, d, p] of g.terms) {
+  let ra = g.ra[0] + g.ra[1] * T, dec = g.dec[0] + g.dec[1] * T, w = g.w[0] + g.w[1] * t.tt
+  for (const [j, a, d, p] of g.terms ?? []) {
     const th = (J[j - 1][0] + J[j - 1][1] * T) * D2R
     ra += a * Math.sin(th); dec += d * Math.cos(th); w += p * Math.sin(th)
   }
@@ -86,9 +120,19 @@ const axes = memo((id, ms) => {
   return [prime, north].map(v => ecl(new Vector(...v, t)))
 })
 
+// 탐사선: +y(주 안테나)가 지구를, 파커의 방열판은 태양을 향한다. 나머지 두 축의 방향은 기록이 아니라 황도 북극에 맞춰 정한 것이다.
+function probeAxes(id, ms) {
+  const p = positionKm(id, ms)
+  if (!p) return null
+  const unit = v => v.map(x => x / Math.hypot(...v)), y = unit(id === 'parker' ? p.map(x => -x) : sub(positionKm('earth', ms), p))
+  return [unit(cross(y, Math.abs(y[2]) < 0.999 ? [0, 0, 1] : [1, 0, 0])), y]
+}
+
 const toScene = ([x, y, z]) => [x, z, -y]
 export function orientation(id, ms) {
-  const [x, y] = axes(id, ms).map(toScene), z = cross(x, y) // 행렬의 열
+  const pair = isProbe(id) ? probeAxes(id, ms) : axes(id, ms)
+  if (!pair) return null
+  const [x, y] = pair.map(toScene), z = cross(x, y) // 행렬의 열
   // 4·q·qᵀ 의 네 행은 모두 q 에 비례한다. 대각 성분이 가장 큰 행을 쓰면 0 으로 나누지 않는다.
   const rows = [
     [1 + x[0] - y[1] - z[2], y[0] + x[1], z[0] + x[2], y[2] - z[1]],

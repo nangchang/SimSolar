@@ -1,4 +1,4 @@
-import { BODIES, BODY, MIN_MS, MAX_MS } from './bodies.js'
+import { BODIES, BODY, MIN_MS, MAX_MS, PROBES } from './bodies.js'
 import { hasFlow } from './state.js'
 
 const AU_KM = 149597870.7, X = 1e-4, M = 1e-5 // 플레어 등급의 최소 세기(W/m²)
@@ -34,10 +34,10 @@ export function massText(e24) {
   const [m, e] = (e24 * 1e24).toExponential(3).split('e+')
   return `${m} × 10${[...e].map(c => '⁰¹²³⁴⁵⁶⁷⁸⁹'[c]).join('')} kg`
 }
-export function bodyRows({ radiusKm: [eq, pole], mass, density, gravity, escape, rotationDays, orbitDays, orbitYears }) {
+export function bodyRows({ radiusKm: [eq, pole], midKm, mass, density, gravity, escape, rotationDays, orbitDays, orbitYears }) {
   const orbit = orbitDays ?? (orbitYears < 1.5 ? orbitYears * 365.25 : null)
   return [
-    ['반지름', eq === pole ? `${num(eq, 1)} km` : `적도 ${num(eq, 0)} km<br>극 ${num(pole, 0)} km`],
+    ['반지름', midKm ? `긴 축 ${num(eq, 0)} km<br>중간 축 ${num(midKm, 0)} km<br>짧은 축 ${num(pole, 0)} km` : eq === pole ? `${num(eq, 1)} km` : `적도 ${num(eq, 0)} km<br>극 ${num(pole, 0)} km`],
     ['질량', mass && massText(mass)],
     ['밀도', density && `${num(density, 3)} g/cm³`],
     ['표면 중력', gravity && `${num(gravity)} m/s²`],
@@ -45,6 +45,42 @@ export function bodyRows({ radiusKm: [eq, pole], mass, density, gravity, escape,
     ['자전 주기', rotationDays && period(rotationDays) + (rotationDays < 0 ? ' (역행)' : '')],
     ['공전 주기', orbit ? period(orbit) : orbitYears && `${num(orbitYears)}년`],
   ].filter(([, v]) => v)
+}
+
+// ---- 탐사선. 날짜는 시간 막대처럼 현지 시각이다. 예측이 시작되는 날만 UTC 자정으로 적힌 값이라 UTC 로 읽는다. ----
+const day = new Intl.DateTimeFormat('ko', { dateStyle: 'long' }), utcDay = new Intl.DateTimeFormat('ko', { dateStyle: 'long', timeZone: 'UTC' })
+export const probeRows = ({ launchMs, massKg }) => [
+  ['발사한 날', day.format(launchMs)],
+  ['발사 질량', Array.isArray(massKg) ? `약 ${massKg.join('~')} kg` : `${num(massKg)} kg`],
+]
+// 자료가 시작하기 전이면 -1, 끝난 뒤면 1, 있으면 0
+export const spanSide = ({ startMs, endMs }, ms) => ms < startMs ? -1 : ms > endMs ? 1 : 0
+export const spanText = ({ name }, { startMs, endMs }) =>
+  `${name}의 궤적 자료는 ${day.format(startMs)}부터 ${endMs < MAX_MS ? `${day.format(endMs)}까지 ` : ''}있습니다.`
+// 사건을 보는 속도: 함께 보는 천체가 하늘에서 1초에 약 1° 넘게 돌지 않고 1시간/초를 넘지 않는 가장 빠른 칸. pace 는 ephemeris 의 값이고, 부호는 지킨다.
+export const eventRate = (rate, pace) => Math.sign(rate) * RATES.findLast(r => r <= Math.max(1, Math.min(HOUR, 1 / 60 / pace)))
+// 날짜 칸에 친 값을 바로 써도 되는가: 볼 수 있는 범위이고, 보던 탐사선이 있으면 그 기간(span) 안인 값
+export const usable = (ms, span) => ms === clampMs(ms) && !(span && spanSide(span, ms))
+
+const UNSEEN = '남쪽 약 4분의 1은 아직 관측되지 않아 한 가지 색으로 칠했습니다.'
+const IMAGINED = '가까이에서 찍은 사진이 없어 표면 무늬는 상상으로 그린 것입니다.'
+const NOTES = {
+  earth: ['구름은 고정된 그림이며, 이 날짜의 구름이 아닙니다.'],
+  pluto: [UNSEEN], charon: [UNSEEN],
+  haumea: [`${IMAGINED} 고리는 그리지 않았습니다.`, '회전 방향은 가정한 것입니다. 어느 쪽이 보이는지는 2009년 관측에서 이어 계산해서 먼 날짜일수록 틀립니다.'],
+  makemake: [IMAGINED, '자전축의 방향은 가정한 것이고, 자전 주기는 11.4시간일 수도 있습니다. 질량과 밀도는 불확실합니다.'],
+  eris: [IMAGINED, '자전축은 위성의 궤도면과 수직이라고 가정했습니다. 질량은 위성을 포함한 값입니다.'],
+  cassini: ['모형은 하위헌스가 붙은 모습입니다. 실제로는 2004년 12월 25일에 떨어져 나갔습니다.'],
+}
+// 정보 창의 안내문. span 은 탐사선에만 있다.
+export function notes({ id, kind, roughUntilMs }, ms, sizeScale, span) {
+  return [
+    span?.forecastMs && ms > span.forecastMs && `${utcDay.format(span.forecastMs)} 뒤는 예측한 궤적입니다.`,
+    ms < roughUntilMs && '이 구간은 JPL이 ‘대략’이라고 밝힌 궤적입니다.',
+    kind === 'probe' && sizeScale > 10 && '천체를 크게 그려 그 곁을 지나는 궤적이 눌리거나 휘어 보입니다. 크기 배율을 낮추면 제 모양이 나옵니다.',
+    kind === 'probe' && `${id === 'parker' ? '방열판이 태양을' : '안테나가 지구를'} 보도록 세운 것이며, 실제 자세 기록이 아닙니다.`,
+    ...NOTES[id] ?? [],
+  ].filter(Boolean)
 }
 
 const BANDS = new Map([
@@ -59,6 +95,7 @@ const STILL = {
   retry: '구름 자료를 읽지 못해 다시 받는 중입니다.',
   failed: '구름 자료를 읽지 못해 움직이지 않는 그림을 보여 줍니다.',
 }
+const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone
 const link = (href, text) => `<a href="${href}" target="_blank" rel="noreferrer">${text}</a>`
 const CC = link('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0')
 
@@ -67,7 +104,10 @@ const CREDITS = `
 <p lang="en">Textures by Solar System Scope (${link('https://www.solarsystemscope.com/textures/', 'https://www.solarsystemscope.com/textures/')}), licensed under CC BY 4.0 (${link('https://creativecommons.org/licenses/by/4.0/', 'https://creativecommons.org/licenses/by/4.0/')})</p>
 <p>크기, 방향, 좌표를 바꾸는 등 이미지를 수정했습니다. 관측되지 않은 지역은 제작자가 가상 지형으로 채운 것입니다. 잘 보이도록 지구, 달, 화성, 수성의 요철을 1.5~3배로 키우고 토성 고리를 밝게 하고 색조를 고르게 맞췄습니다.</p>
 <ul>
-<li>이오, 유로파, 가니메데, 칼리스토 지도: ${link('https://planetarymaps.usgs.gov/mosaic/', 'USGS Astrogeology')}. 크기와 방향을 바꾸고, 이오를 뺀 세 위성은 극지방의 빈 곳을 메웠습니다. 칼리스토는 어두워서 밝게 했습니다.</li>
+<li>하우메아·마케마케·에리스: 위의 Solar System Scope 텍스처, ${CC}. 관측한 지도가 아니라 상상도이며, 밝기를 바꿨습니다.</li>
+<li>세레스 지도: NASA/JPL-Caltech/UCLA/MPS/DLR/IDA(Dawn), USGS 배포. 위도와 밝기를 바꾸고 남극의 빈 곳을 메웠습니다.</li>
+<li>명왕성·카론 지도: NASA/Johns Hopkins APL/Southwest Research Institute(New Horizons), USGS와 NASA PDS 배포(색: Stern 외, 2025, ${link('https://doi.org/10.26007/mc7j-ef52', 'doi:10.26007/mc7j-ef52')}). 색을 입히고 밝기를 맞췄습니다. 관측되지 않은 남쪽(약 30°S 아래)은 한 가지 색으로 칠했습니다.</li>
+<li>이오, 유로파, 가니메데, 칼리스토 지도: USGS Astrogeology. 크기와 방향을 바꾸고, 이오를 뺀 세 위성은 극지방의 빈 곳을 메웠습니다. 칼리스토는 어두워서 밝게 했습니다.</li>
 <li>달 고도: ${link('https://svs.gsfc.nasa.gov/4720', 'NASA SVS CGI Moon Kit')}</li>
 <li>화성 고도: ${link('https://pds-geosciences.wustl.edu/mgs/mgs-m-mola-5-megdr-l3-v1/mgsl_300x/meg016/', 'NASA PDS, MGS MOLA MEGDR')}</li>
 <li>수성 고도: ${link('https://astrogeology.usgs.gov/search/map/mercury_messenger_global_dem_665m', 'USGS, MESSENGER Global DEM')} (Becker 외, 2016)</li>
@@ -89,11 +129,18 @@ const CREDITS = `
 <li>플레어 기록: ${link('https://www.ncei.noaa.gov/products/goes-r-extreme-ultraviolet-xray-irradiance', 'NOAA NCEI, GOES 통합 플레어 보고서')}</li>
 <li>자전과 플레어 수치: Komm 외, 1993 (${link('https://arxiv.org/pdf/1501.01285', 'Sudar 외, 2015')}), ${link('https://link.springer.com/article/10.1007/s41116-018-0013-5', 'Rincon·Rieutord, 2018')}, ${link('https://link.springer.com/article/10.1007/s41116-016-0004-3', 'Benz, 2017')}</li>
 </ul>
+<h3>탐사선</h3>
+<ul>
+<li>궤적: ${link('https://ssd.jpl.nasa.gov/horizons/', 'NASA/JPL Horizons')}. 시각을 골라 저장하고 그 사이는 이어 계산합니다. 파이어니어 10·11호와 뉴허라이즌스의 2050년 뒤는 태양의 중력만으로 계산해 이었습니다.</li>
+<li>모형: ${link('https://github.com/nasa/NASA-3D-Resources', 'NASA 3D Resources')}, 뉴허라이즌스는 ${link('https://science.nasa.gov/resource/new-horizons-3d-model/', 'NASA VTAD')}. 부품을 합치고 축, 크기, 재질을 고쳤습니다. NASA는 이 앱을 보증하지 않습니다.</li>
+<li>발사 질량과 치수: ${link('https://nssdc.gsfc.nasa.gov/nmc/', 'NASA NSSDC')}와 임무별 NASA 자료. 화면 속 크기의 배수는 모형에서 어림한 값입니다.</li>
+</ul>
 <h3>위치, 자전, 물리량</h3>
 <ul>
-<li>위치 검증: ${link('https://ssd-api.jpl.nasa.gov/doc/horizons.html', 'NASA/JPL Horizons')}</li>
+<li>위치 검증, 세레스·하우메아·마케마케·에리스의 위치: ${link('https://ssd-api.jpl.nasa.gov/doc/horizons.html', 'NASA/JPL Horizons')}</li>
 <li>자전과 반지름: ${link('https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc', 'NASA/JPL NAIF pck00011')}, ${link('https://doi.org/10.1007/s10569-017-9805-5', 'Archinal 외, 2018')}</li>
-<li>행성 물리량: ${link('https://ssd.jpl.nasa.gov/planets/phys_par.html', 'NASA/JPL SSD')}</li>
+<li>행성과 왜소행성 물리량: ${link('https://ssd.jpl.nasa.gov/planets/phys_par.html', 'NASA/JPL SSD')}</li>
+<li>하우메아: ${link('https://arxiv.org/abs/2006.03113', 'Ortiz 외, 2017')}, 질량은 ${link('https://arxiv.org/abs/2403.12782', 'Proudfoot 외, 2024')}, 자전 주기는 Lellouch 외, 2010. 마케마케: ${link('https://arxiv.org/abs/1304.1041', 'Brown, 2013')}, ${link('https://arxiv.org/abs/1904.03679', 'Hromakina 외, 2019')}. 에리스: ${link('https://arxiv.org/abs/2009.13733', 'Holler 외, 2021')}, 반지름은 Sicardy 외, 2011</li>
 <li>${link('https://nssdc.gsfc.nasa.gov/planetary/factsheet/sunfact.html', '태양')}, ${link('https://nssdc.gsfc.nasa.gov/planetary/factsheet/moonfact.html', '달')}, ${link('https://nssdc.gsfc.nasa.gov/planetary/factsheet/satringfact.html', '토성 고리')} 수치: NASA NSSDC</li>
 </ul>
 <h3>소프트웨어</h3>
@@ -111,10 +158,13 @@ const bodyItem = b => {
   const moons = BODIES.filter(m => m.parent === b.id && b.id !== 'sun')
   return `<li><button type="button" data-body="${b.id}"><i style="background:${b.color}"></i>${b.name}</button>${moons.length ? `<ul>${moons.map(bodyItem).join('')}</ul>` : ''}</li>`
 }
+const bodyList = list => `<ul>${list.map(bodyItem).join('')}</ul>`
+const rowsHtml = rows => rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')
 const HTML = `
 <div class="cols">
   <div class="side"><details class="panel list"><summary><h2>천체</h2></summary>
-    <nav class="body" aria-label="천체 고르기"><button type="button" data-el="overview">태양계 전체 보기</button><ul>${BODIES.filter(b => !b.parent || b.parent === 'sun').map(bodyItem).join('')}</ul></nav></details>
+    <nav class="body" aria-label="천체 고르기"><button type="button" data-el="overview">태양계 전체 보기</button>${bodyList(BODIES.filter(b => !b.kind && (!b.parent || b.parent === 'sun')))}
+      <h3>왜소행성</h3>${bodyList(BODIES.filter(b => b.kind === 'dwarf'))}<h3>탐사선</h3>${bodyList(PROBES)}</nav></details>
     <details class="panel view"><summary><h2>보기 설정</h2></summary><div class="body">
       <div class="pair"><button type="button" data-preset="1,1">실제 비율</button><button type="button" data-preset="600,0.5">보기 좋게</button></div>
       <label class="slider"><span>천체 크기 <b data-el="sizeText"></b></span><input type="range" min="0" max="100" data-el="size"></label>
@@ -131,10 +181,13 @@ const HTML = `
       <dl>
         <div data-el="sunRow"><dt>태양까지</dt><dd data-el="sunDist"></dd></div>
         <div data-el="earthRow"><dt>지구까지</dt><dd data-el="earthDist"></dd></div>
-        <div data-el="speedRow"><dt>공전 속도</dt><dd data-el="speed"></dd></div>
+        <div data-el="speedRow"><dt data-el="speedName"></dt><dd data-el="speed"></dd></div>
         <div data-el="timesRow"><dt>화면 속 크기</dt><dd data-el="times"></dd></div>
       </dl>
-      <p class="note" data-el="earthNote">구름은 고정된 그림이며, 이 날짜의 구름이 아닙니다.</p>
+      <dl data-el="near"></dl>
+      <div data-el="events"><h3>주요 사건</h3><ul class="events" data-el="eventList"></ul>
+        <p class="hint">날짜는 현지 시각(${ZONE}) 기준입니다. ‘발사’는 발사 15분~1시간 뒤, 궤적 자료가 시작하는 때로 갑니다.</p></div>
+      <div data-el="notes"></div>
       <div data-el="gas"><p class="note" data-el="flowNote">구름은 관측한 풍속으로 계산한 시뮬레이션이며, 이 날짜의 실제 구름 모습이 아닙니다.</p>
         <p class="note" data-el="frozen"></p></div>
       <div data-el="sun">
@@ -168,10 +221,10 @@ export function createUI({ root, state, actions }) {
   root.append(ui)
   const el = Object.fromEntries([...ui.querySelectorAll('[data-el]')].map(e => [e.dataset.el, e]))
   const all = sel => [...ui.querySelectorAll(sel)]
-  const dialog = ui.querySelector('dialog'), panels = all('details')
+  const dialog = ui.querySelector('dialog'), panels = all('details'), probeButtons = all('[data-body]').filter(b => BODY[b.dataset.body].kind === 'probe')
   const clock = { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }, hourMinute = new Intl.DateTimeFormat('ko', clock)
   const dayTime = new Intl.DateTimeFormat('ko', { month: 'long', day: 'numeric', ...clock })
-  let lastDraw = -Infinity, shownDate = '', typedMs = null, flareKey = null, shownBody = null, noticeTimer = 0
+  let lastDraw = -Infinity, shownDate = '', typedMs = null, range = null, flareKey = null, shownBody = null, shownNotes = '', noticeTimer = 0
 
   // 좁은 화면과 세로로 세운 태블릿에서는 한 번에 하나만 열리는 서랍이 된다(style.css 와 같은 조건). 낮은 화면에서는 보기 설정을 접어 두고 시작한다.
   const narrow = matchMedia('(max-width: 719.98px), (max-width: 1000px) and (orientation: portrait)')
@@ -197,11 +250,15 @@ export function createUI({ root, state, actions }) {
     for (const b of all('[data-body]')) b.setAttribute('aria-current', b.dataset.body === s.focusId)
     if (shownBody !== s.focusId) {
       shownBody = s.focusId
-      el.name.textContent = BODY[s.focusId].name
-      el.facts.innerHTML = bodyRows(BODY[s.focusId]).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')
+      const b = BODY[s.focusId], probe = b.kind === 'probe'
+      el.name.textContent = b.name
+      el.facts.innerHTML = rowsHtml(probe ? probeRows(b) : bodyRows(b))
+      el.speedName.textContent = probe ? '속도(태양 기준)' : '공전 속도'
+      el.events.hidden = !probe
+      // 자료는 발사하고 조금 뒤부터라, 첫 사건의 날짜는 위의 "발사한 날"과 어긋나지 않게 실제 발사 시각으로 적는다
+      el.eventList.innerHTML = probe ? b.events.map((e, k) => `<li><button type="button" data-event="${k}">${e.name} <small>${day.format(k ? e.ms : b.launchMs)}</small></button></li>`).join('') : ''
       el.sun.hidden = s.focusId !== 'sun'
       el.gas.hidden = el.flowHint.hidden = !hasFlow(s.focusId)
-      el.earthNote.hidden = s.focusId !== 'earth'
       lastDraw = -Infinity
     }
     for (const r of all('[name=band]')) r.checked = r.value === s.sunBand
@@ -223,6 +280,10 @@ export function createUI({ root, state, actions }) {
   state.subscribe(sync)
 
   for (const b of all('[data-body]')) b.onclick = e => { closeSheet(e); actions.focus(b.dataset.body) }
+  el.eventList.onclick = e => {
+    const b = e.target.closest('button')
+    if (b) closeSheet(e), actions.probeEvent(state.focusId, +b.dataset.event)
+  }
   el.overview.onclick = e => { closeSheet(e); actions.overview() }
   for (const r of all('[name=band]')) r.onchange = () => state.set({ sunBand: r.value })
   for (const b of all('[data-flare]')) b.onclick = e => { closeSheet(e); actions.nextFlare(+b.dataset.flare, +b.dataset.min) }
@@ -240,20 +301,20 @@ export function createUI({ root, state, actions }) {
   el.now.onclick = () => actions.setTime(Date.now())
   el.credits.onclick = () => dialog.showModal()
 
-  // 날짜 칸: 연도를 치는 동안 0002년 같은 중간값이 들어오므로 범위 안의 값만 바로 쓰고, 벗어난 값은 칸을 떠날 때 자른다.
+  // 날짜 칸: 치는 동안 0002년이나 보던 탐사선이 없는 해 같은 중간값이 들어온다. 쓸 수 있는 값만 바로 쓰고, 나머지는 typedMs 에 두었다가 칸을 떠날 때 쓴다.
   el.date.min = localValue(MIN_MS)
   el.date.max = localValue(MAX_MS)
   el.date.oninput = () => {
     typedMs = el.date.value ? new Date(el.date.value).getTime() : null
-    if (typedMs !== null && typedMs === clampMs(typedMs)) actions.setTime(typedMs)
+    if (typedMs !== null && usable(typedMs, range)) actions.setTime(typedMs), typedMs = null
   }
   el.date.onblur = () => {
-    if (typedMs !== null && typedMs !== clampMs(typedMs)) actions.setTime(clampMs(typedMs))
+    if (typedMs !== null) actions.setTime(clampMs(typedMs))
     typedMs = null
     shownDate = ''
   }
   el.date.onkeydown = e => { if (e.key === 'Enter') el.date.blur() }
-  el.zone.textContent = Intl.DateTimeFormat().resolvedOptions().timeZone
+  el.zone.textContent = ZONE
 
   // 키보드로 옮겨 간 단추에서는 스페이스가 그 단추를 누른다. 마우스로 누른 단추에 초점이 남아 있으면 재생/일시정지로 쓴다.
   // (:focus-visible 로는 구별할 수 없다. 크롬은 키를 누르는 순간 참으로 바꾼다.)
@@ -284,7 +345,8 @@ export function createUI({ root, state, actions }) {
 
   sync()
   return {
-    update(ms, { info, flares, flareNote, failedBands, flowStill, sizeTimes }) {
+    update(ms, { info, span, flares, flareNote, failedBands, probesFailed, flowStill, sizeTimes }) {
+      range = span
       const now = performance.now()
       if (now - lastDraw < 100) return
       lastDraw = now
@@ -292,15 +354,21 @@ export function createUI({ root, state, actions }) {
       if (date !== shownDate && document.activeElement !== el.date) el.date.value = shownDate = date
       el.utc.textContent = `UTC ${new Date(ms).toISOString().slice(0, 19).replace('T', ' ')}`
       distance(el.sunRow, el.sunDist, info.distSunKm)
-      distance(el.earthRow, el.earthDist, info.distEarthKm)
+      const b = BODY[state.focusId], { near } = info, planet = BODY[near?.id]?.name
+      distance(el.earthRow, el.earthDist, near?.id === 'earth' ? 0 : info.distEarthKm) // 지구 곁이면 아래에 따로 적는다
+      el.near.hidden = !near
+      if (near) el.near.innerHTML = rowsHtml([[`${planet}까지(중심에서)`, `${num(+near.distKm.toPrecision(6), 0)} km`], [`속도(${planet} 기준)`, `${num(near.speedKms)} km/s`]])
+      const text = notes(b, ms, state.sizeScale, span).map(t => `<p class="note">${t}</p>`).join('')
+      if (text !== shownNotes) el.notes.innerHTML = shownNotes = text
       el.speedRow.hidden = !info.speedKms
       el.speed.textContent = `${num(info.speedKms)} km/s`
       el.timesRow.hidden = sizeTimes < 1.05
-      el.times.textContent = `실제의 ${num(sizeTimes, sizeTimes < 10 ? 1 : 0)}배`
+      el.times.textContent = b.reachM ? `실제의 약 ${sizeTimes.toLocaleString('ko', { maximumSignificantDigits: 2 })}배` : `실제의 ${num(sizeTimes, sizeTimes < 10 ? 1 : 0)}배`
       el.frozen.hidden = !flowStill
       el.frozen.textContent = STILL[flowStill] ?? ''
       el.flowNote.hidden = flowStill === 'failed'
       for (const r of all('[name=band]')) r.disabled = !!failedBands?.has(r.value)
+      for (const b of probeButtons) b.disabled = probesFailed
       if (state.focusId === 'sun') drawFlares(flares, flareNote)
       cover()
     },

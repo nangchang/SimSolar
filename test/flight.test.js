@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Quaternion, Spherical, Vector3 } from 'three'
-import { carry, clearLift, flightAt, gaze, hidden, turnTo, unwrap } from '../src/flight.js'
+import { beside, carry, clearLift, flightAt, gaze, hidden, turnTo, unwrap } from '../src/flight.js'
 
 const V = (x, y, z) => new Vector3(x, y, z), S = v => new Spherical().setFromVector3(v)
 const path = (a, b, bodies) => {
@@ -53,4 +53,21 @@ test('다른 천체가 앞을 가리는가', () => {
   assert.ok(!hidden(V(10, 0, 0), [{ c: V(5, 4, 0), r: 2 }])) // 옆
   assert.ok(!hidden(V(10, 0, 0), [{ c: V(-5, 0, 0), r: 2 }])) // 뒤
   assert.ok(!hidden(V(10, 0, 0), [{ c: V(20, 0, 0), r: 2 }])) // 카메라보다 뒤쪽
+})
+test('탐사선 뒤의 행성: 정한 각만큼 비켜 보이고, 탐사선이나 행성의 낮 쪽에서 보며, 해가 탐사선 바로 뒤에 오지 않는다', () => {
+  const dirs = [V(0, 1, 0), V(0, -1, 0)], gap = 0.2
+  for (let i = 0; i < 40; i++) dirs.push(new Vector3().setFromSphericalCoords(1, Math.acos(1 - 2 * (i + 0.5) / 40), 2.4 * i))
+  let turned = 0
+  for (const target of dirs) for (const light of [...dirs, target.clone(), target.clone().negate()]) for (const size of [0.001, 0.2, 0.5, 0.9, 1.4]) {
+    const eye = beside(target, light, size, gap), angle = Math.min(Math.PI / 2, size + gap)
+    assert.ok(Math.abs(eye.length() - 1) < 1e-9 && Math.abs(eye.clone().negate().angleTo(target) - angle) < 1e-6)
+    // 같은 각으로 비켜 보는 자리 가운데 탐사선이 가장 밝은 곳
+    const best = Math.max(...Array.from({ length: 72 }, (_, k) => eye.clone().applyAxisAngle(target, k * Math.PI / 36).dot(light)))
+    if (eye.dot(light) > best - 0.01) continue
+    turned++
+    const limb = eye.clone().addScaledVector(target, Math.cos(angle)).normalize().multiplyScalar(-Math.cos(size)).addScaledVector(target, -Math.sin(size)) // 시선에 가장 가까운 가장자리의 법선
+    assert.ok(size > 0.26 && limb.dot(light) > 0.1 - 1e-9, `${size} ${limb.dot(light)}`)
+    assert.ok(eye.dot(light) > -0.9 - 1e-9)
+  }
+  assert.ok(turned > 500)
 })

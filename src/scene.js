@@ -1,17 +1,21 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { BODIES, BODY } from './bodies.js'
+import { BODIES, BODY, PROBES } from './bodies.js'
+import { createCraft } from './craft.js'
 import { orbitPathKm, orientation } from './ephemeris.js'
-import { carry, clearLift, flightAt, gaze, hidden, turnTo, unwrap } from './flight.js'
+import { beside, carry, clearLift, flightAt, gaze, hidden, turnTo, unwrap } from './flight.js'
 import { createBodyGeometry } from './geo.js'
+import { probeState } from './probes.js'
 import { keepSunView, scaledPositionKm, scaledRadii, scaleRelative } from './scale.js'
-import { createAtmosphere, createRing, patchClouds, patchEarth, patchMatte, patchSaturn } from './shading.js'
+import { createAtmosphere, createRing, patchClouds, patchEarth, patchMatte, patchSaturn, patchTrail } from './shading.js'
+import { createTrail } from './trail.js'
 import { loadImage, upload } from './upload.js'
 
 const UNIT_KM = 1000, FOV = 45, TAN = Math.tan(FOV / 2 * Math.PI / 180)
 const FLY_MS = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1400
 const DAY = 864e5
 const PATH = 256, LINE = 400 // 궤도 한 바퀴의 표본 수, 화면에 그리는 꼭짓점 수
+const EDGE_KM = 6.7e10 // 450au. 그릴 것 가운데 태양에서 가장 먼 것은 2100년의 보이저 1호(431au)다
 const DOT_PX = 5, TAP_PX = 12
 const WHEEL_ZOOM = 2.5
 const NORMAL_MAPS = ['earth', 'moon', 'mars', 'mercury']
@@ -22,7 +26,8 @@ const toScene = ([x, y, z]) => [x / UNIT_KM, z / UNIT_KM, -y / UNIT_KM]
 const minus = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 const clamp = THREE.MathUtils.clamp, smooth = THREE.MathUtils.smoothstep
 
-export function createScene({ canvas, state }) {
+// onPick(id): 화면에서 천체를 골랐을 때 부른다. 목록에서 고를 때와 같은 길로 가게 main.js 가 준다.
+export function createScene({ canvas, state, onPick }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true })
   renderer.toneMapping = THREE.NeutralToneMapping
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(FOV)
@@ -64,9 +69,10 @@ export function createScene({ canvas, state }) {
     const { id } = b, geometry = createBodyGeometry(b.radiusKm[1] / b.radiusKm[0])
     const material = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 })
     const mesh = new THREE.Mesh(geometry, material), spin = new THREE.Group(), group = new THREE.Group()
+    if (b.midKm) mesh.scale.z = b.midKm / b.radiusKm[0]
     scene.add(group.add(spin.add(mesh)))
     bodies.set(id, { group, spin, mesh })
-    const item = { id, b, group, spin, sun: { value: new THREE.Vector3(1, 0, 0) }, pos: null, r: 1, screen: {} }
+    const item = { id, b, group, spin, sun: { value: new THREE.Vector3(1, 0, 0) }, pos: null, here: true, r: 1, screen: {} }
     items.push(item)
     if (id === 'sun') {
       material.color.set(0)
@@ -78,6 +84,13 @@ export function createScene({ canvas, state }) {
     }
     if (id !== 'sun' && id !== 'earth') patchMatte(material)
     if (NORMAL_MAPS.includes(id)) slot(id, id + '_normal', [128, 128, 255, 255], t => { material.normalMap = t })
+  }
+  const solid = [...items] // 다른 것을 가리는 천체. 탐사선은 점이나 다름없어 뺀다.
+  // 탐사선. here: 지금 자료에 있는가. 없는 동안 pos 는 마지막 자리로 남아 비행의 출발점이 된다. near: 지금 중력권 안에 든 행성의 id
+  for (const b of PROBES) {
+    const spin = new THREE.Group(), group = new THREE.Group()
+    scene.add(group.add(spin))
+    items.push({ id: b.id, b, group, spin, sun: null, pos: [0, 0, 0], here: false, near: null, r: 1, screen: {} })
   }
   const item = Object.fromEntries(items.map(i => [i.id, i])), even = { value: 0 }
 
@@ -127,18 +140,23 @@ export function createScene({ canvas, state }) {
   scene.add(dots)
 
   // ---- 궤도선. 꼭짓점은 천체의 지금 위치에서 뺀 값이라 천체 가까이에서 가장 정밀하다. ----
-  for (const it of items) {
+  function createLine(count, parent) {
+    const geometry = new THREE.BufferGeometry()
+    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * count), 3))
+    geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(4 * count), 4))
+    geometry.boundingSphere = new THREE.Sphere() // 비워 두면 처음 그린 날짜의 모양으로 정해져, 겹친 궤도선의 그리는 순서가 날짜마다 달라진다
+    const line = new THREE.Line(geometry, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, toneMapped: false }))
+    line.frustumCulled = false
+    line.renderOrder = 3
+    parent.add(line)
+    return line
+  }
+  for (const it of solid) {
     if (!it.b.parent) continue
-    const geometry = new THREE.BufferGeometry(), color = new THREE.Color(it.b.color), rgba = new Float32Array(4 * (LINE + 1))
+    it.line = createLine(LINE + 1, it.group)
+    const color = new THREE.Color(it.b.color), rgba = it.line.geometry.attributes.color.array
     // 지나온 쪽은 밝고 멀수록 흐리게, 나아갈 쪽은 흐리게
     for (let j = 0; j <= LINE; j++) color.toArray(rgba, 4 * j), rgba[4 * j + 3] = 0.16 + 0.6 * (j <= LINE / 2 ? (2 * j / LINE) ** 2 : 0)
-    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * (LINE + 1)), 3))
-    geometry.setAttribute('color', new THREE.BufferAttribute(rgba, 4))
-    geometry.boundingSphere = new THREE.Sphere() // 비워 두면 처음 그린 날짜의 모양으로 정해져, 겹친 궤도선의 그리는 순서가 날짜마다 달라진다
-    it.line = new THREE.Line(geometry, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, toneMapped: false }))
-    it.line.frustumCulled = false
-    it.line.renderOrder = 3
-    it.group.add(it.line)
     // 한 공전보다 짧게 나누면 빠른 재생에서 매 프레임 다시 계산하게 된다. 그 사이의 작은 차이는 drawOrbit 이 메운다.
     it.quantum = Math.max(30, it.b.orbitDays ?? it.b.orbitYears * 365.25) * DAY
   }
@@ -182,6 +200,23 @@ export function createScene({ canvas, state }) {
     out.needsUpdate = true
   }
 
+  // ---- 탐사선의 궤적선: 초점을 둔 것만. 꼭짓점이 초점(원점)에서 뺀 값이라 장면에 바로 놓는다. ----
+  const trailOf = createTrail()
+  let trail = null
+  function drawTrail(it, ms, opts) {
+    const t = state.showOrbits && it.b.kind === 'probe' ? trailOf(it.id, ms, opts) : null
+    if (trail) trail.visible = !!t
+    if (!t) return
+    if (!trail) patchTrail((trail = createLine(t.alpha.length, scene)).material, it.r)
+    const { position, color } = trail.geometry.attributes, { points: p } = t, tint = new THREE.Color(it.b.color)
+    for (let i = 0; i < t.count; i++) {
+      position.setXYZ(i, p[3 * i] / UNIT_KM, p[3 * i + 2] / UNIT_KM, -p[3 * i + 1] / UNIT_KM)
+      color.setXYZW(i, tint.r, tint.g, tint.b, t.alpha[i])
+    }
+    position.needsUpdate = color.needsUpdate = true
+    trail.geometry.setDrawRange(0, t.count)
+  }
+
   // ---- 이름표. 끌기와 확대를 가로막지 않게 클릭은 pick 이 처리한다. ----
   const labels = document.createElement('div')
   labels.style.cssText = 'position:absolute;inset:0;overflow:hidden;pointer-events:none;color:#e8ecf4;font:500 12px/16px system-ui,sans-serif;text-shadow:0 0 3px #000,0 0 6px #000;user-select:none'
@@ -205,9 +240,18 @@ export function createScene({ canvas, state }) {
   state.subscribe(keys => { for (const k of keys) changed.add(k) })
 
   const narrow = () => Math.min(1, width / height)
-  const others = it => items.filter(o => o !== it).map(o => ({ c: o.group.position.clone(), r: o.r }))
+  const others = it => solid.filter(o => o !== it).map(o => ({ c: o.group.position.clone(), r: o.r }))
+  function besidePlanet(it, away) { // 행성 곁의 탐사선. 겉보기가 가장 큰 행성이나 위성의 가장자리가 본체 옆(화면 높이의 1/4)에 오게 비켜서 본다.
+    const sun = new THREE.Vector3(...it.pos).negate().normalize()
+    const seen = solid.filter(o => o.id === (it.near ?? 'sun') || o.b.parent === it.near).map(o => {
+      const to = new THREE.Vector3(...minus(o.pos, it.pos))
+      return { angle: Math.asin(Math.min(1, o.r / to.length())), to: to.normalize() }
+    }).sort((a, b) => b.angle - a.angle)[0]
+    return beside(seen.to, sun, seen.angle, Math.atan(TAN * narrow() / 2)).setLength(away)
+  }
   function frameBody(it) { // 화면 높이(좁으면 너비)의 1/3, 해가 비추는 쪽에서. 보름 무렵의 지구처럼 다른 천체가 앞을 가리면 옆으로 더 돈다.
-    const away = it.r / Math.sin(Math.atan(TAN * narrow() / 3)), rest = others(it)
+    const away = it.r / Math.sin(Math.atan(TAN * narrow() * (it.b.kind === 'probe' ? 0.8 : 1 / 3))), rest = others(it) // 탐사선은 붐을 빼면 절반쯤 찬다
+    if (it.near || it.id === 'parker') return besidePlanet(it, away)
     const views = (it.id === 'sun' ? [0] : [0.6, -0.6, 1.2, -1.2]).map(turn => {
       const dir = it.id === 'sun' ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(...it.pos).negate().normalize().applyAxisAngle(UP, turn)
       dir.y += 0.3
@@ -250,9 +294,11 @@ export function createScene({ canvas, state }) {
     view = state.view
     asked = null
 
-    controls.minDistance = it.r * 1.15
-    controls.maxDistance = 10 * systemR // 세로로 긴 화면에서 전체 보기에 필요한 거리(약 7배)보다 넉넉하게
-    controls.rotateSpeed = Math.min(1, 0.7 * (rig.position.length() / it.r - 1)) // 표면에 가까울수록 천천히
+    const probe = it.b.kind === 'probe', fromSun = Math.hypot(...it.pos)
+    controls.minDistance = it.r * (probe ? 0.5 : 1.15) // 탐사선은 붐이 길어 본체가 작다
+    // 세로로 긴 화면에서 전체 보기에 필요한 거리(약 7배)보다 넉넉하게. 태양계 밖의 탐사선에서도 태양계가 다 보이게.
+    controls.maxDistance = Math.max(10 * systemR, 3 * fromSun)
+    controls.rotateSpeed = probe ? 1 : Math.min(1, 0.7 * (rig.position.length() / it.r - 1)) // 표면에 가까울수록 천천히
     controls.update()
     camera.position.copy(rig.position)
     camera.quaternion.copy(rig.quaternion)
@@ -271,9 +317,9 @@ export function createScene({ canvas, state }) {
     camera.position.applyQuaternion(frame)
     camera.quaternion.premultiply(frame)
 
-    const gap = Math.min(...items.map(i => camera.position.distanceTo(i.group.position) - i.r))
+    const gap = Math.min(...items.filter(i => i.here).map(i => camera.position.distanceTo(i.group.position) - i.r))
     camera.near = Math.max(1e-3, gap * 0.02)
-    camera.far = camera.position.length() + 3 * systemR
+    camera.far = camera.position.length() + fromSun + edge
     camera.aspect = width / height
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
@@ -281,33 +327,43 @@ export function createScene({ canvas, state }) {
 
   // ---- 화면에 비친 자리: 점, 이름표, 고르기가 함께 쓴다. ----
   const v = new THREE.Vector3()
+  // 화면의 (x, y) 를 지나는 시선이 천체에 닿는가. 가장자리에 걸린 큰 행성은 길쭉하게 비쳐서 화면의 원으로 재면 틀린다.
+  function covers({ screen: { eye }, r }, x, y) {
+    v.set(x - width / 2, height / 2 - y, -height / 2 / TAN).normalize()
+    const t = eye.dot(v)
+    return t > 0 && eye.lengthSq() - t * t < r * r
+  }
   function project() {
     const px = height / 2 / TAN
     for (const it of items) {
       const s = it.screen
-      v.copy(it.group.position).applyMatrix4(camera.matrixWorldInverse)
-      const d = v.length()
-      s.depth = -v.z
-      s.x = width / 2 + v.x / s.depth * px
-      s.y = height / 2 - v.y / s.depth * px
-      s.r = it.r * px / Math.sqrt(Math.max(d * d - it.r * it.r, 1e-12))
+      if (!it.here) { Object.assign(s, { depth: -1, r: 0, away: 0, own: 0 }); continue }
+      const eye = s.eye = it.group.position.clone().applyMatrix4(camera.matrixWorldInverse), d = eye.length()
+      s.depth = -eye.z
+      s.x = width / 2 + eye.x / s.depth * px
+      s.y = height / 2 - eye.y / s.depth * px
+      // 탐사선은 붐이 바깥 절반이고, 반지름 안까지 다가간다
+      s.r = it.b.kind === 'probe' ? it.r / 2 * px / d : it.r * px / Math.sqrt(Math.max(d * d - it.r * it.r, 1e-12))
       s.world = d / px // 화면 1px 의 길이
-      // 궤도가 화면에서 몇 px 안 되는 위성은 모행성 점에 합친다
-      const parent = item[it.b.parent]
+      // 궤도가 화면에서 몇 px 안 되는 위성과 행성 곁의 탐사선은 행성 점에 합친다
+      const parent = item[it.near ?? it.b.parent]
       s.away = it.id === focus || !parent?.b.parent ? Infinity : Math.hypot(...minus(it.pos, parent.pos)) / d * px
       s.own = smooth(s.away, 14, 24)
     }
+    const front = item[focus].b.kind === 'probe' ? item[focus].screen : { r: 0 } // 가까이에서 보는 모형의 본체 위에 뒤쪽 이름표가 겹치지 않게
     for (const it of items) {
       const s = it.screen
-      s.seen = s.depth > 0 && s.own > 0 && !items.some(({ screen: o }) =>
-        o !== s && o.r > 3 && o.depth > 0 && o.depth < s.depth && Math.hypot(o.x - s.x, o.y - s.y) < o.r)
+      s.seen = s.depth > 0 && s.own > 0 && !solid.some(o => o !== it && o.screen.r > 3 && o.screen.eye.lengthSq() < s.eye.lengthSq() && covers(o, s.x, s.y))
+        && (s === front || !(Math.hypot(s.x - front.x, s.y - front.y) < 0.6 * front.r))
     }
   }
   function drawMarks() {
     items.forEach((it, i) => {
       // 점이 제 천체의 밤 쪽에 가려 구멍이 나지 않게 반지름만큼 카메라 쪽으로 당긴다
-      v.copy(camera.position).sub(it.group.position).setLength(it.r * 2).add(it.group.position).toArray(dotPos.array, 3 * i)
-      dotColor.array[4 * i + 3] = it.screen.own * (1 - smooth(it.screen.r, 1.5, 2.5))
+      v.copy(camera.position).sub(it.group.position)
+      v.setLength(Math.min(it.r * 2, v.length() / 2)).add(it.group.position).toArray(dotPos.array, 3 * i)
+      // 모형을 아직 못 받은 탐사선은 가까이에서도 점이다
+      dotColor.array[4 * i + 3] = it.screen.own * (it.spin.children.length ? 1 - smooth(it.screen.r, 1.5, 2.5) : 1)
       it.spin.visible = it.screen.r > 0.5
       if (it.line) {
         it.line.visible = state.showOrbits && it.screen.own > 0
@@ -321,9 +377,11 @@ export function createScene({ canvas, state }) {
     glow.material.opacity = 1 - smooth(item.sun.screen.r, 25, 90)
 
     const placed = []
-    for (const it of [...items].sort((a, b) => (b.id === focus) - (a.id === focus) || b.screen.r - a.screen.r)) {
+    const rank = it => it.id === focus ? 0 : it.b.kind === 'probe' ? 3 : it.b.kind ? 2 : 1 // 행성과 위성의 이름표가 왜소행성과 탐사선에 밀리지 않게
+    for (const it of [...items].sort((a, b) => rank(a) - rank(b) || b.screen.r - a.screen.r)) {
       const s = it.screen, w = it.labelWidth, x = s.x - w / 2, gap = Math.max(s.r, 3) + 4
-      const y = state.showLabels && s.seen && s.away > 50 && s.r < height * 0.3 && x >= 0 && x + w <= width
+      const big = it.b.kind === 'probe' && it.spin.children.length ? 0.1 * Math.min(width, height) : 0.3 * height // 모형이 크게 보이는 탐사선의 이름표는 접시나 옆의 점에 겹친다
+      const y = state.showLabels && s.seen && s.away > 50 && s.r < big && x >= 0 && x + w <= width
         ? [s.y + gap, s.y - gap - 16].find(y => y >= 0 && y + 16 <= height
           && !placed.some(p => x < p.x + p.w + 4 && p.x < x + w + 4 && y < p.y + 16 && p.y < y + 16)
           && !state.covered.some(r => x < r.right && r.left < x + w && y < r.bottom && r.top < y + 16)) : undefined
@@ -343,7 +401,7 @@ export function createScene({ canvas, state }) {
     const seen = items.filter(i => i.screen.seen), away = i => Math.hypot(i.screen.x - x, i.screen.y - y)
     const nearest = (list, key) => list.reduce((a, i) => a && key(a) <= key(i) ? a : i, null)
     const hit = nearest(seen.filter(i => i.screen.r < TAP_PX && away(i) < TAP_PX), away)
-      ?? nearest(seen.filter(i => away(i) < i.screen.r), i => i.screen.depth)
+      ?? nearest(seen.filter(i => i.b.kind === 'probe' ? away(i) < i.screen.r : covers(i, x, y)), i => i.screen.depth)
     return hit?.id ?? null
   }
   const on = (type, fn) => canvas.addEventListener(type, fn)
@@ -356,7 +414,7 @@ export function createScene({ canvas, state }) {
     down = null
     if (!id) return
     if (id === state.focusId && rig.position.length() <= 20 * item[id].r) return // 가까이서 보던 천체를 눌러도 구도를 지킨다
-    lookAt(id)
+    onPick(id)
   })
   // 크롬은 누른 뒤에 키를 치면 :focus-visible 을 참으로 바꾼다. 초점 테두리는 Tab 으로 들어왔을 때만 그린다(style.css). 창만 바뀐 blur 는 뺀다.
   on('pointerdown', () => canvas.classList.add('pressed'))
@@ -413,8 +471,17 @@ export function createScene({ canvas, state }) {
   }
   loadHi(null)
 
+  // ---- 탐사선 모형: 초점을 둘 때 받는다. 붙였으면 true(탐사선이 아니면 받을 것이 없어 true), 못 받았으면 false. 거절하지 않는다. ----
+  const craft = createCraft({ renderer, scene, camera, baseUrl: import.meta.env.BASE_URL + 'probes/' })
+  function loadModel(id) {
+    const it = item[id]
+    if (it.b.kind !== 'probe') return Promise.resolve(true)
+    return it.model ??= craft(it.b.model).then(m => { it.spin.add(m); return true },
+      e => { console.error('탐사선 모형을 읽지 못했습니다:', e); it.model = null; return false })
+  }
+
   new ResizeObserver(() => changed.add('resize')).observe(canvas)
-  let radii
+  let radii, edge
   const inverse = new THREE.Quaternion()
   function update(ms) {
     const ratio = Math.min(devicePixelRatio, 2)
@@ -429,19 +496,24 @@ export function createScene({ canvas, state }) {
     changed.clear()
 
     const old = radii && { radii, system: systemR }
-    if (rescaled) radii = scaledRadii(opts)
+    if (rescaled) radii = scaledRadii(opts), edge = scaleRelative('eris', [EDGE_KM, 0, 0], opts)[0] / UNIT_KM
     for (const it of items) {
-      it.pos = toScene(scaledPositionKm(it.id, ms, opts))
+      const p = scaledPositionKm(it.id, ms, opts)
+      it.here = !!p
+      if (p) it.pos = toScene(p)
+      if (it.b.kind === 'probe') it.near = probeState(it.id, ms)?.near?.id ?? null
       it.r = radii[it.id] / UNIT_KM
       if (rescaled) it.path = null
     }
     systemR = Math.hypot(...item.neptune.pos)
     const origin = item[state.focusId].pos
     for (const it of items) {
+      it.group.visible = it.here
+      if (!it.here) continue
       it.group.position.set(...minus(it.pos, origin))
       it.spin.quaternion.set(...orientation(it.id, ms))
       it.spin.scale.setScalar(it.r)
-      it.sun.value.set(...it.pos).negate().normalize().applyQuaternion(inverse.copy(it.spin.quaternion).invert())
+      it.sun?.value.set(...it.pos).negate().normalize().applyQuaternion(inverse.copy(it.spin.quaternion).invert())
     }
     // 배율을 바꿔도 보던 천체의 화면 크기를 지킨다. 태양은 멀리서 보면 태양계 전체의 크기를 지킨다.
     moveCamera(rescaled && old && ((id, far) => id === 'sun'
@@ -452,7 +524,7 @@ export function createScene({ canvas, state }) {
     even.value = surface ? 1 : 0
     sunLight.position.copy(item.sun.group.position)
     sunLight.intensity = surface ? 0 : Math.PI
-    ambient.intensity = Math.PI * (surface ? 0.6 : 0.012)
+    ambient.intensity = Math.PI * (surface ? 0.6 : item[focus].b.kind === 'probe' ? 0.04 : 0.012) // 탐사선은 행성의 밤 쪽을 자주 지난다. 무엇을 지나는지는 알아보게 한다.
     headLight.intensity = surface ? 0.45 * Math.PI : 0
     headLight.position.copy(camera.position)
     stars.position.copy(camera.position)
@@ -461,20 +533,22 @@ export function createScene({ canvas, state }) {
     project()
     drawMarks()
     for (const it of items) if (it.line?.visible) drawOrbit(it, ms, opts)
+    drawTrail(item[focus], ms, opts)
     renderer.render(scene, camera)
   }
 
-  // 천체로 간다. dir(화면 좌표의 방향)과 radii(중심까지의 거리, 반지름의 배수)를 주면 그쪽에서 본다.
+  // 천체로 간다. dir(화면 좌표의 방향)과 radii(중심까지의 거리, 반지름의 배수)를 주면 그쪽에서 본다. 돌려주는 것은 loadModel 의 결과다.
   function lookAt(id, dir, radii) {
     asked = dir ? it => dir.clone().setLength(it.r * radii / narrow()) : frameBody
     state.set({ focusId: id })
+    return loadModel(id)
   }
   // 태양계 전체가 보이는 자리로 간다.
   function overview() {
     asked = frameSystem
     state.set({ focusId: 'sun', view: 'free' }) // 표면 시점이면 태양계가 태양의 자전을 따라 돈다
   }
-  return { renderer, scene, camera, controls, bodies, update, pick, lookAt, overview, ready }
+  return { renderer, scene, camera, controls, bodies, update, pick, lookAt, overview, loadModel, ready }
 }
 
 function radialTexture(stops) {

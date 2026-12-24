@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import numpy as np
 from PIL import Image
-from scipy.ndimage import binary_opening, distance_transform_edt, gaussian_filter, map_coordinates, maximum_filter, minimum_filter, spline_filter
+from scipy.ndimage import binary_opening, binary_propagation, distance_transform_edt, gaussian_filter, map_coordinates, maximum_filter, minimum_filter, spline_filter
 
 Image.MAX_IMAGE_PIXELS = None
 ROOT = Path(__file__).resolve().parent.parent
@@ -14,8 +14,8 @@ SRC, HEIGHT, OUT = ROOT / 'assets/textures', ROOT / 'assets/height', ROOT / 'pub
 # 원본마다 다른 방향은 전부 이 표에 있다. 이름: (파일, 가운데 동경, 추가 처리)
 #   centric: 세로축이 행성중심위도
 #   fill: 극지방 빈 곳(검정) 메움. 뒤의 숫자는 빈 곳을 칠해 둔 또 다른 값(유로파 북극은 161로 평평하다)
+#   solid: 넓게 이어진 빈 곳만 메움(세레스는 크레이터 그림자에도 값이 0인 곳이 있다)
 #   linear: 색이 아니라 값(물 마스크, 구름 알파)
-# 칼리스토: 원본의 평균 밝기(선형 0.05)가 달(0.32)의 1/6 이라 햇빛 쪽도 거의 검게 보인다. 가장 어두운 위성으로 남을 만큼만 밝힌다(눈으로 맞춘 값).
 # 토성: 북극 육각형 경계가 원본에서 78.15°(파수 6)로, 행성표면위도 값(78.1°)과 같아 그대로 쓴다.
 # 목성: 대적점 붉은 중심이 원본 −20.8°, 허블(행성표면위도) −23.7°다. 행성중심위도라면 −21.0°이므로 바꿔서 쓴다.
 #   40° 위쪽은 그려 넣은 무늬이고 흰 소용돌이 줄(원본 −41.5°, 허블 −40.5°)이 이미 행성표면위도에 가까워 33~43°에서 변환을 거둔다.
@@ -37,8 +37,20 @@ MAPS = {
     'europa': ('moons/8k_europa.jpg', 180, 'fill 161'),
     'ganymede': ('moons/8k_ganymede.jpg', 180, 'fill'),
     'callisto': ('moons/8k_callisto.jpg', 180, 'fill'),
+    'ceres': ('dwarfs/8k_ceres.jpg', 180, 'centric solid fill'),
+    'haumea': ('dwarfs/4k_haumea_fictional.jpg', 0, ''),
+    'makemake': ('dwarfs/4k_makemake_fictional.jpg', 0, ''),
+    'eris': ('dwarfs/4k_eris_fictional.jpg', 0, ''),
 }
-JUPITER_RATIO = 66854 / 71492
+# centric 에 쓰는 극/적도 비. src/bodies.js 의 반지름과 같아야 한다.
+RATIO = {'jupiter': 66854 / 71492, 'ceres': 445.94 / 482.1}
+# 평균 밝기를 바꾸는 배수 g: 선형 값 v → g·v / (1 + (g − 1)·v). 어두운 곳은 g배, 흰 곳은 그대로다.
+# 칼리스토: 원본의 평균 밝기(선형 0.05)가 달(0.32)의 1/6 이라 햇빛 쪽도 거의 검게 보인다. 가장 어두운 위성으로 남을 만큼만 밝힌다(눈으로 맞춘 값).
+# 왜소행성: 평균이 반사율 순서(에리스 0.96 > 마케마케 0.81 > 하우메아 0.51 > 세레스 0.09)를 따르게 한다. 세레스는 칼리스토 바로 아래.
+GAIN = {'callisto': 3, 'ceres': 0.39, 'haumea': 3, 'makemake': 4, 'eris': 5}
+# 뉴허라이즌스 지도. 이름: (가운데 동경, 맞출 평균 반사율). 흑백 지도에 저해상도 색 지도의 색조를 입힌다.
+# 평균은 Buratti 외(2017)의 수직 반사율(명왕성 크툴루 0.1~0.2, 스푸트니크 평원 0.8~1.0, 카론 대부분 0.4~0.6)에 맞춘 값이다.
+NEW_HORIZONS = {'pluto': (180, 0.5), 'charon': (0, 0.44)}
 # 이름: (파일, 가운데 동경, 값→m, 기준 반지름 m, 과장 배율). 실제 경사는 화면에서 거의 평평해 보여 과장한다.
 # 지구 원본은 이미 약 1.6~2.2배(히말라야·안데스 앞면을 적분해 실제 높이와 비교) 과장되어 있어 그대로 쓴다.
 HEIGHTS = {
@@ -91,7 +103,7 @@ def fractal(v, rng):
     return sum(map_coordinates(cube, [c * 2.0 ** o + 13 * o for c in v], mode='grid-wrap', prefilter=False) for o in range(3, 10))
 
 
-def fill_caps(a, flat):
+def fill_caps(a, flat, solid):
     # 빈 극지방: 극 방위 투영에서 주변 평균으로 이어 붙이고 약한 잡음을 얹는다(관측이 아니라 만들어 낸 부분).
     H, W, C = a.shape
     out, rng, n = a.astype(np.float32), np.random.default_rng(1), int(70 * H / 180)
@@ -105,6 +117,8 @@ def fill_caps(a, flat):
         if flat:
             q = p[..., 0]
             gap |= binary_opening((abs(q - flat) < 1.5) & (maximum_filter(q, 9) - minimum_filter(q, 9) < 2.5), iterations=7)
+        if solid:
+            gap = binary_propagation(binary_opening(gap, iterations=15), mask=gap)
         gap = distance_transform_edt(~gap) < 12  # 경계의 JPEG 번짐까지 버린다
         if gap.sum() < 1000:
             continue
@@ -133,18 +147,46 @@ def color_map(name):
     a = a[..., None] if a.ndim == 2 else a[..., :1] if how == 'linear' else a
     H, W, _ = a.shape
     a = np.roll(a, W * center // 360, 1)
-    if how == 'centric':
+    if 'centric' in how:
         g = np.pi / 2 - (np.arange(H) + 0.5) / H * np.pi
-        w = np.clip((43 - np.degrees(abs(g))) / 10, 0, 1)
-        src = g + w * w * (3 - 2 * w) * (np.arctan(JUPITER_RATIO ** 2 * np.tan(g)) - g)
+        w = np.clip((43 - np.degrees(abs(g))) / 10, 0, 1) if name == 'jupiter' else 1
+        src = g + w * w * (3 - 2 * w) * (np.arctan(RATIO[name] ** 2 * np.tan(g)) - g)
         a = u8(sample(a, *np.broadcast_arrays(((np.pi / 2 - src) / np.pi * H - 0.5)[:, None], np.arange(W))))
-    if how.startswith('fill'):
-        a = fill_caps(a, int(how[4:] or 0))
-    if name == 'callisto':
-        v = TO_LINEAR[a]
-        a = u8(to_srgb(3 * v / (1 + 2 * v)))  # 어두운 곳은 3배, 흰 곳은 그대로
+    if 'fill' in how:
+        a = fill_caps(a, int(how.split('fill')[1] or 0), 'solid' in how)
+    if name in GAIN:
+        g, v = GAIN[name], TO_LINEAR[a]
+        a = u8(to_srgb(g * v / (1 + (g - 1) * v)))
     k = W // 2048
     write(name, shrink(a, k, how == 'linear'), a if k > 1 else None)
+
+
+def new_horizons(name):
+    # 흑백 원본의 값은 sRGB 가 아니라 반사율을 직선으로 늘인 것이라, 색 지도(반사율)와 견주어 직선으로 되돌린다.
+    center, mean = NEW_HORIZONS[name]
+    dn, c = (np.array(Image.open(SRC / f'dwarfs/{f}')) for f in (f'8k_{name}.jpg', f'2k_{name}_color.png'))
+    dn, c = (np.roll(a, a.shape[1] * center // 360, 1) for a in (dn, c))
+    (H, W), h = dn.shape, len(c)
+    blur = lambda v, s: np.stack([gaussian_filter(q, s, mode='wrap') for q in np.moveaxis(np.atleast_3d(v), -1, 0)], -1)
+    up = lambda v: sample(v, *np.broadcast_arrays(((np.arange(H) + 0.5) * h / H - 0.5)[:, None], (np.arange(W) + 0.5) * h / H - 0.5), order=1)
+    inside = lambda m: distance_transform_edt(np.pad(m, ((0, 0), (99, 99)), 'wrap'))[:, 99:-99]
+    rgb, seen, area = TO_LINEAR[c[..., :3]], c[..., 3] == 255, np.broadcast_to(coslat(h), c.shape[:2])
+    colored = (seen & (c[..., :3].min(-1) > 0)).astype(np.float32)[..., None]
+    light = rgb @ np.array([0.2126, 0.7152, 0.0722], np.float32)[:, None]
+    low, core = box(dn[..., None].astype(np.float32), H // h), inside(colored[..., 0] > 0) > 12
+    slope, base = np.polyfit(blur(low, 3)[core][:, 0], blur(light, 3)[core][:, 0], 1)
+    gain = mean / np.average((base + slope * low)[seen][:, 0], weights=area[seen])
+    # 색 지도가 비어 있는 곳은 먼 이웃의 색조로 잇는다.
+    near, far = (blur(rgb * colored, s) / np.maximum(blur(light * colored, s), 1e-12) for s in (3, 100))
+    tint = far + (near - far) * np.clip(2 * blur(colored, 3), 0, 1)
+    # 관측되지 않은 남쪽: 경계에서 5° 안의 평균색 하나로 두고, 관측한 쪽 4° 안에서만 서서히 섞는다.
+    d = inside(seen) * 180 / h
+    edge = seen & (d < 5)
+    flat = np.average((gain * (base + slope * low) * tint)[edge], axis=0, weights=area[edge])
+    w = np.clip((d - 0.4) / 4, 0, 1)
+    w = up((w * w * (3 - 2 * w))[..., None])
+    a = u8(to_srgb(flat + (gain * (base + slope * dn[..., None]) * up(tint) - flat) * w))
+    write(name, shrink(a, W // 2048), a)
 
 
 def coslat(H):
@@ -236,7 +278,7 @@ def stars(name):
     write(name, u8(to_srgb(box(lin, 2))), u8(to_srgb(lin)), quality=92, subsampling=0)
 
 
-JOBS = ({n: color_map for n in MAPS} | {n: height_normal for n in HEIGHTS}
+JOBS = ({n: color_map for n in MAPS} | {n: new_horizons for n in NEW_HORIZONS} | {n: height_normal for n in HEIGHTS}
         | {'earth_normal': earth_normal, 'ring': ring, 'stars': stars})
 
 
@@ -272,6 +314,11 @@ def check():
         c = rad / np.cos(np.radians(lat))
         assert region(name, lat - rad / 3, lat + rad / 3, lon - c, lon)[0] > region(name, lat - rad / 3, lat + rad / 3, lon, lon + c)[0], name
         assert region(name, lat, lat + rad, lon - c / 3, lon + c / 3)[1] < region(name, lat - rad, lat, lon - c / 3, lon + c / 3)[1], name
+    # 세레스 오카토르(행성중심 20.0°, 표면 23.1°), 명왕성 스푸트니크 평원과 크툴루, 카론의 붉은 북극
+    assert region('ceres', 22.5, 23.7, -121.2, -119.7) > 180 > 120 > region('ceres', 19.4, 20.6, -121.2, -119.7)
+    assert region('pluto', 10, 35, 170, 180).min() > 200 > 150 > region('pluto', -12, 0, 100, 130).max()
+    pole, belt = (region('charon', lat, lat + 10, -180, 180) for lat in (80, 10))
+    assert pole[0] / pole[2] > 1.1 > 1.02 > belt[0] / belt[2]
     sky = np.array(Image.open(OUT / 'stars.jpg').convert('L'))
     for ra, dec in ((101.287, -16.716), (279.234, 38.784), (247.352, -26.432), (78.634, -8.202)):  # 시리우스, 베가, 안타레스, 리겔
         u, v = scene_uv(ra, dec)

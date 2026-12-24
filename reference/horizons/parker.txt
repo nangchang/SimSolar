@@ -1,0 +1,101 @@
+API VERSION: 1.0
+API SOURCE: NASA/JPL Horizons API
+
+
+
+*******************************************************************************
+Ephemeris / WWW_USER Wed Dec 23 18:46:03 2026 Pasadena, USA      / Horizons
+*******************************************************************************
+Target body name: Parker Solar Probe (spacecraft) (-96) {source: psp_merged}
+Center body name: Sun (10)                        {source: DE441}
+Center-site name: BODY CENTER
+*******************************************************************************
+Start time      : A.D. 2018-Oct-23 08:19:58.3460 TDB
+Stop  time      : A.D. 2031-Oct-05 10:30:15.5933 TDB
+Step-size       : DISCRETE TIME-LIST
+*******************************************************************************
+Center geodetic : 0.0, 0.0, 0.0                   {E-lon(deg),Lat(deg),Alt(km)}
+Center cylindric: 0.0, 0.0, 0.0                   {E-lon(deg),Dxy(km),Dz(km)}
+Center radii    : 695700.0, 695700.0, 695700.0 km {Equator_a, b, pole_c}
+Output units    : AU-D
+Calendar mode   : Mixed Julian/Gregorian
+Output type     : GEOMETRIC cartesian states
+Output format   : 2 (position and velocity)
+Reference frame : ICRF
+*******************************************************************************
+            JDTDB,            Calendar Date (TDB),                      X,                      Y,                      Z,                     VX,                     VY,                     VZ,
+**************************************************************************************************************************************************************************************************
+$$SOE
+2458414.847203078, A.D. 2018-Oct-23 08:19:58.3460,  3.765657643180951E-01,  1.918544810002765E-01,  5.902699535721344E-02, -2.747629399254767E-02,  8.218763715970280E-03,  5.321617254403141E-03,
+2458727.033174586, A.D. 2019-Aug-31 12:47:46.2842, -9.649149682863330E-02,  1.274866930698440E-01,  6.142906525704971E-02, -3.905566243560127E-02, -3.510275330889936E-02, -1.271396911806047E-02,
+2459193.209869415, A.D. 2020-Dec-09 17:02:12.7175,  7.069521990714734E-01, -2.448923291784866E-01, -1.548041988219988E-01, -2.318858821277890E-03,  9.926595262393345E-03,  4.615237303845571E-03,
+2459863.306020380, A.D. 2022-Oct-10 19:20:40.1608,  5.299328609213610E-01, -4.306683361336749E-01, -2.273705112693951E-01,  9.945976900962359E-03,  1.904461322939441E-03,  2.295202950593169E-04,
+2460519.737465521, A.D. 2024-Jul-28 05:41:57.0210,  4.892857007499014E-01, -4.021933767426769E-01, -2.119246857854254E-01,  1.200032550097787E-02,  2.207939868950108E-04, -6.602364681721013E-04,
+2461376.934973148, A.D. 2026-Dec-02 10:26:21.6800, -5.293025947650299E-02, -1.358076595433564E-02, -2.768963607059205E-03, -1.506032250030350E-02, -9.075253633876683E-02, -3.989697925818257E-02,
+2462190.510535261, A.D. 2029-Feb-23 00:15:10.2466,  3.412208612329490E-01, -3.878613488117792E-01, -1.961375646573316E-01,  1.644468729537006E-02, -5.215786890453655E-03, -3.386501550584883E-03,
+2463144.937680478, A.D. 2031-Oct-05 10:30:15.5933, -4.912597691204595E-02,  1.402265487550675E-03,  3.733824279290922E-03, -3.282076275216068E-02, -9.271171158737547E-02, -3.966012376440389E-02,
+$$EOE
+**************************************************************************************************************************************************************************************************
+ 
+TIME
+
+  Barycentric Dynamical Time ("TDB" or T_eph) output was requested. This
+continuous coordinate time is equivalent to the relativistic proper time
+of a clock at rest in a reference frame co-moving with the solar system
+barycenter but outside the system's gravity well. It is the independent
+variable in the solar system relativistic equations of motion.
+
+  TDB runs at a uniform rate of one SI second per second and is independent
+of irregularities in Earth's rotation.
+ 
+CALENDAR SYSTEM
+
+  Mixed calendar mode was active such that calendar dates after AD 1582-Oct-15
+(if any) are in the modern Gregorian system. Dates prior to 1582-Oct-5 (if any)
+are in the Julian calendar system, which is automatically extended for dates
+prior to its adoption on 45-Jan-1 BC.  The Julian calendar is useful for
+matching historical dates. The Gregorian calendar more accurately corresponds
+to the Earth's orbital motion and seasons. A "Gregorian-only" calendar mode is
+available if such physical events are the primary interest.
+
+REFERENCE FRAME AND COORDINATES
+
+  International Celestial Reference Frame (ICRF)
+
+    The ICRF is an adopted reference frame whose axes are defined relative to 
+    fixed extragalactic radio sources distributed across the sky.
+
+    The ICRF was aligned with the prior FK5/J2000 dynamical system at the ~0.02 
+    arcsecond level but is not identical and has no associated standard epoch.
+
+  Symbol meaning [1 au= 149597870.700 km, 1 day= 86400.0 s]:
+
+    JDTDB    Julian Day Number, Barycentric Dynamical Time
+      X      X-component of position vector (au)
+      Y      Y-component of position vector (au)
+      Z      Z-component of position vector (au)
+      VX     X-component of velocity vector (au/day)                           
+      VY     Y-component of velocity vector (au/day)                           
+      VZ     Z-component of velocity vector (au/day)                           
+
+ABERRATIONS AND CORRECTIONS
+
+ Geometric state vectors have NO corrections or aberrations applied.
+
+Computations by ...
+
+    Solar System Dynamics Group, Horizons On-Line Ephemeris System
+    4800 Oak Grove Drive, Jet Propulsion Laboratory
+    Pasadena, CA  91109   USA
+
+    General site: https://ssd.jpl.nasa.gov/
+    Mailing list: https://ssd.jpl.nasa.gov/email_list.html
+    System news : https://ssd.jpl.nasa.gov/horizons/news.html
+    User Guide  : https://ssd.jpl.nasa.gov/horizons/manual.html
+    Connect     : browser        https://ssd.jpl.nasa.gov/horizons/app.html#/x
+                  API            https://ssd-api.jpl.nasa.gov/doc/horizons.html
+                  command-line   telnet ssd.jpl.nasa.gov 6775
+                  e-mail/batch   https://ssd.jpl.nasa.gov/ftp/ssd/horizons_batch.txt
+                  scripts        https://ssd.jpl.nasa.gov/ftp/ssd/SCRIPTS
+    Inquiries   : Jon.D.Giorgini@jpl.nasa.gov
+*******************************************************************************

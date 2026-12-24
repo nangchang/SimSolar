@@ -1,5 +1,7 @@
 // 천체 표. 반지름과 해왕성의 자전은 reference/jpl/pck00011.tpc, 물리량은 reference/jpl/phys_par.html 과 NSSDC(태양, 달).
-// radiusKm: [적도, 극]. 질량 10^24 kg, 밀도 g/cm³, 중력 m/s², 탈출 속도 km/s, 자전 일(음수는 역행), 공전 년(위성은 일).
+// 왜소행성과 카론의 물리량은 reference/README.md 15번.
+// radiusKm: [적도, 극]. 하우메아는 세 축이 다르다: +x 가 radiusKm[0], z 가 midKm, +y(북극)가 radiusKm[1].
+// 질량 10^24 kg, 밀도 g/cm³, 중력 m/s², 탈출 속도 km/s, 자전 일(음수는 역행), 공전 년(위성은 일).
 export const BODIES = [
   { id: 'sun', name: '태양', parent: null, radiusKm: [695700, 695700], color: '#ffcc66', mass: 1988400, density: 1.408, gravity: 274.0, escape: 617.6, rotationDays: 25.38 },
   { id: 'mercury', name: '수성', parent: 'sun', radiusKm: [2440.53, 2438.26], color: '#a89f94', mass: 0.330103, density: 5.4289, gravity: 3.70, escape: 4.25, rotationDays: 58.6462, orbitYears: 0.2408467 },
@@ -15,8 +17,42 @@ export const BODIES = [
   { id: 'saturn', name: '토성', parent: 'sun', radiusKm: [60268, 54364], color: '#e8d4a0', mass: 568.317, density: 0.6871, gravity: 10.44, escape: 36.09, rotationDays: 0.44401, orbitYears: 29.447498 },
   { id: 'uranus', name: '천왕성', parent: 'sun', radiusKm: [25559, 24973], color: '#9fdfe6', mass: 86.8099, density: 1.270, gravity: 8.87, escape: 21.38, rotationDays: -0.71833, orbitYears: 84.016846 },
   { id: 'neptune', name: '해왕성', parent: 'sun', radiusKm: [24764, 24341], color: '#5a7dff', mass: 102.4092, density: 1.638, gravity: 11.15, escape: 23.56, rotationDays: 0.66526, orbitYears: 164.79132 },
+  { id: 'ceres', name: '세레스', kind: 'dwarf', parent: 'sun', radiusKm: [482.1, 445.94], color: '#8d8a86', mass: 0.000938416, density: 2.162, gravity: 0.27, escape: 0.51, rotationDays: 0.37809042, orbitYears: 4.60851 },
+  { id: 'pluto', name: '명왕성', kind: 'dwarf', parent: 'sun', radiusKm: [1188.3, 1188.3], color: '#c1b8ae', mass: 0.0130246, density: 1.853, gravity: 0.62, escape: 1.21, rotationDays: -6.3872, orbitYears: 247.92065 },
+  { id: 'charon', name: '카론', parent: 'pluto', radiusKm: [606, 606], color: '#afb0b1', mass: 0.0015897, density: 1.705, gravity: 0.29, escape: 0.59, rotationDays: 6.387223, orbitDays: 6.387223 },
+  { id: 'haumea', name: '하우메아', kind: 'dwarf', parent: 'sun', radiusKm: [1161, 513], midKm: 852, color: '#c1c1c1', mass: 0.003952, density: 1.86, gravity: 0.4146, escape: 0.813, rotationDays: 0.16313921, orbitYears: 284.877 },
+  { id: 'makemake', name: '마케마케', kind: 'dwarf', parent: 'sun', radiusKm: [715, 715], color: '#e6c5b8', mass: 0.0031, density: 2.0, gravity: 0.40, escape: 0.76, rotationDays: 0.95110833, orbitYears: 307.325 },
+  { id: 'eris', name: '에리스', kind: 'dwarf', parent: 'sun', radiusKm: [1163, 1163], color: '#dadde1', mass: 0.016466, density: 2.5, gravity: 0.81, escape: 1.37, rotationDays: 15.785899, orbitYears: 557.117 },
 ]
-export const BODY = Object.fromEntries(BODIES.map(b => [b.id, b]))
+
+// 탐사선 표. 자료가 있는 기간에만 위치가 있어(src/probes.js) BODIES 와 따로 둔다.
+// model: public/probes/<model>.glb, reachM: 원점에서 가장 먼 점(m), massKg: 발사 질량(NASA 자료끼리 다르면 [작은 값, 큰 값]), launchMs: 실제 발사 시각.
+// events: 주요 사건. ms 는 자료 안의 시각이라 "발사"는 자료가 시작하는 때(발사 15분~1시간 뒤)다. near: 함께 볼 천체, show: 대표 장면(events 의 번호).
+// before, after: 자료가 시작하기 전과 끝난 뒤에 옮겨 갈 천체. roughUntilMs: 이때까지는 JPL Horizons 의 안내문이 "rough accuracy" 라고 밝힌 궤적이다.
+const at = utc => Date.parse(utc + 'Z')
+const event = (name, utc, near) => ({ name, ms: at(utc), near })
+export const PROBES = [
+  { id: 'voyager1', name: '보이저 1호', color: '#7fe0c3', model: 'voyager', reachM: 14.9, massKg: 815, launchMs: at('1977-09-05T12:56'), roughUntilMs: at('1981-01-01T00:00'), show: 2, before: 'earth', after: 'sun', events: [
+    event('발사', '1977-09-05T13:59', 'earth'), event('목성 통과', '1979-03-05T12:05', 'jupiter'), event('토성 통과', '1980-11-12T23:46', 'saturn')] },
+  { id: 'voyager2', name: '보이저 2호', color: '#b6a4ff', model: 'voyager', reachM: 14.9, massKg: 815, launchMs: at('1977-08-20T14:29'), roughUntilMs: at('1989-08-29T00:00'), show: 4, before: 'earth', after: 'sun', events: [
+    event('발사', '1977-08-20T15:32', 'earth'), event('목성 통과', '1979-07-09T22:29', 'jupiter'), event('토성 통과', '1981-08-26T03:24', 'saturn'),
+    event('천왕성 통과', '1986-01-24T17:59', 'uranus'), event('해왕성 통과', '1989-08-25T03:56', 'neptune')] },
+  { id: 'pioneer10', name: '파이어니어 10호', color: '#ffb27a', model: 'pioneer', reachM: 6.8, massKg: 258, launchMs: at('1972-03-03T01:49'), show: 1, before: 'earth', after: 'sun', events: [
+    event('발사', '1972-03-03T02:05', 'earth'), event('목성 통과', '1973-12-04T02:25', 'jupiter')] },
+  { id: 'pioneer11', name: '파이어니어 11호', color: '#ff8fa3', model: 'pioneer', reachM: 6.8, massKg: 259, launchMs: at('1973-04-06T02:11'), show: 2, before: 'earth', after: 'sun', events: [
+    event('발사', '1973-04-06T02:26', 'earth'), event('목성 통과', '1974-12-03T05:21', 'jupiter'), event('토성 통과', '1979-09-01T16:30', 'saturn')] },
+  { id: 'newhorizons', name: '뉴허라이즌스', color: '#8fd0ff', model: 'newhorizons', reachM: 2.1, massKg: [465, 478], launchMs: at('2006-01-19T19:00'), show: 2, before: 'earth', after: 'sun', events: [
+    event('발사', '2006-01-19T19:51', 'earth'), event('목성 통과', '2007-02-28T05:44', 'jupiter'), event('명왕성 통과', '2015-07-14T11:48', 'pluto')] },
+  { id: 'cassini', name: '카시니', color: '#f2e08a', model: 'cassini', reachM: 11.3, massKg: 5712, launchMs: at('1997-10-15T08:43'), show: 4, before: 'earth', after: 'saturn', events: [
+    event('발사', '1997-10-15T09:27', 'earth'), event('첫 금성 통과', '1998-04-26T13:45', 'venus'), event('지구 통과', '1999-08-18T03:28', 'earth'),
+    event('목성 통과', '2000-12-30T10:04', 'jupiter'), event('토성 궤도 진입', '2004-07-01T02:38', 'saturn'), event('대기 진입', '2017-09-15T10:31', 'saturn')] },
+  { id: 'juno', name: '주노', color: '#9be28a', model: 'juno', reachM: 12.1, massKg: 3625, launchMs: at('2011-08-05T16:25'), show: 2, before: 'earth', after: 'jupiter', events: [
+    event('발사', '2011-08-05T17:19', 'earth'), event('지구 통과', '2013-10-09T19:21', 'earth'), event('목성 궤도 진입', '2016-07-05T02:47', 'jupiter'),
+    event('가니메데 통과', '2021-06-07T16:56', 'ganymede'), event('유로파 통과', '2022-09-29T09:36', 'europa'), event('이오 통과', '2023-12-30T08:36', 'io')] },
+  { id: 'parker', name: '파커 태양 탐사선', color: '#ff7a5c', model: 'parker', reachM: 5.1, massKg: [635, 685], launchMs: at('2018-08-12T07:31'), show: 3, before: 'earth', after: 'sun', events: [
+    event('발사', '2018-08-12T08:16', 'earth'), event('첫 금성 통과', '2018-10-03T08:44', 'venus'), event('첫 근일점', '2018-11-06T03:28', 'sun'), event('22번째 근일점', '2024-12-24T11:41', 'sun')] },
+].map(p => ({ ...p, kind: 'probe' }))
+export const BODY = Object.fromEntries([...BODIES, ...PROBES].map(b => [b.id, b]))
 // 토성 고리: 텍스처 왼쪽 끝과 오른쪽 끝의 반지름(km). reference/README.md 2번.
 export const RING_KM = [69200, 141000]
 export const MIN_MS = Date.UTC(1900, 0, 1), MAX_MS = Date.UTC(2100, 0, 1)

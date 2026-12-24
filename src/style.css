@@ -15,7 +15,7 @@ body { margin: 0; background: #000; overflow: hidden }
 #view:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px }
 #view.pressed { outline: none }
 .notice, .ui .notice {
-  position: fixed; top: max(10px, env(safe-area-inset-top)); left: 50%; translate: -50%; z-index: 11; margin: 0; padding: 8px 14px; width: max-content; max-width: calc(100% - 20px);
+  position: fixed; top: max(10px, env(safe-area-inset-top)); left: 50%; translate: -50%; z-index: 11; margin: 0; padding: 8px 14px; width: max-content; max-width: min(480px, 100% - 20px, max(400px, 100% - 592px)); /* 592px: 양옆 패널과 여백 */
   background: #0f1219; border: 1px solid var(--line); border-radius: 10px; color: var(--text); font: 13px/1.45 system-ui, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
 }
 .notice:empty { display: none }
@@ -44,7 +44,8 @@ body { margin: 0; background: #000; overflow: hidden }
 .cols { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; min-height: 0 }
 .side { width: 212px; height: 100%; display: flex; flex-direction: column; gap: 10px }
 .side + .side { width: 276px }
-details.panel { min-height: 40px; overflow: auto; scrollbar-width: thin }
+details.panel { min-height: 40px; overflow: auto; scrollbar-width: thin; scroll-padding: 44px 0 6px } /* 키보드로 올라갈 때 초점이 붙박이 제목 밑에 숨지 않게 */
+.list[open] { flex-shrink: 9999; min-height: 120px; scroll-padding-bottom: 30px } /* 자리가 모자라면 긴 목록부터 줄여 보기 설정이 잘리지 않게 */
 .ui summary {
   display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; cursor: pointer; list-style: none;
   position: sticky; top: 0; z-index: 1; background: #0f1219; border-radius: 9px;
@@ -57,11 +58,13 @@ details.panel { min-height: 40px; overflow: auto; scrollbar-width: thin }
 .body { padding: 4px 12px 12px }
 
 .list .body { padding: 0 6px 6px }
+.list .body::after { content: ""; display: block; position: sticky; bottom: 0; height: 26px; margin-bottom: -6px; background: linear-gradient(transparent, #0f1219); pointer-events: none } /* 아래에 더 있음. 끝까지 내리면 빈 자리에 놓인다 */
 .list button { width: 100%; min-height: 28px; padding-block: 3px; display: flex; align-items: center; gap: 9px; background: none; text-align: left }
 .list button i { width: 9px; height: 9px; border-radius: 50%; flex: none }
 .list [data-el=overview] { margin-bottom: 4px; justify-content: center; background: var(--fill) }
 .list li li button { padding-left: 26px; color: var(--dim) }
 .list li li button i { width: 6px; height: 6px }
+.list .body h3 { margin: 10px 10px 2px; color: var(--dim); font-size: 12px }
 .list button[aria-current=true] { background: rgb(255 200 100 / .18); color: var(--accent); font-weight: 600 }
 
 .info dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0 }
@@ -83,6 +86,9 @@ details.panel { min-height: 40px; overflow: auto; scrollbar-width: thin }
 .pair + .pair { margin-top: 6px }
 .ui .minor button { min-height: 26px; padding: 2px 4px; background: none; border-color: var(--line); color: var(--dim); font-size: 12px }
 .ui .minor button:hover { background: var(--hover) }
+.events li + li { margin-top: 4px }
+.events button { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px }
+.events small { color: var(--dim); font-size: 12px }
 .flares li { display: grid; grid-template-columns: 52px 1fr; align-items: baseline; padding: 5px 0; border-top: 1px solid var(--line) }
 .flares .none { display: block }
 .flares b { color: var(--accent); font-size: 14px }
@@ -129,9 +135,11 @@ dialog form { position: sticky; top: 0; display: flex; justify-content: space-be
   .side { display: contents }
   .ui details.panel { flex: 1; width: auto; min-width: 0; min-height: 0; overflow: visible }
   .ui summary { position: static; justify-content: center; gap: 8px; min-height: 40px; padding: 4px 6px; background: none }
-  .ui summary h2 { font-size: 13px; white-space: nowrap }
+  .ui summary h2 { font-size: 13px; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis }
+  .ui summary::after { flex: none }
   .ui details[open] > summary { color: var(--accent) }
   .cols .body { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); max-height: 44vh; max-height: 44dvh; overflow: auto; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel) }
+  .list .body::after { bottom: -12px; margin-bottom: -12px }
   .list .body > ul { columns: 2; column-gap: 8px }
   .list .body > ul > li { break-inside: avoid }
   .ui button { min-height: 36px }

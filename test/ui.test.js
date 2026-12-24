@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { BODY, MIN_MS, MAX_MS } from '../src/bodies.js'
-import { RATES, rateLabel, rateToStep, stepToSize, sizeToStep, localValue, period, massText, bodyRows } from '../src/ui.js'
+import { RATES, rateLabel, rateToStep, stepToSize, sizeToStep, localValue, period, massText, bodyRows, probeRows, spanSide, spanText, eventRate, usable, notes } from '../src/ui.js'
 
 test('시간 속도: 이름과 슬라이더 칸', () => {
   assert.deepEqual([1, 60, 3600, 21600, 86400, 2629800, 31557600].map(rateLabel),
@@ -28,4 +28,35 @@ test('천체 정보', () => {
   assert.equal(venus['공전 주기'], '224.7일')
   assert.deepEqual(bodyRows(BODY.io).map(r => r[0]), ['반지름', '자전 주기', '공전 주기'])
   assert.ok(!bodyRows(BODY.sun).some(r => r[0] === '공전 주기'))
+  assert.equal(bodyRows(BODY.haumea)[0][1], '긴 축 1,161 km<br>중간 축 852 km<br>짧은 축 513 km')
+  assert.equal(Object.fromEntries(probeRows(BODY.voyager1))['발사 질량'], '815 kg')
+  assert.deepEqual(['parker', 'newhorizons'].map(id => Object.fromEntries(probeRows(BODY[id]))['발사 질량']), ['약 635~685 kg', '약 465~478 kg'])
+  assert.equal(Object.fromEntries(bodyRows(BODY.haumea))['표면 중력'], '0.41 m/s²') // 0.4146. 두 번 반올림하면 0.42 가 된다
+})
+// 카시니와 보이저 1호의 자료 기간(public/probes/tracks.json 에서 읽은 값)
+const CASSINI = { startMs: Date.UTC(1997, 9, 15, 9, 26, 9), endMs: Date.UTC(2017, 8, 15, 10, 31, 58), forecastMs: null }
+const VOYAGER1 = { startMs: Date.UTC(1977, 8, 5, 13, 58, 37), endMs: MAX_MS + 86000e3, forecastMs: Date.UTC(1992, 3, 24) }
+test('탐사선의 기간: 어느 쪽으로 벗어났는가와 그 문구', () => {
+  const { startMs, endMs } = CASSINI, day = ms => new Intl.DateTimeFormat('ko', { dateStyle: 'long' }).format(ms) // 현지 날짜라 시간대마다 다르다
+  assert.deepEqual([startMs - 1, startMs, endMs, endMs + 0.5, MIN_MS, MAX_MS].map(ms => spanSide(CASSINI, ms)), [-1, 0, 0, 1, -1, 1])
+  assert.equal(spanText(BODY.cassini, CASSINI), `카시니의 궤적 자료는 ${day(startMs)}부터 ${day(endMs)}까지 있습니다.`)
+  assert.equal(spanText(BODY.voyager1, VOYAGER1), `보이저 1호의 궤적 자료는 ${day(VOYAGER1.startMs)}부터 있습니다.`) // 볼 수 있는 끝(2100년)까지 이어진다
+})
+test('사건의 속도: 부호를 지키고, 천체가 1초에 약 1° 넘게 돌지 않는 가장 빠른 칸', () => {
+  assert.deepEqual([1, 1 / 60, 1 / 1071, 1 / 11999, 1e-9].map(pace => eventRate(86400, pace)), [1, 1, 10, 120, 3600])
+  assert.equal(eventRate(-1, 1 / 1071), -10) // 앞의 사건에서 느려진 속도를 물려받지 않는다
+})
+test('날짜 칸: 치는 동안의 중간값 가운데 바로 쓸 것', () => {
+  const at = (y, m) => Date.UTC(y, m - 1, 15)
+  assert.deepEqual([at(2010, 12), at(2017, 12), at(2017, 3), at(1997, 7), at(1997, 12)].map(ms => usable(ms, CASSINI)), [true, false, true, false, true])
+  assert.deepEqual([at(2017, 12), Date.parse('0002-12-15T00:00Z'), MIN_MS, MAX_MS, MAX_MS + 1].map(ms => usable(ms, null)), [true, false, true, true, false]) // 탐사선이 아니면 1900~2100년만 본다
+})
+test('안내문: 해당할 때만 나온다', () => {
+  const has = (list, word) => list.some(t => t.includes(word)), v = (ms, size = 1) => notes(BODY.voyager1, ms, size, VOYAGER1)
+  assert.ok(has(v(Date.UTC(1992, 3, 24, 1)), '1992년 4월 24일 뒤는 예측') && !has(v(VOYAGER1.forecastMs), '예측')) // 어느 시간대에서도 UTC 날짜
+  assert.ok(has(v(Date.UTC(1980, 10, 12)), '대략') && !has(v(Date.UTC(1981, 0, 1)), '대략'))
+  assert.ok([1979, 2026].every(y => has(v(Date.UTC(y, 2, 5), 100), '휘어') && !has(v(Date.UTC(y, 2, 5), 10), '휘어'))) // 행성을 떠난 뒤에도 지나온 길에 남는다
+  assert.ok(has(notes(BODY.parker, 0, 1, null), '방열판이 태양을') && has(notes(BODY.cassini, 0, 1, CASSINI), '하위헌스') && !has(notes(BODY.cassini, MAX_MS, 1, CASSINI), '예측'))
+  assert.ok(has(notes(BODY.pluto, 0, 600), '4분의 1') && has(notes(BODY.haumea, 0, 1), '고리는') && has(notes(BODY.eris, 0, 1), '위성을 포함한') && has(notes(BODY.makemake, 0, 1), '불확실'))
+  assert.deepEqual([notes(BODY.mars, 0, 600), notes(BODY.sun, 0, 600), notes(BODY.ceres, 0, 600)], [[], [], []])
 })

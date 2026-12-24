@@ -4,7 +4,7 @@
 
 ## 지켜야 할 원칙
 
-1. **모든 화면은 시각(`timeMs`)만의 함수다.** 프레임마다 쌓이는 상태를 두지 않는다. 날짜를 건너뛰든, 거꾸로 돌리든, 그 시각까지 재생하든 같은 그림이 나와야 한다. 예외는 카메라 조작과, 재생 속도에 따라 정해지는 것(너무 빠르면 흐름을 멈춘 그림으로 바꾸고, 태양 표면과 고리의 빠른 떨림을 잔잔하게 한다)뿐이다.
+1. **모든 화면은 시각(`timeMs`)만의 함수다.** 프레임마다 쌓이는 상태를 두지 않는다. 날짜를 건너뛰든, 거꾸로 돌리든, 그 시각까지 재생하든 같은 그림이 나와야 한다. 예외는 카메라 조작(다가온 천체를 비켜서며 돌아간 방향도 남는다)과, 재생 속도에 따라 정해지는 것(너무 빠르면 흐름을 멈춘 그림으로 바꾸고, 태양 표면과 고리의 빠른 떨림을 잔잔하게 한다)뿐이다.
 2. 관측값과 만들어 낸 값을 화면에서 구별한다(예: 플레어의 "GOES 기록"과 "통계로 생성", 탐사선의 추적 자료와 예측, 상상으로 그린 표면).
 3. `assets/`, `reference/`는 원본이라 고치지 않는다. 앱이 쓰는 파일은 `tools/`의 스크립트가 `public/`에 만든다. 예외는 궤도·궤적 자료다. 원본이 저장소에 없어 `tools/prepare_orbits.py`가 JPL Horizons에서 받아 `public/probes/`와 `src/dwarfs.js`에 쓴다.
 4. 경도 이동, 상하 반전, 위도 종류 변환은 전부 `tools/`에서 끝낸다. 앱 코드에는 천체별 방향 예외를 두지 않는다.
@@ -92,7 +92,7 @@
 | `src/scale.js` | `scaledRadii(opts)` → `{ id: 적도 반지름 km }` · `scaledPositionKm(id, ms, opts)` 태양 중심 · `scaleRelative(id, vecKm, opts)` 궤도선용. `opts = { sizeScale, distPower }` · `scaleProbe(p, rel, opts)` 탐사선 밀어내기. `scaledPositionKm`도 탐사선이 기간 밖이면 `null` · `keepSunView(d, a, b)` 배율을 바꾼 뒤 태양을 보는 거리 |
 | `src/trail.js` | `createTrail()` → `(id, ms, opts)` → `{ count, points, alpha }` 또는 `null`. 초점을 둔 탐사선이 지나온 길과 갈 길 |
 | `src/craft.js` | `createCraft({ renderer, scene, camera, baseUrl })` → `async (이름)` → 탐사선 모형. 못 받으면 다음에 고를 때 다시 받는다 |
-| `src/flight.js` | 카메라가 날아가는 길. `flightAt`, `turnTo`, `unwrap` · `gaze`, `carry` 같은 천체 둘레를 돌 때 천체를 가운데에 두는 자세 · `clearLift(…)` 다른 천체를 비켜 갈 각도 · `hidden(eye, bodies)` 앞이 가렸는가 · `beside(…)` 곁의 행성이 뒤에 함께 보이게 탐사선을 볼 방향 |
+| `src/flight.js` | 카메라가 날아가는 길. `flightAt`, `turnTo`, `unwrap` · `gaze`, `carry` 같은 천체 둘레를 돌 때 천체를 가운데에 두는 자세 · `clearLift(…)` 다른 천체를 비켜 갈 각도 · `dodge(eye, bodies, flying)` 다가오는 천체를 비켜선 눈의 자리 · `hidden(eye, bodies)` 앞이 가렸는가 · `beside(…)` 곁의 행성이 뒤에 함께 보이게 탐사선을 볼 방향 |
 | `src/scene.js` | `createScene({ canvas, state, onPick })` → `{ renderer, scene, camera, controls, bodies, update(ms), pick(x, y), lookAt(id, dir, dist), overview(), loadModel(id), ready }`. `onPick(id)`은 화면에서 천체를 골랐을 때 부른다. `loadModel`은 탐사선 모형을 받아 붙였는지를 `true`/`false`로 주고, `lookAt`도 그 결과를 돌려준다. `bodies`: `Map(id → { group, spin, mesh })`, 탐사선은 없다. `group`은 위치만, `spin`은 자전과 크기(적도 반지름 1), `mesh`는 표면. `ready`는 실패해도 거절하지 않고 모두 받았는지를 `true`/`false`로 준다(`flow.js`, `sun.js`도 같다) |
 | `src/shading.js` | 지구의 밤과 바다, 구름, 토성과 고리의 그림자, 대기 테두리, 탐사선 모형과 궤적선의 셰이더 |
 | `src/upload.js` | `loadImage(url)`, `upload(renderer, tex, image, stale)`: 큰 그림을 화면이 멈추지 않게 나누어 올린다 |
@@ -114,8 +114,9 @@
 ## 화면 모드
 
 - **자유 시점** `view: 'free'`: 태양 빛에 따른 낮과 밤. 초점 천체를 따라간다. 탐사선에 초점이 있으면 밤 쪽을 조금 밝힌다(주변광 0.012 → 0.04배). 근접 통과의 절반 가까이가 행성의 밤 쪽만 보이는 자리라, 그대로 두면 무엇을 지나는지 알 수 없다.
-  - 알려진 한계: 카메라는 초점에서 본 방향과 거리를 지키므로, 초점의 천체가 다른 천체 둘레를 돌면 그 천체 속을 지날 수 있다. 태양이 함께 보이게(태양 반지름의 1.5~3배) 물러나 파커를 빠르게 재생할 때 가장 잦다.
 - **표면 시점** `view: 'surface'`: 카메라가 천체와 함께 돌고 조명이 고르다. 구름의 움직임은 1초에 6시간 이상 흘러야 보이는데, 그때 목성은 2초에 한 번 넘게 돌아서 이 시점이 아니면 볼 수 없다.
+- 두 시점 모두 카메라는 초점에서 본 방향과 거리를 지킨다. 다른 천체가 카메라를 덮치려 하면 거리는 두고 그 가장자리 밖으로 돌아서 비켜선다(`dodge`). 비켜선 뒤에는 그 방향에 머문다. 날아가는 동안에도 천체 속은 피한다.
+  - 알려진 한계: 6시간/초 이상으로 재생하며 날아가면 천체를 피하느라 화면이 한 프레임에 크게(수십 도) 돌 때가 있다. 하루/초보다 느리면 거의 근목점 무렵의 주노로 갈 때뿐이다. 길을 출발할 때 한 번만 정하기 때문이다(`clearLift`).
 - 시간 속도가 너무 빨라 프레임을 따라갈 수 없으면 흐름 재생은 멈춘 그림으로 서서히 바뀐다. 멈춘 까닭(너무 빠름, 받는 중, 읽지 못함)을 화면에 적는다.
 - 좁은 화면(너비 720px 미만, 또는 세로로 세운 1000px 이하)에서는 패널이 서랍이 되고, 천체나 플레어를 고르면 닫힌다.
 

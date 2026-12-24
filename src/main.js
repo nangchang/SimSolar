@@ -1,12 +1,12 @@
 import { Quaternion } from 'three'
-import { BODY, MIN_MS, MAX_MS } from './bodies.js'
+import { BODY, MIN_MS, MAX_MS, PROBES } from './bodies.js'
 import { boostRate, createState, DEFAULTS } from './state.js'
 import { info, orientation, pace } from './ephemeris.js'
 import { latLonToVec } from './geo.js'
 import { scaledRadii } from './scale.js'
 import { createScene } from './scene.js'
 import { createFlow } from './flow.js'
-import { loadProbes, probeSpan } from './probes.js'
+import { loadProbes, probeNodes, probeSpan } from './probes.js'
 import { loadFlares } from './flares.js'
 import { createSun } from './sun.js'
 import { createUI, eventRate, spanSide, spanText } from './ui.js'
@@ -52,6 +52,11 @@ for (const k in flows) flows[k].ready.then(ok => { flowFailed[k] = !ok })
 // 탐사선은 궤적을 받아야 갈 수 있다. waiting: 받는 동안 고른 탐사선. 그 사이에 다른 것을 고르면 비운다.
 let waiting = isProbe(focusAsked) ? focusAsked : null, probesFailed = false
 const probesReady = loadProbes(import.meta.env.BASE_URL + 'probes/').then(() => {
+  const prepare = () => { // 처음 고를 때 멈칫하지 않게 궤적선의 꼭짓점을 미리 조금씩 구해 둔다
+    const until = performance.now() + 5
+    if (!PROBES.every(({ id }) => probeNodes(id, until))) setTimeout(prepare, 16)
+  }
+  prepare()
   if (!waiting) return true
   const byUrl = waiting === focusAsked
   actions.focus(waiting)

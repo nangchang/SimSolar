@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Quaternion, Spherical, Vector3 } from 'three'
-import { beside, carry, clearLift, flightAt, gaze, hidden, turnTo, unwrap } from '../src/flight.js'
+import { beside, carry, clearLift, dodge, flightAt, gaze, hidden, turnTo, unwrap } from '../src/flight.js'
 
 const V = (x, y, z) => new Vector3(x, y, z), S = v => new Spherical().setFromVector3(v)
 const path = (a, b, bodies) => {
@@ -70,4 +70,32 @@ test('탐사선 뒤의 행성: 정한 각만큼 비켜 보이고, 탐사선이�
     assert.ok(eye.dot(light) > -0.9 - 1e-9)
   }
   assert.ok(turned > 500)
+})
+test('다가오는 천체를 비켜서고, 비켜서는 동안 튀거나 떨지 않는다', () => {
+  for (const d of [1.6, 1.9, 2.5, 3.2]) for (const high of [0, 1e-12, 0.3]) for (const y of [0, 0.9]) {
+    const eye = V(0, high, 1).setLength(d) // 반지름 1 의 천체가 거리 2 에서 원점 둘레를 돌며 눈을 지나간다
+    for (let a = -2; a <= 2; a += 0.01) {
+      const c = V(Math.sin(a), y * Math.cos(a), Math.cos(a)).setLength(2), before = eye.clone(), label = `${d} ${high} ${y} ${a.toFixed(2)}`
+      dodge(eye, [{ c: V(0, 0, 90), r: 1 }, { c, r: 1 }])
+      assert.ok(Math.abs(eye.length() - d) < 1e-9 && eye.angleTo(before) < 0.06, label)
+      assert.ok(eye.distanceTo(c) > 1.09 && (d > 2 || !hidden(eye, [{ c, r: 0.99 }])), label)
+      assert.ok(dodge(eye.clone(), [{ c, r: 1 }]).distanceTo(eye) < 1e-8, label) // 멈춘 천체를 두 번 비켜서지 않는다
+    }
+  }
+})
+test('비켜설 각은 거리에 따라 이어진다', () => {
+  const turn = (d, far) => dodge(V(0, 0, d), [{ c: V(0, 0, far), r: 1 }]).angleTo(V(0, 0, 1)) // 정면. 탐사선은 행성의 적도 반지름 안까지도 들어간다
+  for (const far of [0.99, 1, 1.02, 1.5, 3]) for (let d = 0.1; d < 6; d += 1e-3) {
+    assert.ok(Math.abs(turn(d + 1e-3, far) - turn(d, far)) < 0.1 && Math.abs(turn(d, far + 1e-3) - turn(d, far)) < 0.1, `${d} ${far}`)
+  }
+  for (const c of [V(0, 2, 0), V(2, 0, 0)]) assert.ok(dodge(c.clone(), [{ c, r: 1 }]).distanceTo(c) > 1.09)
+})
+test('멀리서 앞을 지나는 천체와, 천체 곁의 탐사선을 보는 눈은 건드리지 않는다', () => {
+  const same = (eye, body) => assert.deepEqual(dodge(eye.clone(), [body]).toArray(), eye.toArray())
+  same(V(0, 0, 10), { c: V(0, 0, 5), r: 1 }) // 달이 지구 앞을 지난다
+  same(V(0, 0.01, 0.01), { c: V(0, -1.02, 0), r: 1 })
+  same(V(0, -0.01, 0.01), { c: V(0, -1.5, 0), r: 1 })
+  same(V(0, -0.00866, 0.005), { c: V(0, -1.02, 0), r: 1 }) // 행성에 바짝 붙은 탐사선을 행성 쪽에서 올려다본다
+  same(V(0, 0, 2.6), { c: V(0, 0, 1.02), r: 1 }) // 물러나서 행성 뒤쪽을 돌아본다
+  same(V(0, 0, -3), { c: V(0, 0, 2), r: 1 })
 })

@@ -128,3 +128,10 @@ test('위성을 스치는 순간, 앞뒤 한 시간의 길이 그 위성을 꿰�
     assert.ok(n > 20, `${n}`)
   }
 })
+test('꼭짓점을 조금씩 나눠 구해도 끝이 나고, 한 번에 구한 것과 같다', () => {
+  const whole = probeNodes('juno'); let n = 0, parts
+  useProbes(data)
+  while (!(parts = probeNodes('juno', 0)) && ++n < 1e4); // 이미 지난 시각을 넘기면 한 걸음씩만 간다
+  assert.ok(n > 1 && parts !== whole)
+  assert.deepEqual(parts, whole)
+})

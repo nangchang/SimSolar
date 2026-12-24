@@ -107,7 +107,7 @@ details.panel { min-height: 40px; overflow: auto; scrollbar-width: thin; scroll-
 .when small { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 12px; color: var(--dim); font-size: 12px }
 .when small span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .when small span:last-child { flex: none }
-.ui [type=datetime-local] { height: 30px; min-width: 0; width: 226px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--fill) }
+.ui [type=datetime-local] { appearance: none; height: 30px; min-width: 0; width: 226px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--fill) } /* iOS는 고유 모양의 날짜 칸을 content-box 로 바꿔서 옆 단추를 덮는다 */
 .play { display: flex; align-items: center; gap: 8px }
 .ui .round { width: 40px; height: 40px; padding: 0; border-radius: 50%; background: var(--text); color: #0d1017 }
 .ui .round:hover { background: #fff }

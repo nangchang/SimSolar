@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { BODIES, BODY, PROBES } from './bodies.js'
 import { createCraft } from './craft.js'
 import { orbitPathKm, orientation } from './ephemeris.js'
-import { beside, carry, clearLift, flightAt, gaze, hidden, turnTo, unwrap } from './flight.js'
+import { beside, carry, clearLift, dodge, flightAt, gaze, hidden, turnTo, unwrap } from './flight.js'
 import { createBodyGeometry } from './geo.js'
 import { probeState } from './probes.js'
 import { keepSunView, scaledPositionKm, scaledRadii, scaleRelative } from './scale.js'
@@ -234,13 +234,16 @@ export function createScene({ canvas, state, onPick }) {
   controls.enablePan = false
   controls.enableDamping = true
   controls.zoomSpeed = WHEEL_ZOOM
-  let focus = null, view = state.view, frame = IDENTITY, fly = null, systemR = 1, width = 0, height = 0
+  let focus = null, view = state.view, frame = IDENTITY, fly = null, roll = 0, movedAt = 0, systemR = 1, width = 0, height = 0
   let asked = null, home = null // asked: 초점은 그대로 두고 새로 잡을 구도, home: 표면 시점에서 처음 선 낮 쪽 자리(밤 쪽이었으면 null)
   const changed = new Set(['sizeScale'])
   state.subscribe(keys => { for (const k of keys) changed.add(k) })
 
   const narrow = () => Math.min(1, width / height)
-  const others = it => solid.filter(o => o !== it).map(o => ({ c: o.group.position.clone(), r: o.r }))
+  const others = it => solid.filter(o => o !== it).map(o => {
+    const c = o.group.position.clone(), [eq, pole] = o.b.radiusKm, sin = UP.clone().applyQuaternion(o.spin.quaternion).dot(c) / c.length()
+    return { c, r: o.r, low: o.r / Math.sqrt(1 + sin * sin * ((eq / pole) ** 2 - 1)) }
+  })
   function besidePlanet(it, away) { // 행성 곁의 탐사선. 겉보기가 가장 큰 행성이나 위성의 가장자리가 본체 옆(화면 높이의 1/4)에 오게 비켜서 본다.
     const sun = new THREE.Vector3(...it.pos).negate().normalize()
     const seen = solid.filter(o => o.id === (it.near ?? 'sun') || o.b.parent === it.near).map(o => {
@@ -300,19 +303,36 @@ export function createScene({ canvas, state, onPick }) {
     controls.maxDistance = Math.max(10 * systemR, 3 * fromSun)
     controls.rotateSpeed = probe ? 1 : Math.min(1, 0.7 * (rig.position.length() / it.r - 1)) // 표면에 가까울수록 천천히
     controls.update()
+    const walls = others(it).map(o => ({ ...o, c: o.c.applyQuaternion(toFrame) })), eye = rig.position.clone()
+    if (!dodge(rig.position, walls).equals(eye)) {
+      const turn = new THREE.Quaternion().setFromUnitVectors(eye.normalize(), rig.position.clone().normalize())
+      home?.applyQuaternion(turn) // 손댄 것으로 보이지 않게
+      // 극 곁에서는 조금만 비켜서도 위쪽이 홱 돌아간다. 한 번에 도는 각을 roll 에 담아 두고 서서히 푼다.
+      const { z, w } = gaze(rig.position).invert().multiply(turn.multiply(rig.quaternion)), spin = unwrap(2 * Math.atan2(z, w), 0)
+      if (Math.abs(spin) > 0.05) roll += spin
+      rig.quaternion.copy(gaze(rig.position))
+    }
+    roll = fly || !FLY_MS ? 0 : unwrap(roll, 0) * Math.exp((movedAt - now) / 300)
+    movedAt = now
     camera.position.copy(rig.position)
-    camera.quaternion.copy(rig.quaternion)
+    camera.quaternion.copy(rig.quaternion).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), roll))
     if (fly && now - fly.t0 >= FLY_MS) fly = null
     if (fly) {
       const s = smooth((now - fly.t0) / FLY_MS, 0, 1), left = fly.frame ?? toFrame, quat = fly.quat.clone().premultiply(left)
       const from = new THREE.Spherical().setFromVector3(fly.pos.clone().add(new THREE.Vector3(...minus(item[fly.id].pos, it.pos))).applyQuaternion(left))
       const to = new THREE.Spherical().setFromVector3(rig.position), start = fly.gap === null
       fly.gap = unwrap(from.theta - to.theta, fly.gap ?? 0)
-      if (start) fly.lift = clearLift(from, to, fly.gap, others(it).map(o => ({ ...o, c: o.c.applyQuaternion(toFrame) })))
-      flightAt(from, to, fly.gap, fly.lift, s, camera.position)
+      if (start) {
+        fly.lift = clearLift(from, to, fly.gap, walls)
+        fly.room = walls.map(w => Math.min(1, w.c.distanceTo(new THREE.Vector3().setFromSpherical(from)) / w.r / 1.02)) // 행성에 바짝 붙은 탐사선에서 떠날 때 밀려나지 않게. 날아가는 중에 배율이 바뀌어도 맞게 비율로 둔다
+      }
+      const path = flightAt(from, to, fly.gap, fly.lift, s)
+      dodge(camera.position.copy(path), walls.map((w, i) => ({ c: w.c, r: w.r * fly.room[i], low: w.low * fly.room[i] })), true)
       // 시선은 앞의 절반 동안 새 초점으로 돌린다
-      const leave = fly.id === it.id ? carry(quat, new THREE.Vector3().setFromSpherical(from), camera.position) : quat
-      camera.quaternion.copy(turnTo(leave, gaze(camera.position), Math.min(1, 2 * s), fly.rel))
+      // 비켜선 만큼만 자세를 옮긴다. 비켜선 자리에서 새로 잡으면 극을 넘을 때 위쪽이 홱 돌아간다.
+      const turn = new THREE.Quaternion().setFromUnitVectors(path.normalize(), camera.position.clone().normalize())
+      const leave = fly.id === it.id ? carry(quat, new THREE.Vector3().setFromSpherical(from), path).premultiply(turn) : quat
+      camera.quaternion.copy(turnTo(leave, gaze(path).premultiply(turn), Math.min(1, 2 * s), fly.rel))
     }
     camera.position.applyQuaternion(frame)
     camera.quaternion.premultiply(frame)

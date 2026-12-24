@@ -1,5 +1,5 @@
 // 탐사선이 지나온 길과 갈 길. 꼭짓점은 probeNodes 의 시각에 놓여 화면에서 움직이지 않고, 지금 위치만 그 사이를 지나간다.
-// 한 번 부르는 데 1년/초 재생에서도 중앙값 0.25ms, 95% 0.8ms(M4, node). 배율을 바꾸는 동안은 0.6ms, 탐사선을 처음 고를 때만 한 번 4~40ms, 꼭짓점이 많은 주노는 0.1~0.2초 든다(probeNodes).
+// 한 번 부르는 데 1년/초 재생에서도 중앙값 0.25ms, 95% 0.8ms(M4, node). 배율을 바꾸는 동안은 0.6ms, 탐사선을 처음 고를 때만 한 번 3~30ms 든다. 꼭짓점은 궤적을 받은 뒤 5ms씩 나눠 미리 구해 둔다(main.js).
 // 꼭짓점 수로 길이를 정하면 순항 때는 발사부터 지금까지가 모두 들고, 궤도를 돌 때는 여섯 바퀴 안쪽이 된다(한 바퀴가 약 140개다).
 import { relativeKm, time } from './ephemeris.js'
 import { probeHost, probeNodes, probeSpan, probeState, smooth, toMs } from './probes.js'

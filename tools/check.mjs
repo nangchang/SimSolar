@@ -1,4 +1,4 @@
-// npm test 로는 볼 수 없는 동작을 브라우저에서 확인한다: 탐사선의 초점, 기다림, 실패, 사건 단추, 날짜 칸. 20초쯤 걸린다.
+// npm test 로는 볼 수 없는 동작을 브라우저에서 확인한다: 탐사선의 초점, 기다림, 실패, 사건 단추, 날짜 칸, 카메라. 30초쯤 걸린다.
 // 사용: 개발 서버를 켜 두고 node tools/check.mjs [주소]
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -56,6 +56,38 @@ test('사건을 떠나면 손대지 않은 설정은 되돌린다', () => {
     press('[data-body=juno]'); await frames(3); event(3); state.set({ rate: 60, playing: true }); press('[data-el=overview]'); look()
     return out`)
   assert.deepEqual(s, [['juno', 1, 100, false], ['juno', 1, 100, false], ['earth', 3600, 600, true], ['sun', 60, 600, true]])
+})
+test('빠르게 재생하거나 날아가도 카메라가 다른 천체 속에 들지 않고, 화면이 홱 돌지 않는다', () => {
+  const s = open('?rate=0', `const { camera, bodies, controls: { object: rig } } = view, H = 3600e3, R = id => bodies.get(id).spin.scale.x, at = id => bodies.get(id).group.position, out = []
+    let T = performance.now(); performance.now = () => T
+    const step = (n, rate) => { // 1/60초씩 n번. near: 다른 천체의 중심까지 가장 가까운 거리(반지름의 배수), turn: 한 프레임에 가장 크게 돈 각, hid: 초점이 가려진 프레임
+      const row = { near: 99, turn: 0, hid: 0 }
+      while (n--) {
+        const last = camera.quaternion.clone(), eye = camera.position; T += 1000 / 60; state.timeMs += rate / 60; __sim.draw()
+        for (const id of bodies.keys()) if (id !== state.focusId) {
+          row.near = Math.min(row.near, eye.distanceTo(at(id)) / R(id))
+          if (at(id).distanceTo(eye.clone().multiplyScalar(Math.min(1, Math.max(0, at(id).dot(eye) / eye.lengthSq())))) < R(id)) row.hid++
+        }
+        row.turn = Math.max(row.turn, 57.3 * camera.quaternion.angleTo(last))
+      }
+      return row
+    }
+    const see = (id, vw, t) => { state.timeMs = Date.parse(t); state.set({ view: vw }); view.lookAt(id); step(100, 0) }
+    const row = (name, { near, turn }, ok = true) => out.push([name, near, turn, ok])
+    see('parker', 'free', '2025-03-20T00:00Z'); rig.position.setLength(2 * R('sun')); row('태양이 함께 보이게 물러난 파커', step(300, 24 * H))
+    see('io', 'free', '2026-01-01T00:00Z'); rig.position.setLength(1.7 * R('jupiter')); const io = step(600, 4 * H); row('목성이 덮치는 이오', io, !io.hid)
+    see('charon', 'free', '2026-12-21T00:00Z'); rig.position.setFromSphericalCoords(1.9 * R('pluto'), Math.PI - 1e-6, 1.5); step(1, 0)
+    const pole = step(300, 6 * H); step(300, 0); row('명왕성이 극을 덮는 카론, 멈추면 바로 선다', pole, camera.quaternion.angleTo(rig.quaternion) < 0.01)
+    see('juno', 'free', '2025-05-07T00:30Z'); row('적도 반지름 안까지 드는 주노', { ...step(300, H), near: 99 })
+    see('jupiter', 'free', '2026-01-01T00:00Z'); view.lookAt('io'); row('목성에서 이오로', step(90, 24 * H))
+    see('saturn', 'free', '2017-09-15T10:31Z'); rig.position.applyAxisAngle(rig.up, 2.6).setY(rig.position.length()); step(1, 0); view.lookAt('cassini'); row('토성을 위에서 보다가 바짝 붙은 카시니로', step(90, 0))
+    see('juno', 'free', '2025-05-07T03:00Z'); const off = camera.position.clone().sub(at('jupiter')); view.lookAt('earth'); step(1, 0)
+    row('목성에 바짝 붙은 주노에서 떠나는 첫 프레임', { near: 99, turn: 0 }, camera.position.clone().sub(at('jupiter')).distanceTo(off) < 0.01 * R('jupiter'))
+    see('io', 'surface', '2026-12-27T00:00Z'); rig.position.setLength(R('jupiter')); const { near } = step(60, 21.2 * H); state.set({ view: 'free' }); step(100, 0)
+    row('이오의 표면 시점에서 비켜선 뒤에도 자유 시점은 낮 쪽', { near, turn: 0 }, camera.position.dot(at('sun')) > 0)
+    see('earth', 'free', '2026-03-05T14:24Z'); view.lookAt('moon'); step(36, 0); state.set({ sizeScale: 1, distPower: 1 }); row('달로 날아가는 중에 실제 비율로', step(80, 0))
+    return out`, 'matchMedia = () => ({ matches: false, addEventListener() {} })') // 움직임 줄이기를 켠 컴퓨터에서도 날아가게
+  for (const [name, near, turn, ok] of s) assert.ok(near > 1 && turn < 12 && ok, `${name}: ${near} ${turn} ${ok}`)
 })
 test('사건 단추: 시간을 멈추고, 함께 볼 천체가 패널에 가리지 않은 곳에 보이며 10초 재생해도 남는다', t => {
   const list = PROBES.flatMap(({ id, events }) => events.map((e, k) => [id, k, e.near, e.name]))

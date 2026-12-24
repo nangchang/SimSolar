@@ -7,9 +7,9 @@ import { trackAt, unpackTracks } from './track.js'
 const J2000 = Date.UTC(2000, 0, 1, 12), DAY = 864e5
 export const toMs = tt => J2000 + AstroTime.FromTerrestrialTime(tt).ut * DAY
 const len = v => Math.hypot(v[0], v[1], v[2])
-let data = null, nodes = {}
+let data = null, nodes = {}, plots = {}
 
-export const useProbes = unpacked => { data = unpacked; nodes = {} }
+export const useProbes = unpacked => { data = unpacked; nodes = {}; plots = {} }
 export async function loadProbes(baseUrl) {
   const get = async name => { const r = await fetch(baseUrl + name); if (!r.ok) throw new Error(`${name}을 읽지 못했습니다 (${r.status})`); return r }
   const [json, bin] = await Promise.all([get('tracks.json').then(r => r.json()), get('tracks.bin').then(r => r.arrayBuffer())])
@@ -53,21 +53,28 @@ const straight = (a, b, i = 0) => a[i] * b[i] + a[i + 1] * b[i + 1] + a[i + 2] *
 const level = (a, b) => { const r = len(a) / len(b); return r < GROW && r > 1 / GROW }
 // 꼭짓점이 놓일 시각(TT 날짜 수, 오름차순). 자료의 매듭을 따라가되 행성 곁에서는 행성 중심 구간의 매듭을 쓴다.
 // 매듭 사이에서 위치나 속도의 방향이 5° 넘게 돌거나, 행성에서의 거리가 1.4배 넘게 변하면 반씩 나눈다. 위성 곁(반지름의 60배 안)에서는 위성에서 본 위치도 같은 식으로 본다.
-export function probeNodes(id) {
-  const probe = data?.probes[id]
-  if (!probe) return null
+// 모두 합쳐 0.15초쯤 걸려서 나눠 할 수 있다: until(performance.now 의 값)을 넘기면 그만두고 null 을 돌려준다. 다시 부르면 이어서 한다.
+export function probeNodes(id, until = Infinity) {
+  if (!data?.probes[id]) return null
   if (nodes[id]) return nodes[id]
+  const plot = plots[id] ??= plotNodes(id, data.probes[id])
+  let step
+  do step = plot.next(); while (!step.done && performance.now() < until)
+  return step.done ? nodes[id] = step.value : null
+}
+function* plotNodes(id, probe) {
   const [sun, ...near] = probe.legs, inside = (a, b) => near.find(l => l.from <= a && b <= l.to)
   const knots = probe.legs.flatMap(l => Array.from(data.times.subarray(l.first, l.first + l.count)).filter(t => l !== sun || !inside(t, t))).sort((a, b) => a - b)
   const out = [knots[0]]
   for (let k = 1; k < knots.length; k++) {
     const leg = inside(knots[k - 1], knots[k]), moons = leg ? BODIES.filter(b => b.parent === leg.center) : [], host = leg ? null : probeHost(id, (knots[k - 1] + knots[k]) / 2)
-    const at = t => { // s: 태양이나 행성에서 본 상태, rel: 행성에서 본 위치, near: 위성마다 거기서 본 위치
-      const s = read(leg ?? sun, t)
-      const from = id => relativeKm(id, toMs(t)).map((x, i) => s[i] - x)
-      return { t, s, rel: leg ? s : from(host.id), near: moons.map(m => from(m.id)) }
-    }
-    const clear = (a, b) => moons.every(({ radiusKm: [R] }, i) => Math.min(len(a.near[i]), len(b.near[i])) > 60 * R || straight(a.near[i], b.near[i]) && level(a.near[i], b.near[i]))
+    const from = (id, t, s) => relativeKm(id, toMs(t)).map((x, i) => s[i] - x)
+    const at = t => { const s = read(leg ?? sun, t); return { t, s, rel: leg ? s : from(host.id, t, s), near: [] } } // s: 태양이나 행성에서 본 상태, rel: 행성에서 본 위치
+    // 위성에서 본 위치. 위성의 자리는 계산이 느려서 탐사선이 그 궤도의 거리를 지날 때만 구한다(달의 거리는 가장 가까울 때보다 14%까지 멀어진다).
+    const seen = (p, i) => p.near[i] ??= from(moons[i].id, p.t, p.s)
+    const orbits = moons.map(m => len(relativeKm(m.id, toMs(knots[k]))))
+    const away = (p, i) => { const far = 60 * moons[i].radiusKm[0]; return Math.abs(len(p.s) - orbits[i]) > far + 0.15 * orbits[i] || len(seen(p, i)) > far }
+    const clear = (a, b) => moons.every((m, i) => away(a, i) && away(b, i) || straight(seen(a, i), seen(b, i)) && level(seen(a, i), seen(b, i)))
     const fine = (a, b) => straight(a.s, b.s) && straight(a.s, b.s, 3) && (host && Math.min(len(a.rel), len(b.rel)) > 4 * host.soi || straight(a.rel, b.rel) && level(a.rel, b.rel)) && clear(a, b)
     const split = (a, b) => {
       if (b.t - a.t < 1e-5 || fine(a, b)) return out.push(b.t)
@@ -75,6 +82,7 @@ export function probeNodes(id) {
       split(a, m); split(m, b)
     }
     split(at(knots[k - 1]), at(knots[k]))
+    yield
   }
-  return nodes[id] = Float64Array.from(out)
+  return Float64Array.from(out)
 }

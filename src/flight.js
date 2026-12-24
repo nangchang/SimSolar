@@ -30,7 +30,7 @@ export function turnTo(from, to, k, rel) {
 }
 
 // 길이 다른 천체를 지나면 그 위나 아래로 넘어갈 가장 작은 lift. bodies: [{ c: 중심, r }].
-// shortcut: 출발할 때 한 번만 정하므로 빠른 재생에서 그 사이 움직인 천체는 못 피할 수 있다, 눈에 띄면 매 프레임 다시 정한다
+// shortcut: 출발할 때 한 번만 정하므로 빠른 재생에서 그 사이 움직인 천체는 길이 아니라 dodge 가 막는다, 그 움직임이 거칠어 보이면 매 프레임 다시 정한다
 export function clearLift(from, to, gap, bodies) {
   const ends = [new Vector3().setFromSpherical(from), new Vector3().setFromSpherical(to)], p = new Vector3()
   const walls = bodies.map(({ c, r }) => ({ c, r: Math.min(CLEAR * r, 0.99 * c.distanceTo(ends[0]), 0.99 * c.distanceTo(ends[1])) }))
@@ -46,6 +46,26 @@ export function clearLift(from, to, gap, bodies) {
     if (!hits) break
   }
   return best
+}
+
+// 원점의 천체를 보는 눈 eye 에 다른 천체가 다가와 덮치려 하면 그 가장자리 밖으로 돌려 세운다. 원점까지의 거리는 지킨다.
+// 천체 속은 물론 바로 뒤에서 원점이 가려지는 자리에도 두지 않는다. 더 물러나 있으면 놓아둔다.
+// low: 천체에서 원점 쪽의 표면 반지름(납작한 행성의 고위도에서는 r 보다 작다). flying: 날아가는 동안에는 천체 속만 피한다.
+// 비켜설 각은 두 거리만으로 정한다. 눈과 천체 사이의 거리로 정하면 비켜선 만큼 다음 프레임의 각이 달라져 떨린다.
+export function dodge(eye, bodies, flying = false) {
+  const d = eye.length()
+  for (const { c, r, low = r } of bodies) {
+    const far = c.length(), wall = Math.min((flying ? 1.02 : 1.1) * r, (low + far) / 2, far) // 천체에 바짝 붙은 탐사선도 벽 밖에 있게
+    const inside = Math.acos(Math.min(1, (d * d + far * far - wall * wall) / (2 * d * far)))
+    const behind = !flying && d * d > far * far - wall * wall ? Math.asin(wall / far) * (1 - MathUtils.smoothstep(d, far, far + 1.5 * r)) : 0
+    const edge = Math.max(inside, behind)
+    const turn = edge - eye.angleTo(c)
+    if (turn <= 1e-9) continue
+    const axis = c.clone().cross(eye)
+    if (axis.length() < 1e-9 * far * d) axis.crossVectors(c, Math.abs(c.y) < 0.9 * far ? new Vector3(0, 1, 0) : new Vector3(1, 0, 0)) // 정면으로 다가온다
+    eye.applyAxisAngle(axis.normalize(), turn)
+  }
+  return eye
 }
 
 // 원점의 천체를 eye 에서 볼 때 다른 천체가 앞을 가리는가

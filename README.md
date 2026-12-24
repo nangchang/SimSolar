@@ -79,4 +79,4 @@ BLENDER_USER_RESOURCES=$(mktemp -d) /Applications/Blender.app/Contents/MacOS/Ble
 
 구름 흐름은 [tools/flow/render.py](tools/flow/render.py) 머리말의 명령을 따른다. 행성마다 10분쯤 걸리고 임시 파일이 1.5GB쯤 생긴다. 풍속과 소용돌이 설정은 [tools/flow/config.py](tools/flow/config.py)에 있다.
 
-화면을 자동으로 찍어 확인할 때는 `node tools/shot.mjs <주소> <그림.png>`을 쓴다(macOS의 Chrome). `node tools/check.mjs`는 `npm test`로 볼 수 없는 탐사선의 초점, 사건 단추, 날짜 칸을 브라우저에서 확인한다. 둘 다 개발 서버가 켜져 있어야 한다.
+화면을 자동으로 찍어 확인할 때는 `node tools/shot.mjs <주소> <그림.png>`을 쓴다(macOS의 Chrome). `node tools/check.mjs`는 `npm test`로 볼 수 없는 탐사선의 초점, 사건 단추, 날짜 칸, 카메라를 브라우저에서 확인한다. 둘 다 개발 서버가 켜져 있어야 한다.

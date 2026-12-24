@@ -58,7 +58,7 @@ if (flowOn > 0.) {
   const seen = n => cache.has(n) ? faded(cache.get(n).at) : 0
 
   async function fetchFrame(n) {
-    const image = await loadImage(`${baseUrl}frame_${String(n).padStart(3, '0')}.webp`)
+    const image = await loadImage(`${baseUrl}frame_${String(n).padStart(3, '0')}.webp`, true)
     if (n && !wanted.includes(n)) return image.close()
     let tex
     if (cache.size > SLOTS) { // 가장 먼저 받은 것을 재사용한다

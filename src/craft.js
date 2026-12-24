@@ -1,6 +1,7 @@
 // 탐사선 모형 public/probes/<이름>.glb 를 받아, 붙이는 순간 화면이 멈추지 않게 셰이더와 그림을 미리 준비한다.
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { patchCraft } from './shading.js'
+import { open, upload } from './upload.js'
 
 export function createCraft({ renderer, scene, camera, baseUrl }) {
   const files = new Map(), loader = new GLTFLoader()
@@ -10,8 +11,14 @@ export function createCraft({ renderer, scene, camera, baseUrl }) {
     materials.forEach(patchCraft)
     await renderer.compileAsync(model, camera, scene)
     for (const map of new Set([...materials].flatMap(m => [m.map, m.normalMap]).filter(Boolean))) {
-      await new Promise(requestAnimationFrame) // 화면 한 번에 한 장씩
-      renderer.initTexture(map)
+      if (map.image instanceof ImageBitmap) {
+        const image = await open(map.image)
+        map.version = 0 // 아직 올린 적 없는 자리로
+        await upload(renderer, map, image)
+      } else { // 옛 사파리와 파이어폭스에서는 GLTFLoader 가 <img> 를 쓴다
+        await new Promise(requestAnimationFrame)
+        renderer.initTexture(map)
+      }
     }
     return model
   }

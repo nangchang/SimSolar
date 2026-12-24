@@ -48,8 +48,11 @@ test('띠로 올리기: 두 장이 함께 올라가도 화면 한 번에 한 띠
   let frame = 0
   globalThis.requestAnimationFrame = f => setImmediate(() => f(++frame))
   t.after(() => { delete globalThis.requestAnimationFrame })
-  const log = [], renderer = { copyTextureToTexture: (src, tex, box, at) => log.push({ tex, frame, y0: box.min.y, y1: box.max.y, at: at.y, px: (box.max.x - box.min.x) * (box.max.y - box.min.y), mip: tex.mipmapsAutoUpdate, closed: src.image.closed }) }
-  const image = (width, height) => ({ width, height, closed: 0, close() { this.closed++ } })
+  const log = [], strips = [], renderer = { copyTextureToTexture: ({ image: { y, width, height, closed } }, tex, _, at) => log.push({ tex, frame, y0: y, y1: y + height, at: at.y, px: width * height, mip: tex.mipmapsAutoUpdate, closed }) }
+  const image = (width, height, rows = Math.min(height, 2 ** 20 / width)) => ({
+    width, height, rows, closed: 0, close() { this.closed++ },
+    read: async y => strips[strips.push({ y, width, height: Math.min(rows, height - y), closed: 0, close() { this.closed++ } }) - 1],
+  })
   const a = new Texture(), b = new Texture(), big = image(8192, 4096), odd = image(4096, 700)
   await Promise.all([upload(renderer, a, big), upload(renderer, b, odd)])
   assert.equal(new Set(log.map(l => l.frame)).size, log.length)
@@ -61,6 +64,7 @@ test('띠로 올리기: 두 장이 함께 올라가도 화면 한 번에 한 띠
     assert.deepEqual(mine.map(l => l.mip), mine.map((_, i) => i === mine.length - 1))
     assert.equal(img.closed, 1)
   }
+  assert.ok(strips.every(s => s.closed === 1))
   const version = a.version
   await upload(renderer, a, image(8192, 4096)) // 재사용할 때 자리를 다시 잡으면 그림이 지워진다
   assert.equal(a.version, version)

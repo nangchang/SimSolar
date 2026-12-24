@@ -93,7 +93,7 @@ const STILL = {
   fast: '지금은 시간이 너무 빨라 구름을 멈춘 그림으로 보여 줍니다.',
   late: '구름 자료를 받는 중입니다.',
   retry: '구름 자료를 읽지 못해 다시 받는 중입니다.',
-  failed: '구름 자료를 읽지 못해 움직이지 않는 그림을 보여 줍니다.',
+  failed: '구름의 흐름을 쓸 수 없어 움직이지 않는 그림을 보여 줍니다.',
 }
 const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone
 const link = (href, text) => `<a href="${href}" target="_blank" rel="noreferrer">${text}</a>`

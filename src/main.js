@@ -44,7 +44,7 @@ const flares = { active: () => [], next: () => null }
 let flareNote = '기록을 받는 중입니다.'
 const flaresReady = loadFlares(sunFiles).then(f => { Object.assign(flares, f); flareNote = ''; return true },
   e => { console.error('플레어 기록', e); flareNote = '플레어 기록을 읽지 못했습니다.'; return false })
-const sun = createSun({ spin: sunBody.spin, mesh: sunBody.mesh, state, flares, baseUrl: sunFiles })
+const sun = createSun({ renderer: view.renderer, spin: sunBody.spin, mesh: sunBody.mesh, state, flares, baseUrl: sunFiles })
 const flows = Object.fromEntries(['jupiter', 'saturn'].map(id => [id, createFlow({ id, mesh: view.bodies.get(id).mesh, renderer: view.renderer })]))
 const flowFailed = {}
 for (const k in flows) flows[k].ready.then(ok => { flowFailed[k] = !ok })
@@ -176,6 +176,6 @@ window.__sim = { state, actions, view, flows, sun, flares, draw }
 requestAnimationFrame(frame)
 // 하나라도 못 받았으면 알린다. 못 받은 자료는 기본 색이나 멈춘 그림으로 남는다.
 Promise.all([view.ready, sun.ready, flaresReady, probesReady, ...Object.values(flows).map(f => f.ready)])
-  .then(all => { if (!all.every(Boolean)) ui?.notify('일부 자료를 읽지 못했습니다. 새로고침해 보세요.') })
+  .then(all => { if (all.includes(false)) ui?.notify('일부 자료를 읽지 못했습니다. 새로고침해 보세요.') })
 await Promise.all([view.ready, sun.ready, flaresReady, flows[state.focusId]?.ready, probesReady.then(() => view.loadModel(state.focusId))])
 window.__ready = true

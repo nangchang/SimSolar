@@ -281,7 +281,7 @@ function stripGeometry(points, instances) {
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 const wrap = (ms, minutes) => { const x = ms / (minutes * MINUTE); return x - Math.floor(x) }
 
-export function createSun({ spin, mesh, state, flares, baseUrl }) {
+export function createSun({ renderer, spin, mesh, state, flares, baseUrl }) {
   const off = () => ({ c: new THREE.Vector3(1, 0, 0), t: new THREE.Vector3(0, 0, -1), shape: new THREE.Vector4(1, 1, 1, 1), glow: new THREE.Vector4() })
   const slots = Array.from({ length: MAX_FLARES }, off)
   const shared = {
@@ -330,9 +330,10 @@ export function createSun({ spin, mesh, state, flares, baseUrl }) {
   }
   async function loadLoops() {
     const info = await loopInfo
-    const lines = new THREE.DataTexture(new Float32Array(await get('loops.bin').then(r => r.arrayBuffer())), info.points, info.count, THREE.RGBAFormat, THREE.FloatType)
+    const count = Math.min(info.count, renderer.capabilities.maxTextureSize) // 파이어폭스의 지문 추적 방지는 2048줄까지만 허락한다
+    const lines = new THREE.DataTexture(new Float32Array(await get('loops.bin').then(r => r.arrayBuffer()), 0, 4 * info.points * count), info.points, count, THREE.RGBAFormat, THREE.FloatType)
     lines.needsUpdate = true
-    const strips = stripGeometry(info.points, info.count * STRANDS)
+    const strips = stripGeometry(info.points, count * STRANDS)
     loops = [0, 1].map(k => glowing(strips, LOOPS_VERT, RIBBON_FRAG, { uLoops: { value: lines }, uLayer: { value: k }, uHot: { value: 0 } }))
     around.add(...loops)
   }

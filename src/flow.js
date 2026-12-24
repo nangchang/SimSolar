@@ -107,7 +107,8 @@ if (flowOn > 0.) {
 
   const ready = (async () => {
     const m = await fetch(baseUrl + 'meta.json').then(r => r.ok ? r.json() : null).catch(() => null)
-    if (!m || m.width > renderer.capabilities.maxTextureSize) return false // 파이어폭스의 지문 추적 방지는 2048까지만 허락한다
+    if (!m) return false
+    if (m.width > renderer.capabilities.maxTextureSize) return null // 파이어폭스의 지문 추적 방지는 2048까지만 허락한다. 못 받은 것이 아니라서 새로고침을 권하지 않게 구별한다.
     const r = await fetch(baseUrl + m.velocity.file)
     if (!r.ok) throw new Error(`${m.velocity.file} (${r.status})`)
     const v = new THREE.DataTexture(new Uint16Array(await r.arrayBuffer()),

@@ -9,6 +9,7 @@ const twice = navigator.vendor !== 'Apple Computer, Inc.'
 const WORKER = `const plain = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }, flip = { ...plain, imageOrientation: 'flipY' }
 const open = async ({ data: { src, strips, twice }, ports: [port] }) => {
   const image = await createImageBitmap(src, (src instanceof Blob) === twice ? plain : flip) // 파일은 뒤집고 ImageBitmap 은 그대로 쓴다. twice 면 그 반대로 둔다
+  src.close?.()
   if (!strips) return port.postMessage(image, [image])
   const { width, height } = image, rows = Math.min(height, Math.ceil(strips / width))
   const cut = async (y, n) => {

@@ -30,6 +30,7 @@ const clamp = THREE.MathUtils.clamp, smooth = THREE.MathUtils.smoothstep
 export function createScene({ canvas, state, onPick }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true })
   renderer.toneMapping = THREE.NeutralToneMapping
+  const gl = renderer.getContext(), maxDraw = Math.min(...gl.getParameter(gl.MAX_VIEWPORT_DIMS))
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(FOV)
   const sunLight = new THREE.PointLight('#fff', Math.PI, 0, 0)
   const ambient = new THREE.AmbientLight('#fff'), headLight = new THREE.DirectionalLight('#fff')
@@ -505,7 +506,7 @@ export function createScene({ canvas, state, onPick }) {
   let radii, edge
   const inverse = new THREE.Quaternion()
   function update(ms) {
-    const ratio = Math.min(devicePixelRatio, 2)
+    const ratio = Math.min(devicePixelRatio, 2, maxDraw / Math.max(width, height)) // 한도를 넘으면 화면 일부만 그려진다
     if (changed.has('resize') || !width || renderer.getPixelRatio() !== ratio) { // 다른 모니터로 옮기면 크기는 그대로고 배율만 바뀐다
       width = canvas.clientWidth || 1
       height = canvas.clientHeight || 1
@@ -578,5 +579,7 @@ function radialTexture(stops) {
   for (const [at, a] of stops) grad.addColorStop(at, `rgba(255,255,255,${a})`)
   g.fillStyle = grad
   g.fillRect(0, 0, n, n)
-  return new THREE.CanvasTexture(c)
+  const t = new THREE.CanvasTexture(c)
+  t.flipY = false // 위아래가 같은 그림이다. 켜 두면 그 설정이 남아, three.js 가 텍스처 한도에 맞춰 줄이는 다른 지도가 뒤집힌다.
+  return t
 }

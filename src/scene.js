@@ -273,6 +273,7 @@ export function createScene({ canvas, state, onPick }) {
   function moveCamera(resize) {
     const now = performance.now(), it = item[state.focusId], oldFrame = frame.clone()
     const first = focus === null, moved = focus !== it.id, turned = view !== state.view
+    if (asked && !moved && !turned && camera.position.distanceTo(asked(it)) < 0.02 * camera.position.length()) asked = null // 보고 있던 것을 다시 골랐고 이미 그 자리다
     frame = state.view === 'surface' ? it.spin.quaternion : IDENTITY
     const toFrame = frame.clone().invert()
     // 같은 천체를 표면 시점으로 볼 때는 떠난 자리도 천체와 함께 돌려야 행성이 출렁이지 않는다(frame)

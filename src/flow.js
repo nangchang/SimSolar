@@ -1,7 +1,7 @@
 // 미리 계산한 대기 흐름 프레임을 표면 재질 위에 재생한다. 파일 형식과 식은 DESIGN.md "흐름 자료 규약".
 import * as THREE from 'three'
 import { addPatch } from './patch.js'
-import { loadImage, upload } from './upload.js'
+import { STRIP, loadImage, upload } from './upload.js'
 
 const SLOTS = 7 // 0번(멈춘 그림) 말고 GPU에 두는 프레임 수. framesToLoad 의 길이(5) + LOADS 이상이어야 한다.
 const LOADS = 2, FADE_MS = 300
@@ -58,7 +58,8 @@ if (flowOn > 0.) {
   const seen = n => cache.has(n) ? faded(cache.get(n).at) : 0
 
   async function fetchFrame(n) {
-    const image = await loadImage(`${baseUrl}frame_${String(n).padStart(3, '0')}.webp`, true)
+    const hurry = meta && Math.abs(last[1]) > meta.frameHours * 3600 // 1초에 한 장 넘게 써야 하면 조금 끊기더라도 큰 띠로 올린다
+    const image = await loadImage(`${baseUrl}frame_${String(n).padStart(3, '0')}.webp`, hurry ? 2 * STRIP : STRIP)
     if (n && !wanted.includes(n)) return image.close()
     let tex
     if (cache.size > SLOTS) { // 가장 먼저 받은 것을 재사용한다

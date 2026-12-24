@@ -9,7 +9,7 @@ import { probeState } from './probes.js'
 import { keepSunView, scaledPositionKm, scaledRadii, scaleRelative } from './scale.js'
 import { createAtmosphere, createRing, patchClouds, patchEarth, patchMatte, patchSaturn, patchTrail } from './shading.js'
 import { createTrail } from './trail.js'
-import { loadImage, upload } from './upload.js'
+import { STRIP, loadImage, upload } from './upload.js'
 
 const UNIT_KM = 1000, FOV = 45, TAN = Math.tan(FOV / 2 * Math.PI / 180)
 const FLY_MS = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1400
@@ -46,7 +46,7 @@ export function createScene({ canvas, state, onPick }) {
   }
   // shortcut: 올린 뒤 원본을 버려 WebGL 컨텍스트를 잃으면 되살리지 못한다, 컨텍스트 복구를 지원할 때 다시 받는다
   async function load(s, suffix = '', stale) {
-    const bitmap = await loadImage(`${import.meta.env.BASE_URL}textures/${s.name}${suffix}.${s.name === 'ring' ? 'png' : 'jpg'}`, !!suffix)
+    const bitmap = await loadImage(`${import.meta.env.BASE_URL}textures/${s.name}${suffix}.${s.name === 'ring' ? 'png' : 'jpg'}`, suffix ? STRIP : 0)
     const t = new THREE.Texture()
     if (s.srgb) t.colorSpace = THREE.SRGBColorSpace
     if (s.gray) t.format = THREE.RedFormat // 8k 한 장이 178MB 에서 45MB 로 준다

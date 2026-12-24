@@ -236,6 +236,13 @@ export function createUI({ root, state, actions }) {
   }
   layout()
   narrow.addEventListener('change', layout)
+  // 가로로 든 작은 전화기에서는 알림이 뜨면 서랍을 낮춘다(style.css). 누르려던 것이 움직이지 않게 내용은 제자리에 두고, 알림이 사라져도 다음에 여닫을 때 높인다.
+  const makeRoom = on => {
+    const sheet = narrow.matches && ui.querySelector('details[open] .body'), top = sheet && sheet.getBoundingClientRect().top
+    ui.classList.toggle('noticed', on)
+    if (sheet) sheet.scrollTop += sheet.getBoundingClientRect().top - top
+  }
+  for (const p of panels) p.querySelector('summary').addEventListener('click', () => { if (!el.notice.textContent) makeRoom(false) })
   // 이름표와 전체 보기 구도가 패널을 비켜 가게 자리를 알린다
   const cover = () => { state.covered = all(narrow.matches ? '.bar, .cols, .cols details[open] .body' : '.panel').map(e => e.getBoundingClientRect()) }
   // 서랍은 고른 천체를 가리므로 닫는다. 안에 있던 초점은 서랍의 이름으로 옮긴다.
@@ -374,6 +381,7 @@ export function createUI({ root, state, actions }) {
     },
     notify(text) { // 화면 위쪽에 잠깐 띄우는 한 줄
       el.notice.textContent = text
+      if (text) makeRoom(true)
       clearTimeout(noticeTimer)
       noticeTimer = setTimeout(() => { el.notice.textContent = '' }, 6000)
     },

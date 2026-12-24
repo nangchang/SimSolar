@@ -163,7 +163,8 @@ dialog form { position: sticky; top: 0; display: flex; justify-content: space-be
   .bar .slider span { font-size: 0 } /* '시간 속도'는 숨기고 속도만 보인다 */
   .bar .slider b { font-size: 13px }
   .ui [type=datetime-local] { height: 36px }
-  .cols .body { max-height: min(44dvh, 100dvh - 149px) }
+  .when small { width: 0; min-width: 100% } /* 긴 시간대 이름이 슬라이더의 자리를 빼앗지 않게 */
+  .cols .body { max-height: min(44dvh, 100dvh - 139px - max(10px, env(safe-area-inset-bottom))) }
   .ui .notice { max-width: calc(100% - 20px) }
-  .ui:has(.notice:not(:empty)) .cols .body { max-height: min(44dvh, 100dvh - 210px) } /* 두 줄짜리 알림이 떠 있는 동안은 그 아래에서 시작한다 */
+  .ui.noticed .cols .body { max-height: min(44dvh, 100dvh - 200px - max(10px, env(safe-area-inset-bottom))) } /* 두 줄짜리 알림 아래에서 시작한다 */
 }

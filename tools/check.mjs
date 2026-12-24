@@ -14,8 +14,8 @@ const HELP = `const { state, view } = __sim, $ = q => document.querySelector(q),
 const onFetch = (name, js) => `const real = fetch; let first = true
   window.fetch = async (u, o) => { if (first && String(u.url ?? u).includes('${name}')) { first = false; while (!window.__sim) await new Promise(r => setTimeout(r, 20)); ${HELP}; ${js} } return real(u, o) }`
 // 주소를 열고 js 의 결과를 받는다. before: 페이지가 시작하기 전에 할 일
-function open(query, js, before = '', errors = false) {
-  const { stdout, stderr } = spawnSync(process.execPath, [join(import.meta.dirname, 'shot.mjs'), BASE + query, join(tmpdir(), 'simsolar-check.png'),
+function open(query, js, before = '', errors = false, size = '1280x720') {
+  const { stdout, stderr } = spawnSync(process.execPath, [join(import.meta.dirname, 'shot.mjs'), BASE + query, join(tmpdir(), 'simsolar-check.png'), '--size', size,
     '--eval', `(async () => { ${HELP}; ${js} })()`, '--before', before], { encoding: 'utf8' })
   assert.equal(!!stderr, errors, stderr || '콘솔 오류가 나야 한다')
   return JSON.parse(stdout)
@@ -115,6 +115,14 @@ test('다음 플레어를 잇달아 골라도 카메라는 고른 플레어를 �
       return view.camera.position.angleTo(to) * 180 / Math.PI`, 'matchMedia = () => ({ matches: false, addEventListener() {} })')
     assert.ok(off < 0.5, `${query}: ${off}°`)
   }
+})
+test('가로로 든 작은 전화기: 알림이 떠도 사라져도 열린 서랍의 내용은 제자리에 있다', () => {
+  const s = open('?focus=earth&t=2099-12-31T00:00Z&rate=0', `const body = $('.list .body'), at = () => Math.round($('[data-body=mars]').getBoundingClientRect().top), out = [], until = async on => { while (!!notice() !== on) await frames(1) }
+    const look = async () => { await frames(2); out.push([at(), Math.round(body.getBoundingClientRect().top)]) }
+    press('.list summary'); await look(); state.set({ playing: true, rate: 86400 * 30 }); await until(true); await look(); await until(false); await look()
+    press('.list summary'); press('.list summary'); await look(); return out`, '', false, '640x280')
+  const [before, during, after, again] = s, still = a => Math.abs(a[0] - before[0]) <= 1
+  assert.ok(s.every(still) && during[1] > 66 && after[1] === during[1] && again[1] === before[1] && before[1] < 30, JSON.stringify(s))
 })
 test('사건 단추: 시간을 멈추고, 함께 볼 천체가 패널에 가리지 않은 곳에 보이며 10초 재생해도 남는다', t => {
   const list = PROBES.flatMap(({ id, events }) => events.map((e, k) => [id, k, e.near, e.name]))

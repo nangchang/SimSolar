@@ -47,6 +47,13 @@ test('날짜 칸: 치는 도중의 값이 기간 밖이어도 탐사선을 놓�
   assert.deepEqual(s.slice(0, 4), [['cassini', 2010], ['cassini', 2017], ['cassini', 2017], ['saturn', 2018]])
   assert.match(s[4], /토성 쪽으로/)
 })
+test('띠로 잘라 받은 그림을 이으면 통째로 받은 것과 같다', () => { // 크롬에서만 본다. 브라우저마다 다르게 틀리므로 upload.js 를 고치면 파이어폭스와 사파리에서도 볼 것
+  const s = open('?focus=mars&rate=0', `const { loadImage, open } = await import('/src/upload.js'), url = '/flow/jupiter/frame_000.webp', whole = await loadImage(url)
+    const { width, height } = whole, px = (image, y, n) => { const g = new OffscreenCanvas(width, n).getContext('2d'); g.drawImage(image, 0, -y); return new Uint32Array(g.getImageData(0, 0, width, n).data.buffer) }
+    const wrong = async image => { let bad = 0; for (let y = 0; y < height; y += image.rows) { const strip = await image.read(y), a = px(strip, 0, strip.height), b = px(whole, y, strip.height); bad += a.some((v, i) => v !== b[i]) } return bad }
+    return [height, await wrong(await loadImage(url, true)), await wrong(await open(await createImageBitmap(whole)))]`)
+  assert.deepEqual(s, [2048, 0, 0])
+})
 test('재생하다 자료의 끝을 지나면 가까운 천체로 옮긴다', () => {
   assert.equal(open('?focus=cassini&t=2017-08-25T00:00Z&rate=2629800', `for (let i = 0; i < 300 && state.focusId === 'cassini'; i++) await frames(1); await frames(3); return now()`).focus, 'saturn')
 })

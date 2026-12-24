@@ -3,14 +3,19 @@
 import * as THREE from 'three'
 
 const STRIP = 2 ** 20 // 화면 한 번에 올리는 화소 수. sRGB 는 200만 화소부터 갑자기 느려진다.
-const WORKER = `const plain = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }
+// 띠는 거꾸로 된 그림에서 자른 다음 뒤집는다. 자르기만 하면 파이어폭스가 GPU에 올릴 때 자른 자리를 잊어 모든 띠가 첫 띠가 되고, 한 번에 자르며 뒤집으면 사파리가 엉뚱한 자리를 자른다.
+const WORKER = `const plain = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }, flip = { ...plain, imageOrientation: 'flipY' }
+const cut = async (image, ...rect) => {
+  const part = await createImageBitmap(image, ...rect, plain)
+  return createImageBitmap(part, flip).finally(() => part.close())
+}
 const open = async ({ data: { src, strips }, ports: [port] }) => {
-  const image = src instanceof ImageBitmap ? src : await createImageBitmap(src, { imageOrientation: 'flipY', ...plain })
+  const image = await createImageBitmap(src, strips && src instanceof Blob ? plain : flip)
   if (!strips) return port.postMessage(image, [image])
   const { width, height } = image, rows = Math.min(height, Math.ceil(${STRIP} / width))
   port.onmessage = async ({ data: y }) => {
     if (y === null) return image.close(), port.close()
-    const strip = await createImageBitmap(image, 0, y, width, Math.min(rows, height - y), plain).catch(() => null)
+    const n = Math.min(rows, height - y), strip = await cut(image, 0, height - y - n, width, n).catch(() => null)
     port.postMessage(strip, strip ? [strip] : [])
   }
   port.postMessage({ width, height, rows })

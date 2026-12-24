@@ -45,8 +45,8 @@ test('받을 순서: 지금 두 장 먼저, 다음은 시간이 흐르는 쪽', 
   assert.deepEqual(framesToLoad(0, 1, 3), [0, 1, 2]) // 프레임이 적으면 겹치지 않는다
 })
 test('띠로 올리기: 두 장이 함께 올라가도 화면 한 번에 한 띠, 모든 행을 한 번씩, 밉맵은 마지막 띠에서만', async t => {
-  let frame = 0
-  globalThis.requestAnimationFrame = f => setImmediate(() => f(++frame))
+  let frame = 0, due = [] // 같은 화면에 부른 것은 같은 번호를 받는다
+  globalThis.requestAnimationFrame = f => { if (due.push(f) === 1) setImmediate(() => { const now = due; due = []; frame++; now.forEach(g => g(frame)) }) }
   t.after(() => { delete globalThis.requestAnimationFrame })
   const log = [], strips = [], renderer = { copyTextureToTexture: ({ image: { y, width, height, closed } }, tex, _, at) => log.push({ tex, frame, y0: y, y1: y + height, at: at.y, px: width * height, mip: tex.mipmapsAutoUpdate, closed }) }
   const image = (width, height, rows = Math.min(height, 2 ** 20 / width)) => ({
@@ -72,4 +72,7 @@ test('띠로 올리기: 두 장이 함께 올라가도 화면 한 번에 한 띠
   await upload(renderer, new Texture(), left, () => log.length === before + 3) // 떠난 천체의 지도는 그만 올린다
   assert.equal(log.length, before + 3)
   assert.equal(left.closed, 1)
+  const torn = { ...image(8192, 4096), read: async () => null } // 워커가 띠를 자르지 못했다
+  await assert.rejects(upload(renderer, new Texture(), torn))
+  assert.equal(torn.closed, 1)
 })

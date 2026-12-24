@@ -73,7 +73,7 @@ if (flowOn > 0.) {
     }
     const entry = { tex, at: Infinity }
     cache.set(n, entry)
-    await upload(renderer, tex, image)
+    await upload(renderer, tex, image).catch(e => { tex.dispose(); cache.delete(n); throw e }) // 빈 그림을 남기면 다시 받지 못한다
     entry.at = performance.now()
   }
   // 실패하면 5초 뒤에 다시 시도할 수 있다. 그동안은 멈춘 그림이 보인다.

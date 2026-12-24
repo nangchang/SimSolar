@@ -50,7 +50,7 @@ export async function upload(renderer, tex, image, stale) {
   }
   for (let y = 0, next = image.read(0); y < height; y += rows) {
     const strip = await next
-    if (!strip) throw new Error('그림을 띠로 자르지 못했습니다')
+    if (!strip) { image.close(); throw new Error('그림을 띠로 자르지 못했습니다') }
     if (y + rows < height) next = image.read(y + rows) // 이 띠를 올리는 동안 다음 띠를 자른다
     await (turn = turn.then(() => new Promise(requestAnimationFrame)))
     if (stale?.()) break

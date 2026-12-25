@@ -498,7 +498,8 @@ export function createScene({ canvas, state, onPick }) {
   // ---- 텍스처 받기 ----
   const failed = e => console.error('텍스처를 읽지 못했습니다:', e)
   const manifest = fetch(import.meta.env.BASE_URL + 'textures/manifest.json').then(r => r.json()).catch(failed)
-  let hi = [], hiTurn = 0
+  const hi = []
+  let hiTurn = 0
   const ready = Promise.all(slots.map(async s => {
     const t = await load(s).catch(failed)
     if (!t) return false
@@ -522,15 +523,12 @@ export function createScene({ canvas, state, onPick }) {
       if (!t) continue
       if (stale()) return t.dispose()
       s.apply(t)
-      hi.push({ s, t })
+      if (id) hi.push({ s, t }); else s.base.dispose() // 배경은 기본판으로 돌아가지 않는다
     }
   }
   function dropHi() {
     hiTurn++
-    hi = hi.filter(({ s, t }) => {
-      if (s.id) s.apply(s.base), t.dispose()
-      return !s.id
-    })
+    for (const { s, t } of hi.splice(0)) s.apply(s.base), t.dispose()
   }
   loadHi(null)
 

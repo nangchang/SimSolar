@@ -75,8 +75,8 @@ function track(id, end) { // end: 1900년의 요소
   return { x, y, slope }
 }
 const tracks = {}
-export function orbitAt(id, t, end) { // → { a(km), e, inc } 와 end 의 방향
-  const { x, y, slope } = tracks[id] ??= track(id, end), s = secondsAt(t), k = Math.max(0, x.findLastIndex(v => s >= v))
+export function orbitAt(id, s, end) { // s: 막대의 처음부터 잰 초 → { a(km), e, inc } 와 end 의 방향
+  const { x, y, slope } = tracks[id] ??= track(id, end), k = Math.max(0, x.findLastIndex(v => s >= v))
   const [a, e, inc] = k === x.length - 1 || s <= x[0] ? y[k] : y[k].map((p, c) => {
     const h = x[k + 1] - x[k], u = (s - x[k]) / h, v = 1 - u
     return p * v * v * (1 + 2 * u) + y[k + 1][c] * u * u * (3 - 2 * u) + h * u * v * (slope[k][c] * v - slope[k + 1][c] * u)
@@ -88,23 +88,25 @@ export function orbitAt(id, t, end) { // → { a(km), e, inc } 와 end 의 방�
 const LAP = 3, STEP = 1 / 30 // 가장 빠른 각속도(라디안/초), 표의 간격(초)
 const MOONS = { moon: 1, io: 2.4, europa: 1.2, ganymede: .6, callisto: .26, charon: .8 } // 지금 거리에서 위성이 재생 1초에 도는 각. 갈릴레이 위성은 실제의 비를 따른다
 const tables = {}
-function meanAt(id, t, end) {
+let knots // 표의 매듭마다의 초. 모든 천체가 함께 쓴다
+function meanAt(id, s, end) {
   const n = Math.ceil(line.total / STEP), speed = k => {
-    const { a } = orbitAt(id, line.timeAt(Math.min(1, k * STEP / line.total)), end)
+    const { a } = orbitAt(id, knots[k], end)
     return Math.min(LAP, MOONS[id] ? MOONS[id] * (a / end.a) ** -1.5 : TURN * (a / AU) ** -1.5)
   }
   let q = tables[id]
   if (!q) {
+    knots ??= Float64Array.from({ length: n + 1 }, (_, k) => secondsAt(line.timeAt(Math.min(1, k * STEP / line.total))))
     q = tables[id] = { w: Float64Array.from({ length: n + 1 }, (_, k) => speed(k)), sum: new Float64Array(n + 1) }
     for (let k = n - 1; k >= 0; k--) q.sum[k] = q.sum[k + 1] + (q.w[k] + q.w[k + 1]) / 2 * STEP
   }
-  const x = Math.min(n, secondsAt(t) / STEP), k = Math.min(n - 1, Math.floor(x)), f = 1 - (x - k) // 다음 매듭까지 남은 만큼
+  const x = Math.min(n, s / STEP), k = Math.min(n - 1, Math.floor(x)), f = 1 - (x - k) // 다음 매듭까지 남은 만큼
   const left = f * (q.w[k + 1] + (q.w[k] - q.w[k + 1]) * f / 2) * STEP
   const over = (n * STEP - line.total) * q.w[n] // 표의 끝은 막대의 끝을 조금 지난다
   return (end.mean - q.sum[k + 1] - left + over) % TAU
 }
 const LOST = { a: 13 * AU, e: .5, inc: .4, node: .7, peri: 1.3, mean: 0 } // 끝이 지금에 닿지 않는 천체의 방향. 고른 값이다
-export const pastOrbit = (id, t, end) => { const o = orbitAt(id, t, end || LOST); o.mean = meanAt(id, t, end || LOST); return o }
+export const pastOrbit = (id, t, end) => { const s = secondsAt(t), o = orbitAt(id, s, end || LOST); o.mean = meanAt(id, s, end || LOST); return o }
 export const toKm = p => [p[0], -p[2], p[1]] // place() 의 화면 좌표 → 황도 좌표
 export const LOCKED = new Set(Object.keys(MOONS))
 export const anomaly = o => { const [x, , z] = place({ ...o, inc: 0, node: 0, peri: 0 }, o.mean); return Math.atan2(-z, x) } // 근일점에서 잰 각

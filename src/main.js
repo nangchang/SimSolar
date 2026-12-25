@@ -3,8 +3,9 @@ import { BODY, MIN_MS, MAX_MS, PROBES } from './bodies.js'
 import { boostRate, createState, DEFAULTS } from './state.js'
 import { info, orientation, pace } from './ephemeris.js'
 import { latLonToVec } from './geo.js'
-import { START_MS, advance, isPast, line, myr, secondsAt, toMs } from './past/clock.js'
+import { IMPACT, START_MS, advance, isPast, line, myr, secondsAt, toMs } from './past/clock.js'
 import { bornAt, exists, sizeAt } from './past/history.js'
+import { agoText } from './past/text.js'
 import { scaledRadii } from './scale.js'
 import { createScene } from './scene.js'
 import { createFlow } from './flow.js'
@@ -137,6 +138,15 @@ const actions = {
     else actions.overview()
     actions.setTime(toMs(line.timeAt(part.s0 + 2e-5)))
     state.set({ rate: Math.abs(state.rate), playing: true })
+  },
+  // 옛 시대의 사건(src/past/text.js 의 EVENTS) 무렵으로 가서 앞으로 재생한다
+  pastEvent: ({ t, name, focus, lead = 1 }) => {
+    if (t === IMPACT) toImpact()
+    else if (focus === 'sun') actions.overview()
+    else visit(focus)
+    actions.setTime(toMs(line.timeAt((secondsAt(t) - lead) / line.total)))
+    state.set({ rate: Math.abs(state.rate), playing: true })
+    ui?.notify(`${agoText(t)}: ${name}`)
   },
   nextFlare: (dir, minFlux) => {
     const f = flares.next(state.timeMs, dir, minFlux, seenFlare)

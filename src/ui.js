@@ -3,7 +3,7 @@ import { ageText, KIND, sinceText } from './birth/ui.js'
 import { orbitOf } from './ephemeris.js'
 import { IMPACT, isPast, line, myr, toMs } from './past/clock.js'
 import { bornAt, exists } from './past/history.js'
-import { CLAIMS, COMMON, STORY, SURE, agoText, factsAt, flowText, sureAt } from './past/text.js'
+import { CLAIMS, COMMON, EVENTS, STORY, SURE, agoText, factsAt, flowText, sureAt } from './past/text.js'
 import { hasFlow } from './state.js'
 
 const AU_KM = 149597870.7, X = 1e-4, M = 1e-5 // 플레어 등급의 최소 세기(W/m²)
@@ -230,6 +230,7 @@ const HTML = `
 <div class="eras">
   <select data-el="era" aria-label="시대 고르기">${ERAS.map((p, k) => `<option value="${k}">${p.name}</option>`).join('')}<option value="now">지금의 태양계</option></select>
   <div class="track">${ERAS.slice(1).map(p => `<i style="left:calc(8px + (100% - 16px) * ${p.s0.toFixed(5)})"></i>`).join('')}<input type="range" min="0" max="10000" step="10" data-el="ages" aria-label="46억 년의 시간"></div>
+  <button type="button" data-el="jump">주요 사건</button>
   <span class="sure" data-el="sure"></span>
 </div>
 <div class="bar">
@@ -242,7 +243,10 @@ const HTML = `
 </div>
 </section>
 <p class="notice" role="status" data-el="notice"></p>
-<dialog aria-labelledby="credits-title" closedby="any"><form method="dialog"><h2 id="credits-title">자료 출처</h2><button>닫기</button></form>${CREDITS}</dialog>`
+<dialog aria-labelledby="credits-title" closedby="any"><form method="dialog"><h2 id="credits-title">자료 출처</h2><button>닫기</button></form>${CREDITS}</dialog>
+<dialog class="jump" aria-labelledby="jump-title" closedby="any"><form method="dialog"><h2 id="jump-title">주요 사건으로 가기</h2><button>닫기</button></form>
+  <ul class="events">${EVENTS.map((e, k) => `<li><button type="button" data-past="${k}"><span><abbr class="${e.kind}" title="${KIND[e.kind]}">${e.kind}</abbr>${e.name}</span><small>${agoText(e.t)}</small></button></li>`).join('')}</ul>
+  <p class="hint">1900년 뒤의 사건은 탐사선이나 ‘지금의 태양계’에서 태양을 고르면 정보 창에 나옵니다.</p></dialog>`
 
 export function createUI({ root, state, actions }) {
   const ui = document.createElement('div')
@@ -251,7 +255,7 @@ export function createUI({ root, state, actions }) {
   root.append(ui)
   const el = Object.fromEntries([...ui.querySelectorAll('[data-el]')].map(e => [e.dataset.el, e]))
   const all = sel => [...ui.querySelectorAll(sel)]
-  const dialog = ui.querySelector('dialog'), panels = all('details'), probeButtons = all('[data-body]').filter(b => BODY[b.dataset.body].kind === 'probe')
+  const [credits, jump] = all('dialog'), panels = all('details'), probeButtons = all('[data-body]').filter(b => BODY[b.dataset.body].kind === 'probe')
   const clock = { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }, hourMinute = new Intl.DateTimeFormat('ko', clock)
   const dayTime = new Intl.DateTimeFormat('ko', { month: 'long', day: 'numeric', ...clock })
   let lastDraw = -Infinity, shownDate = '', typedMs = null, range = null, flareKey = null, shownBody = null, shownNotes = '', noticeTimer = 0
@@ -344,7 +348,13 @@ export function createUI({ root, state, actions }) {
     const s = el.ages.value / el.ages.max
     actions.scrub(s < 1 ? toMs(line.timeAt(s)) : Date.now())
   }
-  el.credits.onclick = () => dialog.showModal()
+  el.credits.onclick = () => credits.showModal()
+  el.jump.onclick = () => jump.showModal()
+  for (const b of all('[data-past]')) b.onclick = () => {
+    jump.close()
+    if (narrow.matches) for (const p of panels) p.open = false
+    actions.pastEvent(EVENTS[b.dataset.past])
+  }
 
   // 날짜 칸: 치는 동안 0002년이나 보던 탐사선이 없는 해 같은 중간값이 들어온다. 쓸 수 있는 값만 바로 쓰고, 나머지는 typedMs 에 두었다가 칸을 떠날 때 쓴다.
   el.date.min = localValue(MIN_MS)
@@ -366,7 +376,7 @@ export function createUI({ root, state, actions }) {
   addEventListener('pointerdown', () => { byPointer = true }, true)
   addEventListener('keydown', e => {
     if (e.key === 'Tab') byPointer = false
-    if (e.key !== ' ' || dialog.open || e.target.closest('input:not([type=range],[type=checkbox],[type=radio]),textarea,select')) return
+    if (e.key !== ' ' || credits.open || jump.open || e.target.closest('input:not([type=range],[type=checkbox],[type=radio]),textarea,select')) return
     if (!byPointer && e.target.matches('button,summary,a,[type=checkbox],[type=radio]')) return
     e.preventDefault()
     if (!e.repeat) togglePlay()

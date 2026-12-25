@@ -5,9 +5,9 @@ import { BODIES, BODY, GONE, MIN_MS, PROBES } from '../src/bodies.js'
 import { orbitOf, orbitPathKm, orientation, relativeKm } from '../src/ephemeris.js'
 import { scaledPositionKm, scaledRadii } from '../src/scale.js'
 import { KIND } from '../src/birth/ui.js'
-import { IMPACT, START_MS, advance, line, myr, toMs } from '../src/past/clock.js'
+import { IMPACT, START_MS, advance, line, myr, secondsAt, toMs } from '../src/past/clock.js'
 import { bornAt, exists, massAt, sizeAt } from '../src/past/history.js'
-import { CLAIMS, COMMON, STORY, factsAt, flowText, sureAt } from '../src/past/text.js'
+import { CLAIMS, COMMON, EVENTS, STORY, factsAt, flowText, sureAt } from '../src/past/text.js'
 
 const ALL = [...BODIES, ...GONE].map(b => b.id), len = v => Math.hypot(...v), gap = (a, b) => len(a.map((x, i) => x - b[i]))
 const times = step => Array.from({ length: Math.floor(line.total / step) }, (_, k) => line.timeAt((k + .5) * step / line.total)) // 재생 step 초마다
@@ -76,4 +76,12 @@ test('모든 장과 천체에 근거의 종류를 밝힌 글이 있다', () => {
   }
   assert.deepEqual([null, 4540, 4500].map(sureAt), ['real', 'theory', 'guess'])
   for (const t of times(2)) assert.match(flowText(t, 1), /^1초에 [\d.,]+(만 |억 )?(년|시간)$/)
+})
+test('주요 사건은 때의 차례대로이고, 도착하는 때에 볼 천체가 있다', () => {
+  EVENTS.forEach(({ t, kind, name, focus, lead = 1 }, k) => {
+    const from = secondsAt(t) - lead, start = line.timeAt(from / line.total)
+    assert.ok(k === 0 || t > EVENTS[k - 1].t, name)
+    assert.ok(from >= 0 && t < myr(MIN_MS) && KIND[kind], name)
+    assert.ok(exists(focus, start), `${name}: ${focus}`)
+  })
 })

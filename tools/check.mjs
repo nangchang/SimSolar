@@ -168,6 +168,21 @@ test('옛 시대: 재생으로 1900년을 앞뒤로 지나고, 시대를 고르�
   assert.ok(s.late[1] && s.late[4] === '이론', JSON.stringify(s))
   assert.deepEqual(s.now.slice(0, 3), [true, s.late[0], false], JSON.stringify(s))
 })
+test('옛 시대: 주요 사건을 고르면 목록이 닫히고, 그 무렵으로 가서 앞으로 재생한다', () => {
+  const s = open('?t=2010-01-01T00:00Z&rate=-3600', `const out = {}, { EVENTS } = await import('/src/past/text.js'), { myr } = await import('/src/past/clock.js'), key = () => dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }))
+    press('[data-body=cassini]'); await frames(4); state.set({ playing: true })
+    press('.view summary'); press('[data-el=jump]'); await frames(2); key(); out.open = [$('dialog.jump').open, state.playing] // 목록이 열려 있으면 스페이스는 재생을 멈추지 않는다
+    out.wrong = []
+    for (const [k, e] of EVENTS.entries()) {
+      if (k) state.set({ rate: -3600, playing: false }), press('[data-el=jump]')
+      press('[data-past="' + k + '"]'); await frames(3)
+      const t = myr(state.timeMs), ok = !$('dialog.jump').open && state.focusId === e.focus && state.playing && state.rate > 0 && (e.lead <= 0 ? t >= e.t : t < e.t) && notice().endsWith(': ' + e.name) && Number.isFinite(view.camera.position.length())
+      if (!ok) out.wrong.push([e.name, t, state.focusId, notice()])
+    }
+    out.sheets = document.querySelectorAll('details[open]').length
+    return out`, '', false, '375x667')
+  assert.deepEqual(s, { open: [true, true], wrong: [], sheets: 0 }, JSON.stringify(s))
+})
 test('옛 시대: 막대의 맨 앞도 보이고, 날아가는 동안 천체가 생겨도 화면이 끊기지 않으며, 시대 이름과 멈춤이 어긋나지 않는다', () => {
   const s = open('?past=-0.17&rate=0', `const out = {}, el = Object.fromEntries([...document.querySelectorAll('[data-el]')].map(e => [e.dataset.el, e])), { toMs, myr, line } = await import('/src/past/clock.js')
     const wait = async ms => { const t = performance.now(); while (performance.now() - t < ms) await frames(1) }

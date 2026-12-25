@@ -120,7 +120,7 @@
 | `src/past/history.js` | 천체마다 생긴 때와 궤도가 옮겨 간 표(`HISTORY`) · `exists(id, t)`, `bornAt(id)` · `pastOrbit(id, t, end)` 그때의 궤도 요소(`end`는 1900년의 접촉 궤도) · `massAt`, `sizeAt` 지금에 대한 비 |
 | `src/past/look.js` | `createLook(id, material)` → `(t 또는 null) => void`. 옛 표면을 덮는 셰이더 조각이고, `null`이면 지금 화면과 화소까지 같다 |
 | `src/past/stage.js` | 구름, 원반, 미행성, 충돌의 파편. 옛 시대에 처음 들어갈 때 만든다 |
-| `src/past/text.js` | 장과 천체마다의 설명(`STORY`, `CLAIMS`)과 근거의 종류 · `sureAt(t)` 실제 위치, 이론, 가설 |
+| `src/past/text.js` | 장과 천체마다의 설명(`STORY`, `CLAIMS`)과 근거의 종류 · `EVENTS` 바로 갈 수 있는 사건. 때는 `look.js`와 `history.js`가 그 일을 그리는 동안에 있어야 하고, 설명 글에 적은 때와 같아야 한다 · `sureAt(t)` 실제 위치, 이론, 가설 |
 
 탄생 모드(`birth.html`)는 본 화면과 다른 페이지다. `src/style.css`와 `src/keys.js`, 그리고 `src/birth/`에서 `main.js`, `story.js`, `text.js`를 뺀 모두를 본 화면과 함께 쓴다. 고치면 두 화면을 모두 본다.
 

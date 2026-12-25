@@ -75,6 +75,24 @@ export const STORY = {
     ['보기용', '지구의 지금 지도는 약 6000만 년 전부터 서서히 나타나게 했습니다. 그 앞의 대륙은 실제 모양이 아닙니다.'],
   ],
 }
+// 바로 갈 수 있는 사건. 화면에 그 일이 보이는 것만 담는다. kind: 그 일과 때의 근거, lead: 몇 초 앞에서 시작해 재생하는가(적지 않으면 1, 음수면 그만큼 뒤)
+export const EVENTS = [
+  { t: -.15, kind: '가설', name: '태양이 생기다', focus: 'sun' },
+  { t: .1, kind: '모형', name: '목성이 자라기 시작하다', focus: 'jupiter', lead: -1.5 },
+  { t: 4, kind: '가설', name: '목성의 큰 위성이 생기다', focus: 'jupiter' },
+  { t: 5, kind: '모형', name: '원반의 기체가 걷히다', focus: 'sun', lead: 6 },
+  { t: 8, kind: '가설', name: '카론이 생기다', focus: 'pluto' },
+  { t: SHAKE, kind: '가설', name: '다섯째 거대 행성이 튕겨 나가다', focus: 'sun', lead: 4 },
+  { t: IMPACT, kind: '가설', name: '달을 만든 충돌', focus: 'earth', lead: 2 },
+  { t: IMPACT + 2, kind: '모형', name: '지구에 바다가 생기다', focus: 'earth' },
+  { t: 767, kind: '측정', name: '달의 ‘바다’에 용암이 흐르다', focus: 'moon', lead: -.5 }, // 앞면이 햇빛을 받는 때에 닿게
+  { t: 867, kind: '측정', name: '화성의 강과 호수가 마르다', focus: 'mars' },
+  { t: 1267, kind: '측정', name: '지구에 대륙이 드러나기 시작하다', focus: 'earth', lead: 0 },
+  { t: 2067, kind: '측정', name: '지구의 육지가 빠르게 늘어나다', focus: 'earth' },
+  { t: 3850.3, kind: '측정', name: '지구가 얼음에 덮이다', focus: 'earth' },
+  { t: 4087, kind: '측정', name: '육지에 식물이 퍼지다', focus: 'earth' },
+  { t: 4407, kind: '가설', name: '토성의 고리가 생기다', focus: 'saturn' },
+]
 export const COMMON = {
   guess: ['보기용', '궤도 위의 자리와 도는 빠르기는 보기 좋게 정했고, 별 배경과 자전축은 지금 것입니다.'],
   theory: ['모형', '궤도는 지금의 크기와 모양으로 그렸습니다. 실제로는 모양과 기울기가 수만~수십만 년에 걸쳐 조금씩 오르내렸습니다. 궤도 위의 자리, 별 배경, 자전축은 보기용입니다.'],

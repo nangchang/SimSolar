@@ -13,7 +13,8 @@ export function createState(initial) {
 export const DEFAULTS = {
   timeMs: 0, rate: 3600, playing: true, // rate: 실제 1초에 흐르는 시뮬레이션 초(음수는 거꾸로)
   pace: 1, // 옛 시대의 배속. 방향은 rate 의 부호를 따른다
-  focusId: 'sun', view: 'free', // 'free' | 'surface'(천체와 함께 도는 카메라 + 고른 조명)
+  focusId: 'sun', view: 'free', // 'free' | 'surface'(천체와 함께 도는 카메라 + 고른 조명) | 'roam'(자유 비행)
+  roamSpeed: 1, // 자유 비행의 빠르기(0.1~10배)
   sizeScale: 1, distPower: 1, // 크기 배율(1=실제), 거리 압축 지수(1=실제, 작을수록 압축)
   showOrbits: true, showLabels: true,
   sunBand: 'visible', // 'visible' | '171' | '193' | '304'

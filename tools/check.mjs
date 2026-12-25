@@ -1,4 +1,4 @@
-// npm test 로는 볼 수 없는 동작을 브라우저에서 확인한다: 탐사선의 초점, 기다림, 실패, 사건 단추, 날짜 칸, 카메라, 옛 시대, 태양계의 탄생. 40초쯤 걸린다.
+// npm test 로는 볼 수 없는 동작을 브라우저에서 확인한다: 탐사선의 초점, 기다림, 실패, 사건 단추, 날짜 칸, 카메라, 자유 비행, 옛 시대, 태양계의 탄생. 40초쯤 걸린다.
 // 사용: 개발 서버를 켜 두고 node tools/check.mjs [주소]
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -95,6 +95,51 @@ test('빠르게 재생하거나 날아가도 카메라가 다른 천체 속에 �
     see('earth', 'free', '2026-03-05T14:24Z'); view.lookAt('moon'); step(36, 0); state.set({ sizeScale: 1, distPower: 1 }); row('달로 날아가는 중에 실제 비율로', step(80, 0))
     return out`, 'matchMedia = () => ({ matches: false, addEventListener() {} })') // 움직임 줄이기를 켠 컴퓨터에서도 날아가게
   for (const [name, near, turn, ok] of s) assert.ok(near > 1 && turn < 12 && ok, `${name}: ${near} ${turn} ${ok}`)
+})
+test('자유 비행: 보던 자리에서 시작해 천체를 뚫지 않고, 초점이 바뀌거나 사라져도 자리가 이어지며, 천체를 누르면 끝난다', () => {
+  const s = open('?focus=earth&t=2026-03-01T00:00Z&rate=0&size=1&dist=1', `const { camera, bodies } = view, out = {}, canvas = $('#view'), { toMs, line } = await import('/src/past/clock.js')
+    let T = performance.now(); const real = performance.now.bind(performance); performance.now = () => T
+    const R = id => bodies.get(id).spin.scale.x, at = id => bodies.get(id).group.position, spot = () => camera.position.clone().sub(at('sun'))
+    const key = (type, code, key = code) => canvas.dispatchEvent(new KeyboardEvent('key' + type, { code, key, bubbles: true }))
+    const gap = () => Math.min(...[...bodies].filter(([, b]) => b.group.visible).map(([, b]) => camera.position.distanceTo(b.group.position) - b.spin.scale.x))
+    const step = (n, rate = 0) => { // near: 표면에 가장 가까웠을 때(반지름의 배수), jump: 한 프레임에 태양에 대해 움직인 거리(그때 표면까지의 거리의 배수), seen: 거쳐 간 초점
+      const row = { near: 99, jump: 0, turn: 0, seen: [] }
+      while (n--) {
+        const last = spot(), room = gap(), q = camera.quaternion.clone(); T += 1000 / 60; state.timeMs += rate / 60; __sim.draw()
+        for (const [, b] of bodies) if (b.group.visible) row.near = Math.min(row.near, camera.position.distanceTo(b.group.position) / b.spin.scale.x)
+        row.jump = Math.max(row.jump, spot().distanceTo(last) / room); row.turn = Math.max(row.turn, 57.3 * camera.quaternion.angleTo(q))
+        if (row.seen.at(-1) !== state.focusId) row.seen.push(state.focusId)
+      }
+      return row
+    }
+    step(100); const from = camera.position.clone(), pose = camera.quaternion.clone()
+    press('[data-el=roam]'); step(1); out.start = [state.view, from.distanceTo(camera.position) / from.length(), camera.quaternion.angleTo(pose), $('[data-el=roam]').getAttribute('aria-pressed')]
+    const wheel = d => canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: d, cancelable: true })); wheel(-9999); out.speed = [state.roamSpeed, $('[data-el=roamText]').textContent]
+    key('down', 'KeyW', 'ㅈ'); out.moving = view.moving; out.down = step(300); key('up', 'KeyW', 'ㅈ'); out.still = [view.moving, step(30).jump]
+    key('down', 'KeyS'); out.away = step(400); key('up', 'KeyS')
+    view.lookAt('mars'); out.left = state.view; step(100); state.set({ view: 'roam' }); step(1); const mars = camera.position.clone(); out.ride = [step(300, 3600e3), camera.position.distanceTo(mars) / mars.length()]
+    state.set({ view: 'free' }); out.back = step(100); state.set({ view: 'roam' }); step(1)
+    canvas.setPointerCapture = () => {} // 만들어 낸 포인터는 잡을 수 없다
+    const point = (type, x, y) => canvas.dispatchEvent(new PointerEvent('pointer' + type, { clientX: x, clientY: y, isPrimary: true, button: type === 'move' ? -1 : 0, buttons: type === 'up' ? 0 : 1, bubbles: true }))
+    const screen = () => { const p = at('mars').clone().project(camera); return [(p.x + 1) * innerWidth / 2, (1 - p.y) * innerHeight / 2] }
+    const [x, y] = screen(); point('down', 640, 360); point('move', 700, 330); point('up', 700, 330); step(1); const [x2, y2] = screen(); out.drag = [x2 - x, y2 - y]
+    point('down', x2, y2); point('up', x2, y2); out.click = [state.view, state.focusId]; step(100)
+    view.lookAt('moon'); state.timeMs = toMs(100); step(100); state.set({ view: 'roam' }); step(2); const there = spot(); state.timeMs = toMs(30); step(3); out.gone = [state.view, state.focusId, spot().distanceTo(there) / there.length(), notice()]
+    state.timeMs = toMs(line.timeAt(line.parts.find(p => p.id === 'moon').s0 - 1e-5)); step(2); performance.now = real; state.set({ playing: true, rate: 1 }); await frames(30); state.set({ playing: false }); out.impact = [state.view, state.timeMs > toMs(line.timeAt(line.parts.find(p => p.id === 'moon').s0))]
+    performance.now = () => T; state.timeMs = Date.UTC(2026, 2, 1); __sim.actions.focus('voyager1'); state.set({ sizeScale: 1 }); step(100); view.controls.object.position.setLength(2.9 * at('sun').length()); step(2) // 태양계가 다 보이게 물러난 보이저에서 켜도 끌려가지 않는다
+    const wide = spot(); state.set({ view: 'roam' }); step(4); out.wide = [state.focusId, spot().distanceTo(wide) / wide.length()]; performance.now = real
+    key('down', 'KeyD'); await new Promise(r => setTimeout(r, 2500)); const { render } = view.renderer.info, n = render.frame; await frames(10); out.drawn = render.frame - n; dispatchEvent(new Event('blur')); out.blur = view.moving
+    return out`, 'matchMedia = () => ({ matches: false, addEventListener() {} })')
+  const say = JSON.stringify(s)
+  assert.ok(s.start[0] === 'roam' && s.start[1] < 1e-9 && s.start[2] < 1e-3 && s.start[3] === 'true', say)
+  assert.deepEqual([s.speed, s.moving, s.still, s.left, s.click], [[10, '지금 10배'], true, [false, 0], 'free', ['free', 'mars']], say)
+  assert.ok(s.down.near >= 1.0499 && s.down.near < 1.06 && s.down.jump < 1, say)
+  assert.ok(s.away.jump < 1 && s.away.near >= 1.0499 && s.away.seen[0] === 'earth' && s.away.seen.at(-1) === 'sun', say)
+  assert.ok(s.ride[1] < 1e-6 && s.ride[0].seen.join() === 'mars' && s.back.turn < 12, say)
+  assert.ok(Math.abs(s.drag[0] - 60) < 4 && Math.abs(s.drag[1] + 30) < 4, say) // 잡은 자리가 손을 따라온다
+  assert.ok(s.gone[0] === 'roam' && s.gone[1] !== 'moon' && !s.gone[3], say)
+  assert.ok(s.wide[0] === 'sun' && s.wide[1] < 1e-9, say)
+  assert.deepEqual([s.impact, s.drawn >= 9, s.blur], [['roam', true], true, false], say)
 })
 test('빠르게 재생하다 다른 천체로 날아가는 동안에는 시간이 천천히 흐르고, 도착하면 고른 속도로 돌아온다', () => {
   for (const rate of [1200, -30 * 86400]) {

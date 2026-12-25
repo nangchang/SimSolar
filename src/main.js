@@ -125,6 +125,15 @@ const actions = {
     ui?.notify([why, sizeScale > 100 && '천체 크기를 100배로 낮췄습니다.', playing && '재생을 누르면 천천히 움직입니다.'].filter(Boolean).join(' '))
   },
   overview: () => { stopWaiting(); leaveScene('sun'); view.overview() },
+  roam: byPointer => { // 자유 비행을 켜고 끈다
+    const on = state.view !== 'roam', canvas = view.renderer.domElement
+    stopWaiting()
+    state.set({ view: on ? 'roam' : 'free' })
+    if (!on) return
+    canvas.focus() // 화살표와 +/− 를 바로 쓰게
+    canvas.classList.toggle('pressed', byPointer) // 초점 테두리는 키보드로 켰을 때만(keys.js)
+    ui?.notify('자유 비행: W·A·S·D로 움직이고, 끌어서 둘러보고, 휠로 빠르기를 바꿉니다.')
+  },
   setTime: ms => { state.timeMs = clamp(ms); seenFlare = NaN },
   scrub: ms => { // 시간 막대를 끈다. 사건 장면을 떠나며 재생을 되살리지 않게 한다.
     if (scene) delete scene.now.playing
@@ -178,7 +187,7 @@ function frame(now) {
     if (isPast(state.timeMs) || (state.timeMs === MIN_MS && state.rate < 0)) playPast(dt)
     else playNow(dt)
   }
-  if (state.playing || now < awake || now - drawn > 250) draw(), drawn = now
+  if (state.playing || view.moving || now < awake || now - drawn > 250) draw(), drawn = now
   requestAnimationFrame(frame)
 }
 function playNow(dt) {
@@ -196,7 +205,7 @@ function playPast(dt) {
     state.set({ playing: false })
     ui?.notify('태양이 생기기 전, 구름이 무너지기 직전입니다. 더 앞은 볼 수 없습니다.')
   } else if (!isPast(state.timeMs)) ui?.notify('1900년입니다. 여기부터는 계산한 실제 위치입니다.')
-  else if (['sun', 'earth'].includes(state.focusId) && before < MOON_FROM && myr(state.timeMs) >= MOON_FROM) { // 태양계 전체에서는 이 뒤의 일이 보이지 않고, 지구 곁에서도 충돌이 뒤쪽에서 일어날 때가 있다
+  else if (state.view !== 'roam' && ['sun', 'earth'].includes(state.focusId) && before < MOON_FROM && myr(state.timeMs) >= MOON_FROM) { // 태양계 전체에서는 이 뒤의 일이 보이지 않고, 지구 곁에서도 충돌이 뒤쪽에서 일어날 때가 있다
     const far = state.focusId === 'sun'
     toImpact()
     if (far) ui?.notify('달을 만든 충돌을 보러 지구로 옮겼습니다.')
@@ -204,6 +213,7 @@ function playPast(dt) {
 }
 // 보던 천체가 지금 시각에 없으면 가까운 천체로 옮긴다. 시각이 어떻게 바뀌었든 그리기 전에 여기를 지난다.
 function leaveMissing() {
+  if (state.view === 'roam' && view.anchor) state.set({ focusId: view.anchor })
   const b = BODY[state.focusId], ms = state.timeMs
   if (isProbe(b.id)) {
     const span = probeSpan(b.id), side = span && spanSide(span, ms)
@@ -214,6 +224,7 @@ function leaveMissing() {
   }
   const id = state.focusId, { name, parent } = BODY[id]
   if (there(id, ms)) return
+  if (state.view === 'roam') return state.set({ focusId: 'sun' }) // 카메라는 그 자리에 둔다
   if (parent !== 'sun' && there(parent, ms)) id === 'theia' && Math.abs(myr(ms) - MOON_FROM) < 1e-8 ? toImpact() : visit(parent) // 1e-8: 나흘. 테이아는 닿고 2.5시간 뒤에 사라진다
   else actions.overview()
   ui?.notify(`${name}: ${isPast(ms) && myr(ms) < bornAt(id) ? '아직 생기지 않은 때입니다.' : '이제 없습니다.'} ${state.focusId === 'sun' ? '태양계 전체를 보여 줍니다.' : `${BODY[parent].name} 쪽으로 옮겼습니다.`}`)

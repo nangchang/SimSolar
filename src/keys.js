@@ -9,7 +9,7 @@ export function addKeys(canvas, controls) {
     '+': () => controls.dollyIn(0.85), '=': () => controls.dollyIn(0.85), '-': () => controls.dollyOut(0.85),
   }
   canvas.addEventListener('keydown', e => {
-    if (!KEYS[e.key] || e.ctrlKey || e.metaKey || e.altKey) return
+    if (!KEYS[e.key] || !controls.enabled || e.ctrlKey || e.metaKey || e.altKey) return
     e.preventDefault()
     KEYS[e.key]()
   })

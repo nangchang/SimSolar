@@ -11,6 +11,7 @@ import { LEAVE, fadeAt, massAt, stageAU } from './past/history.js'
 import { createLook, extrasAt, sunAtT } from './past/look.js'
 import { createStage } from './past/stage.js'
 import { probeState } from './probes.js'
+import { anchorOf, createPilot } from './roam.js'
 import { keepSunView, scaledPositionKm, scaledRadii, scaleRelative } from './scale.js'
 import { createAtmosphere, createRing, patchClouds, patchEarth, patchMatte, patchSaturn, patchTrail } from './shading.js'
 import { createTrail } from './trail.js'
@@ -246,6 +247,7 @@ export function createScene({ canvas, state, onPick }) {
   controls.enableDamping = true
   controls.zoomSpeed = WHEEL_ZOOM
   let focus = null, view = state.view, frame = IDENTITY, fly = null, roll = 0, movedAt = 0, systemR = 1, width = 0, height = 0
+  let anchor = null // 자유 비행에서 다음에 초점으로 삼을 천체. 그 밖에는 null
   let asked = null, home = null // asked: 초점은 그대로 두고 새로 잡을 구도, home: 표면 시점에서 처음 선 낮 쪽 자리(밤 쪽이었으면 null)
   const changed = new Set(['sizeScale'])
   state.subscribe(keys => { for (const k of keys) changed.add(k) })
@@ -281,7 +283,50 @@ export function createScene({ canvas, state, onPick }) {
     return dir.setLength(systemR * Math.max(Math.hypot(focal / half, dir.z), focal * dir.y / (height * 0.4) + dir.z))
   }
 
+  const pilot = createPilot({ canvas, state, radPerPx: () => 2 * TAN / height })
+  const tilt = roll => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), roll)
+  // 세로로 긴 화면에서 전체 보기에 필요한 거리(약 7배)보다 넉넉하게. 태양계 밖의 탐사선에서도 태양계가 다 보이게.
+  const reach = it => Math.max(10 * systemR, 3 * Math.hypot(...it.pos))
+
+  // 자유 비행. rig 는 화면 좌표이고 원점은 초점이다. 초점은 가까운 천체로 바뀌지만(anchor) 카메라의 자리는 이어진다.
+  function roam(resize) {
+    const now = performance.now(), it = item[state.focusId], eye = rig.position, dt = Math.min(0.1, (now - movedAt) / 1000) // 멈춰 두면 1초에 네 번만 그려서, 키를 누른 첫 프레임이 길다
+    if (view !== 'roam') { // 보던 자리와 자세에서 시작한다
+      eye.copy(camera.position)
+      roll = pilot.start(camera.quaternion)
+      view = 'roam', frame = IDENTITY, fly = home = null
+    }
+    if (resize) eye.setLength(resize(focus, eye.length()))
+    if (focus !== it.id) {
+      eye.add(new THREE.Vector3(...minus(item[focus].pos, it.pos)))
+      focus = it.id
+      dropHi(), loadHi(it.id)
+    }
+    const near = items.filter(o => o.here && (o.b.kind !== 'probe' || o === it)), gap = o => Math.max(0.05 * o.r, eye.distanceTo(o.group.position) - o.r)
+    const far = Math.max(reach(it), eye.length()) // 초점이 바뀌며 한계가 줄어도 안쪽으로 끌려가지 않는다
+    pilot.step(rig, Math.min(...near.map(gap)), dt)
+    for (const { group: { position: c }, r } of near) if (eye.distanceTo(c) < 1.05 * r) eye.sub(c).setLength(1.05 * r).add(c)
+    eye.clampLength(0, far)
+    anchor = anchorOf(near.map(o => ({ id: o.id, gap: gap(o) })), focus)
+    roll = FLY_MS ? unwrap(roll, 0) * Math.exp((movedAt - now) / 300) : 0
+    movedAt = now
+    camera.position.copy(eye)
+    camera.quaternion.copy(rig.quaternion).multiply(tilt(roll))
+  }
+
   function moveCamera(resize) {
+    controls.enabled = state.view !== 'roam'
+    if (controls.enabled) orbit(resize)
+    else roam(resize)
+    const gap = Math.min(...items.filter(i => i.here).map(i => camera.position.distanceTo(i.group.position) - i.r))
+    camera.near = Math.max(1e-3, gap * 0.02)
+    camera.far = camera.position.length() + Math.hypot(...item[focus].pos) + edge
+    camera.aspect = width / height
+    camera.updateProjectionMatrix()
+    camera.updateMatrixWorld()
+  }
+
+  function orbit(resize) {
     const now = performance.now(), it = item[state.focusId], oldFrame = frame.clone()
     const first = focus === null, moved = focus !== it.id, turned = view !== state.view
     frame = state.view === 'surface' ? it.spin.quaternion : IDENTITY
@@ -307,12 +352,11 @@ export function createScene({ canvas, state, onPick }) {
     }
     if (resize && fly) fly.pos.setLength(resize(fly.id, fly.pos.length()))
     view = state.view
-    asked = null
+    asked = anchor = null
 
-    const probe = it.b.kind === 'probe', fromSun = Math.hypot(...it.pos)
+    const probe = it.b.kind === 'probe'
     controls.minDistance = it.r * (probe ? 0.5 : 1.15) // 탐사선은 붐이 길어 본체가 작다
-    // 세로로 긴 화면에서 전체 보기에 필요한 거리(약 7배)보다 넉넉하게. 태양계 밖의 탐사선에서도 태양계가 다 보이게.
-    controls.maxDistance = Math.max(10 * systemR, 3 * fromSun)
+    controls.maxDistance = reach(it)
     controls.rotateSpeed = probe ? 1 : Math.min(1, 0.7 * (rig.position.length() / it.r - 1)) // 표면에 가까울수록 천천히
     controls.update()
     const walls = others(it).map(o => ({ ...o, c: o.c.applyQuaternion(toFrame) })), eye = rig.position.clone()
@@ -327,7 +371,7 @@ export function createScene({ canvas, state, onPick }) {
     roll = fly || !FLY_MS ? 0 : unwrap(roll, 0) * Math.exp((movedAt - now) / 300)
     movedAt = now
     camera.position.copy(rig.position)
-    camera.quaternion.copy(rig.quaternion).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), roll))
+    camera.quaternion.copy(rig.quaternion).multiply(tilt(roll))
     if (fly && now - fly.t0 >= FLY_MS) fly = null
     if (fly) {
       const s = smooth((now - fly.t0) / FLY_MS, 0, 1), left = fly.frame ?? toFrame, quat = fly.quat.clone().premultiply(left)
@@ -348,13 +392,6 @@ export function createScene({ canvas, state, onPick }) {
     }
     camera.position.applyQuaternion(frame)
     camera.quaternion.premultiply(frame)
-
-    const gap = Math.min(...items.filter(i => i.here).map(i => camera.position.distanceTo(i.group.position) - i.r))
-    camera.near = Math.max(1e-3, gap * 0.02)
-    camera.far = camera.position.length() + fromSun + edge
-    camera.aspect = width / height
-    camera.updateProjectionMatrix()
-    camera.updateMatrixWorld()
   }
 
   // ---- 화면에 비친 자리: 점, 이름표, 고르기가 함께 쓴다. ----
@@ -445,7 +482,7 @@ export function createScene({ canvas, state, onPick }) {
     const id = down && Math.hypot(e.offsetX - down[0], e.offsetY - down[1]) < 5 && pick(e.offsetX, e.offsetY)
     down = null
     if (!id) return
-    if (id === state.focusId && rig.position.length() <= 20 * item[id].r) return // 가까이서 보던 천체를 눌러도 구도를 지킨다
+    if (state.view !== 'roam' && id === state.focusId && rig.position.length() <= 20 * item[id].r) return // 가까이서 보던 천체를 눌러도 구도를 지킨다
     onPick(id)
   })
   on('pointermove', e => { matchZoom(e); if (!e.buttons) canvas.style.cursor = pick(e.offsetX, e.offsetY) ? 'pointer' : '' })
@@ -563,7 +600,7 @@ export function createScene({ canvas, state, onPick }) {
     }
     // 배율을 바꿔도 보던 천체의 화면 크기를 지킨다. 태양은 멀리서 보면 태양계 전체의 크기를 지킨다.
     // 옛 시대에 자라는 천체는 자란 만큼 카메라도 물러나되, 자라는 것이 보이게 조금 덜 물러난다.
-    moveCamera((rescaled || aged) && old && ((id, far) => id === 'sun'
+    moveCamera((rescaled || aged && state.view !== 'roam') && old && ((id, far) => id === 'sun'
       ? keepSunView(far, { r: old.radii.sun / UNIT_KM, system: old.system }, { r: item.sun.r, system: systemR })
       : far * (radii[id] / old.radii[id]) ** (rescaled ? 1 : 0.7)))
     if (past) drawStage(t, ms, opts, ratio)
@@ -589,7 +626,7 @@ export function createScene({ canvas, state, onPick }) {
   // 천체로 간다. dir(화면 좌표의 방향)과 radii(중심까지의 거리, 반지름의 배수)를 주면 그쪽에서 본다. 돌려주는 것은 loadModel 의 결과다.
   function lookAt(id, dir, radii) {
     asked = dir ? it => dir.clone().setLength(it.r * radii / narrow()) : frameBody
-    state.set({ focusId: id })
+    state.set({ focusId: id, view: state.view === 'roam' ? 'free' : state.view })
     return loadModel(id)
   }
   // 태양계 전체가 보이는 자리로 간다.
@@ -597,7 +634,7 @@ export function createScene({ canvas, state, onPick }) {
     asked = frameSystem
     state.set({ focusId: 'sun', view: 'free' }) // 표면 시점이면 태양계가 태양의 자전을 따라 돈다
   }
-  return { renderer, scene, camera, controls, bodies, update, pick, lookAt, overview, loadModel, ready, get flying() { return !!fly } }
+  return { renderer, scene, camera, controls, bodies, update, pick, lookAt, overview, loadModel, ready, get flying() { return !!fly }, get moving() { return pilot.moving }, get anchor() { return anchor } }
 }
 
 function radialTexture(stops) {

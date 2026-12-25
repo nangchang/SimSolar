@@ -105,7 +105,8 @@
 | `src/trail.js` | `createTrail()` → `(id, ms, opts)` → `{ count, points, alpha }` 또는 `null`. 초점을 둔 탐사선이 지나온 길과 갈 길 |
 | `src/craft.js` | `createCraft({ renderer, scene, camera, baseUrl })` → `async (이름)` → 탐사선 모형. 못 받으면 다음에 고를 때 다시 받는다 |
 | `src/flight.js` | 카메라가 날아가는 길. `flightAt`, `turnTo`, `unwrap` · `gaze`, `carry` 같은 천체 둘레를 돌 때 천체를 가운데에 두는 자세 · `clearLift(…)` 다른 천체를 비켜 갈 각도 · `dodge(eye, bodies, flying)` 다가오는 천체를 비켜선 눈의 자리 · `hidden(eye, bodies)` 앞이 가렸는가 · `beside(…)` 곁의 행성이 뒤에 함께 보이게 탐사선을 볼 방향 |
-| `src/scene.js` | `createScene({ canvas, state, onPick })` → `{ renderer, scene, camera, controls, bodies, update(ms), pick(x, y), lookAt(id, dir, dist), overview(), loadModel(id), ready, flying }`. `flying`은 카메라가 날아가는 중인지다. `onPick(id)`은 화면에서 천체를 골랐을 때 부른다. `loadModel`은 탐사선 모형을 받아 붙였는지를 `true`/`false`로 주고, `lookAt`도 그 결과를 돌려준다. `bodies`: `Map(id → { group, spin, mesh })`, 탐사선은 없다. `group`은 위치만, `spin`은 자전과 크기(적도 반지름 1), `mesh`는 표면. `ready`는 실패해도 거절하지 않고 모두 받았는지를 `true`/`false`로 준다(`flow.js`, `sun.js`도 같다) |
+| `src/roam.js` | 자유 비행의 조작. `createPilot({ canvas, state, radPerPx })` → `{ moving, start(quat), step(rig, gap, dt) }` · `anchorOf(list, now)` 함께 움직일 천체 · `stride(gap, speed, dt)` 갈 거리 |
+| `src/scene.js` | `createScene({ canvas, state, onPick })` → `{ renderer, scene, camera, controls, bodies, update(ms), pick(x, y), lookAt(id, dir, dist), overview(), loadModel(id), ready, flying, moving, anchor }`. `flying`은 카메라가 천체에서 천체로 날아가는 중인지, `moving`은 자유 비행의 키를 누르고 있는지다. `anchor`는 자유 비행에서 다음 프레임에 초점으로 삼을 천체이고, `main.js`가 그리기 전에 `state.focusId`에 넣는다. `onPick(id)`은 화면에서 천체를 골랐을 때 부른다. `loadModel`은 탐사선 모형을 받아 붙였는지를 `true`/`false`로 주고, `lookAt`도 그 결과를 돌려준다. `bodies`: `Map(id → { group, spin, mesh })`, 탐사선은 없다. `group`은 위치만, `spin`은 자전과 크기(적도 반지름 1), `mesh`는 표면. `ready`는 실패해도 거절하지 않고 모두 받았는지를 `true`/`false`로 준다(`flow.js`, `sun.js`도 같다) |
 | `src/shading.js` | 지구의 밤과 바다, 구름, 토성과 고리의 그림자, 대기 테두리, 탐사선 모형과 궤적선의 셰이더 |
 | `src/upload.js` | `loadImage(url, strips)`, `open(src)`, `upload(renderer, tex, image, stale)`: 큰 그림을 워커에서 띠로 잘라, 화면이 멈추지 않게 나누어 올린다 |
 | `src/flow.js` | `createFlow({ id, mesh, renderer, baseUrl })` → `{ ready, update(ms, rate), failing() }`. 메시 재질에 `addPatch`로 붙는다. `ready`는 텍스처 한도가 작아 흐름을 쓸 수 없으면 `null`이다. `update`는 지금 그림이 다 갖춰졌는지를, `failing`은 그 프레임을 받지 못해 다시 받는 중인지를 돌려준다. `rate`가 무한대면(보고 있지 않은 행성) 멈춘 그림 한 장만 남기고 프레임을 놓는다. 시험용: `frameAt`, `lonShift`, `flowWeight`, `framesToLoad` |
@@ -148,7 +149,11 @@
 
 - **자유 시점** `view: 'free'`: 태양 빛에 따른 낮과 밤. 초점 천체를 따라간다. 탐사선에 초점이 있으면 밤 쪽을 조금 밝힌다(주변광 0.012 → 0.04배). 근접 통과의 절반 가까이가 행성의 밤 쪽만 보이는 자리라, 그대로 두면 무엇을 지나는지 알 수 없다.
 - **표면 시점** `view: 'surface'`: 카메라가 천체와 함께 돌고 조명이 고르다. 구름의 움직임은 1초에 6시간 이상 흘러야 보이는데, 그때 목성은 2초에 한 번 넘게 돌아서 이 시점이 아니면 볼 수 없다.
-- 두 시점 모두 카메라는 초점에서 본 방향과 거리를 지킨다. 다른 천체가 카메라를 덮치려 하면 거리는 두고 그 가장자리 밖으로 돌아서 비켜선다(`dodge`). 비켜선 뒤에는 그 방향에 머문다. 날아가는 동안에도 천체 속은 피한다.
+- **자유 비행** `view: 'roam'`: 조명은 자유 시점과 같다. 표면이 가장 가까운 천체(멀리서는 태양)를 초점으로 삼아 함께 움직인다. 시간이 흐르면 천체가 카메라보다 훨씬 빨라서(실제 비율, 1시간/초에서 지구는 1초에 제 반지름의 17배를 간다) 가만히 떠 있으면 놓치기 때문이다. 초점이 바뀌어도 카메라의 자리는 이어진다.
+  - 빠르기는 가장 가까운 표면까지의 거리에 비례한다. 반지름의 1.05배(지구 대기의 껍질 바로 밖) 안으로는 들어가지 않는다. 탐사선은 스쳐 가며 카메라를 끌고 가지 않게, 탐사선을 보다가 켰을 때만 함께 간다. 그래서 날아서 다가간 탐사선은 점으로만 보인다(모형은 초점을 둘 때 받는다).
+  - 위쪽은 늘 황도의 북쪽이다. 보던 천체가 사라지거나 달을 만든 충돌에 닿아도 카메라를 옮기지 않는다. 함께 가던 탐사선의 자료가 끝날 때만 다른 시점처럼 가까운 천체로 옮긴다. `lookAt`과 `overview`가 이 시점을 끝낸다.
+  - 두 손가락 조작이 없어 전화기와 태블릿에서는 단추를 숨긴다(`style.css`).
+- 앞의 두 시점에서 카메라는 초점에서 본 방향과 거리를 지킨다. 다른 천체가 카메라를 덮치려 하면 거리는 두고 그 가장자리 밖으로 돌아서 비켜선다(`dodge`). 비켜선 뒤에는 그 방향에 머문다. 날아가는 동안에도 천체 속은 피한다.
   - 날아가는 1.4초 동안 시간은 2분/초까지만 흐른다(`main.js` 의 `frame`). 그 사이 천체가 크게 움직이면 화면도 함께 홱 돌기 때문이다. 근목점의 주노는 한 시간/초에서 한 프레임에 67°까지, 유로파를 스치기 직전에는 10분/초에서도 116°까지 돌았다. 고른 속도(`state.rate`)는 그대로라 도착하면 이어서 흐른다.
 - 시간 속도가 너무 빨라 프레임을 따라갈 수 없으면 흐름 재생은 멈춘 그림으로 서서히 바뀐다. 멈춘 까닭(너무 빠름, 받는 중, 읽지 못함)을 화면에 적는다.
 - 좁은 화면(너비 720px 미만, 또는 세로로 세운 1000px 이하)에서는 패널이 서랍이 되고, 천체나 플레어를 고르면 닫힌다.

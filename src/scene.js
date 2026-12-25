@@ -5,6 +5,7 @@ import { createCraft } from './craft.js'
 import { orbitPathKm, orientation } from './ephemeris.js'
 import { beside, carry, clearLift, dodge, flightAt, gaze, hidden, turnTo, unwrap } from './flight.js'
 import { createBodyGeometry } from './geo.js'
+import { addKeys } from './keys.js'
 import { probeState } from './probes.js'
 import { keepSunView, scaledPositionKm, scaledRadii, scaleRelative } from './scale.js'
 import { createAtmosphere, createRing, patchClouds, patchEarth, patchMatte, patchSaturn, patchTrail } from './shading.js'
@@ -438,21 +439,9 @@ export function createScene({ canvas, state, onPick }) {
     if (id === state.focusId && rig.position.length() <= 20 * item[id].r) return // 가까이서 보던 천체를 눌러도 구도를 지킨다
     onPick(id)
   })
-  // 크롬은 누른 뒤에 키를 치면 :focus-visible 을 참으로 바꾼다. 초점 테두리는 Tab 으로 들어왔을 때만 그린다(style.css). 창만 바뀐 blur 는 뺀다.
-  on('pointerdown', () => canvas.classList.add('pressed'))
-  on('blur', () => { if (document.activeElement !== canvas) canvas.classList.remove('pressed') })
   on('pointermove', e => { matchZoom(e); if (!e.buttons) canvas.style.cursor = pick(e.offsetX, e.offsetY) ? 'pointer' : '' })
 
-  const turn = (left, up) => { controls.rotateLeft(left * 0.15 * controls.rotateSpeed); controls.rotateUp(up * 0.15 * controls.rotateSpeed) }
-  const KEYS = {
-    ArrowLeft: () => turn(1, 0), ArrowRight: () => turn(-1, 0), ArrowUp: () => turn(0, 1), ArrowDown: () => turn(0, -1),
-    '+': () => controls.dollyIn(0.85), '=': () => controls.dollyIn(0.85), '-': () => controls.dollyOut(0.85),
-  }
-  on('keydown', e => {
-    if (!KEYS[e.key] || e.ctrlKey || e.metaKey || e.altKey) return
-    e.preventDefault()
-    KEYS[e.key]()
-  })
+  addKeys(canvas, controls)
 
   // ---- 텍스처 받기 ----
   const failed = e => console.error('텍스처를 읽지 못했습니다:', e)

@@ -1,4 +1,4 @@
-// npm test 로는 볼 수 없는 동작을 브라우저에서 확인한다: 탐사선의 초점, 기다림, 실패, 사건 단추, 날짜 칸, 카메라. 30초쯤 걸린다.
+// npm test 로는 볼 수 없는 동작을 브라우저에서 확인한다: 탐사선의 초점, 기다림, 실패, 사건 단추, 날짜 칸, 카메라, 태양계의 탄생. 30초쯤 걸린다.
 // 사용: 개발 서버를 켜 두고 node tools/check.mjs [주소]
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { PROBES } from '../src/bodies.js'
 
 const BASE = process.argv[2] ?? 'http://localhost:5173/'
-const HELP = `const { state, view } = __sim, $ = q => document.querySelector(q), press = q => $(q).click(), notice = () => $('.ui .notice').textContent
+const HELP = `const { state, view } = window.__sim ?? window.__birth ?? {}, $ = q => document.querySelector(q), press = q => $(q).click(), notice = () => $('.ui .notice').textContent
   const frames = async n => { while (n--) await new Promise(requestAnimationFrame) }, now = () => ({ focus: state.focusId, view: state.view, playing: state.playing, notice: notice() })`
 // 이름에 name 이 든 자료를 처음 받으려 할 때 js 부터 한다. js 가 던지면 받기에 실패한다.
 const onFetch = (name, js) => `const real = fetch; let first = true
@@ -144,4 +144,36 @@ test('사건 단추: 시간을 멈추고, 함께 볼 천체가 패널에 가리�
     return out`, `matchMedia = q => ({ matches: q.includes('reduced-motion'), addEventListener() {} })`) // 날아가지 않고 바로 도착한다
   list.forEach(([id, , , name], i) => assert.ok(seen[i][0] > 5 && !seen[i][1] && seen[i][2] === 100 && seen[i][3].includes('재생을 누르면') && (id === 'cassini' && name === '대기 진입' || seen[i][4] > 3), `${id} ${name}: ${seen[i]}`))
   t.diagnostic(`화면에서 차지하는 넓이: ${Math.min(...seen.map(s => s[0])).toFixed(1)}~${Math.max(...seen.map(s => s[0])).toFixed(1)}%`)
+})
+test('탄생 모드: 장마다 이름과 설명이 맞고, 앞뒤로 오가도 같은 시각이면 같은 그림이다', () => {
+  const s = open('birth.html?t=0', `const out = []
+    const shot = async at => { state.playing = false; state.s = at; await frames(3); await new Promise(r => setTimeout(r, 120)); await frames(1)
+      const c = new OffscreenCanvas(320, 180).getContext('2d'); c.drawImage($('#view'), 0, 0, 320, 180); return c.getImageData(0, 0, 320, 180).data }
+    const buttons = [...document.querySelectorAll('[data-chapter]')], first = []
+    for (const b of buttons) { b.click(); const at = state.s + 0.02; first.push([at, await shot(at)]); out.push([b.textContent.slice(3), $('[data-el=name]').textContent, document.querySelectorAll('.claim').length, first.at(-1)[1].reduce((m, v, i) => m + (i % 4 < 3 && v > 30), 0)]) }
+    const off = []
+    for (const [at, a] of first.reverse()) { const b = await shot(at); off.push(a.reduce((m, v, i) => m + (Math.abs(v - b[i]) > 12), 0) / a.length) }
+    return { out, off }`, `const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, o) { return get.call(this, k, { ...o, preserveDrawingBuffer: true }) }`)
+  assert.equal(s.out.length, 8)
+  for (const [button, title, claims, lit] of s.out) assert.ok(button.trim() === title && claims >= 2 && lit > 100, JSON.stringify([button, title, claims, lit]))
+  s.off.forEach((d, k) => assert.ok(d < 0.002, `뒤에서 ${k + 1}번째 장: ${d}`))
+})
+test('탄생 모드: 스페이스로 멈추고 이어지며, 끝에서 다시 누르면 처음부터 재생한다', () => {
+  const s = open('birth.html', `const out = [state.playing]
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true })); out.push(state.playing); const at = state.s; await frames(5); out.push(state.s === at)
+    state.s = 1; await frames(2); $('[data-el=play]').click(); await frames(3); return [...out, state.playing, state.s < 0.1]`, 'matchMedia = () => ({ matches: false, addEventListener() {} })')
+  assert.deepEqual(s, [true, false, true, true, true])
+})
+test('두 화면 모두 화살표와 더하기 키로 돌리고 확대하며, 탄생 화면은 멈추면 거의 그리지 않는다', () => {
+  const body = `const v = window.__birth ?? view, c = v.controls, type = key => $('#view').dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })), at = () => [c.getAzimuthalAngle(), c.getDistance()], a = at()
+    type('ArrowLeft'); await frames(40); const b = at(); type('+'); await frames(40); const d = at()
+    await new Promise(r => setTimeout(r, 2500)); const { render } = v.renderer.info, n = render.frame; await new Promise(r => setTimeout(r, 1000)); return [b[0] - a[0], d[1] / b[1], render.frame - n]`
+  for (const page of ['?', 'birth.html?t=2']) {
+    const [turned, zoom, frames] = open(page, body)
+    assert.ok(Math.abs(turned) > 0.05 && zoom < 0.95, `${page}: ${turned}, ${zoom}`)
+    if (page !== '?') assert.ok(frames < 10, `멈춘 동안 1초에 ${frames}번 그렸다`)
+  }
+})
+test('탄생 모드: 계산 자료를 못 받으면 알린다', () => {
+  assert.match(open('birth.html', `return $('.notice').textContent`, `fetch = async () => new Response('', { status: 404 }); const wait = setInterval(() => { if (document.querySelector('[role=alert]')) { clearInterval(wait); window.__ready = true } }, 50)`, true), /자료를 읽지 못했습니다/)
 })

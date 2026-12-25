@@ -13,6 +13,10 @@ const HELP = `const { state, view } = window.__sim ?? window.__birth ?? {}, $ = 
 // 이름에 name 이 든 자료를 처음 받으려 할 때 js 부터 한다. js 가 던지면 받기에 실패한다.
 const onFetch = (name, js) => `const real = fetch; let first = true
   window.fetch = async (u, o) => { if (first && String(u.url ?? u).includes('${name}')) { first = false; while (!window.__sim) await new Promise(r => setTimeout(r, 20)); ${HELP}; ${js} } return real(u, o) }`
+// 페이지가 시작하기 전에 할 일
+const FLY = 'matchMedia = () => ({ matches: false, addEventListener() {} })' // 움직임 줄이기를 켠 컴퓨터에서도 날아가게
+const STILL = `matchMedia = q => ({ matches: q.includes('reduced-motion'), addEventListener() {} })` // 날아가지 않고 바로 도착하게
+const KEEP = 'const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, o) { return get.call(this, k, { ...o, preserveDrawingBuffer: true }) }' // 그린 그림을 나중에 읽을 수 있게
 // 주소를 열고 js 의 결과를 받는다. before: 페이지가 시작하기 전에 할 일
 function open(query, js, before = '', errors = false, size = '1280x720') {
   const { stdout, stderr } = spawnSync(process.execPath, [join(import.meta.dirname, 'shot.mjs'), BASE + query, join(tmpdir(), 'simsolar-check.png'), '--size', size,
@@ -93,7 +97,7 @@ test('빠르게 재생하거나 날아가도 카메라가 다른 천체 속에 �
     see('io', 'surface', '2026-12-27T00:00Z'); rig.position.setLength(R('jupiter')); const { near } = step(60, 21.2 * H); state.set({ view: 'free' }); step(100, 0)
     row('이오의 표면 시점에서 비켜선 뒤에도 자유 시점은 낮 쪽', { near, turn: 0 }, camera.position.dot(at('sun')) > 0)
     see('earth', 'free', '2026-03-05T14:24Z'); view.lookAt('moon'); step(36, 0); state.set({ sizeScale: 1, distPower: 1 }); row('달로 날아가는 중에 실제 비율로', step(80, 0))
-    return out`, 'matchMedia = () => ({ matches: false, addEventListener() {} })') // 움직임 줄이기를 켠 컴퓨터에서도 날아가게
+    return out`, FLY)
   for (const [name, near, turn, ok] of s) assert.ok(near > 1 && turn < 12 && ok, `${name}: ${near} ${turn} ${ok}`)
 })
 test('자유 비행: 보던 자리에서 시작해 천체를 뚫지 않고, 초점이 바뀌거나 사라져도 자리가 이어지며, 천체를 누르면 끝난다', () => {
@@ -129,7 +133,7 @@ test('자유 비행: 보던 자리에서 시작해 천체를 뚫지 않고, 초�
     performance.now = () => T; state.timeMs = Date.UTC(2026, 2, 1); __sim.actions.focus('voyager1'); state.set({ sizeScale: 1 }); step(100); view.controls.object.position.setLength(2.9 * at('sun').length()); step(2) // 태양계가 다 보이게 물러난 보이저에서 켜도 끌려가지 않는다
     const wide = spot(); state.set({ view: 'roam' }); step(4); out.wide = [state.focusId, spot().distanceTo(wide) / wide.length()]; performance.now = real
     key('down', 'KeyD'); await new Promise(r => setTimeout(r, 2500)); const { render } = view.renderer.info, n = render.frame; await frames(10); out.drawn = render.frame - n; dispatchEvent(new Event('blur')); out.blur = view.moving
-    return out`, 'matchMedia = () => ({ matches: false, addEventListener() {} })')
+    return out`, FLY)
   const say = JSON.stringify(s)
   assert.ok(s.start[0] === 'roam' && s.start[1] < 1e-9 && s.start[2] < 1e-3 && s.start[3] === 'true', say)
   assert.deepEqual([s.speed, s.moving, s.still, s.left, s.click], [[10, '지금 10배'], true, [false, 0], 'free', ['free', 'mars']], say)
@@ -146,7 +150,7 @@ test('빠르게 재생하다 다른 천체로 날아가는 동안에는 시간�
     const s = open(`?focus=jupiter&t=2026-01-01T00:00Z&rate=${rate}`, `press('[data-body=io]'); await frames(4) // 누른 뒤 첫 프레임은 아직 떠나기 전이라 그대로 흐른다
       const pace = async go => { const ms = state.timeMs, t = performance.now(); await go(); return (state.timeMs - ms) / (performance.now() - t) }
       const flying = view.flying, slow = await pace(async () => { while (view.flying) await frames(1); }), fast = await pace(() => frames(30))
-      press('[data-body=io]'); await frames(3); return { flying, slow, fast, rate: state.rate, again: view.flying }`, 'matchMedia = () => ({ matches: false, addEventListener() {} })')
+      press('[data-body=io]'); await frames(3); return { flying, slow, fast, rate: state.rate, again: view.flying }`, FLY)
     assert.ok(s.flying && s.rate === rate && s.fast / rate > 0.5, JSON.stringify(s))
     assert.ok(s.slow / Math.sign(rate) > 0 && Math.abs(s.slow) < 0.2 * Math.abs(rate), JSON.stringify(s))
     if (rate === 1200) assert.ok(!s.again, '보고 있던 천체를 다시 골랐는데 또 날아간다')
@@ -157,7 +161,7 @@ test('다음 플레어를 잇달아 골라도 카메라는 고른 플레어를 �
   for (const [query, gaps] of [['?focus=sun&view=surface&t=1995-01-24T10:00Z&rate=0', [1700, 1700]], ['?focus=sun&t=2024-12-10T06:30Z&rate=0', [1700, 120, 1700]]]) {
     const off = open(query, `let to; const look = view.lookAt; view.lookAt = (id, dir, r) => { to = dir.clone(); return look(id, dir, r) }
       for (const gap of ${JSON.stringify(gaps)}) { press('[data-flare="1"][data-min="0.00001"]'); const t = performance.now(); while (performance.now() - t < gap) await frames(1) }
-      return view.camera.position.angleTo(to) * 180 / Math.PI`, 'matchMedia = () => ({ matches: false, addEventListener() {} })')
+      return view.camera.position.angleTo(to) * 180 / Math.PI`, FLY)
     assert.ok(off < 0.5, `${query}: ${off}°`)
   }
 })
@@ -186,7 +190,7 @@ test('사건 단추: 시간을 멈추고, 함께 볼 천체가 패널에 가리�
       state.timeMs += 10e3 * state.rate; __sim.draw()
       out.push([...row, state.focusId === id ? area(near) : null]) // 카시니의 대기 진입은 6초 만에 자료가 끝난다
     }
-    return out`, `matchMedia = q => ({ matches: q.includes('reduced-motion'), addEventListener() {} })`) // 날아가지 않고 바로 도착한다
+    return out`, STILL) // 날아가지 않고 바로 도착한다
   list.forEach(([id, , , name], i) => assert.ok(seen[i][0] > 5 && !seen[i][1] && seen[i][2] === 100 && seen[i][3].includes('재생을 누르면') && (id === 'cassini' && name === '대기 진입' || seen[i][4] > 3), `${id} ${name}: ${seen[i]}`))
   t.diagnostic(`화면에서 차지하는 넓이: ${Math.min(...seen.map(s => s[0])).toFixed(1)}~${Math.max(...seen.map(s => s[0])).toFixed(1)}%`)
 })
@@ -245,7 +249,7 @@ test('옛 시대: 막대의 맨 앞도 보이고, 날아가는 동안 천체가 
     state.timeMs = toMs(30); press('[data-body=earth]'); await wait(1600); state.timeMs = toMs(line.timeAt(line.parts.find(p => p.id === 'moon').s0 - .5 / line.total)) // 지구를 고른 채 충돌에 닿아도 보이는 쪽으로 간다
     state.set({ playing: true, rate: 1 }); await wait(2600); state.set({ playing: false }); out.ride = [state.focusId, view.camera.position.clone().normalize().toArray().map(x => +x.toFixed(1))]
     state.timeMs = toMs(.5); await frames(2); out.newborn = view.bodies.get('earth').spin.visible // 막 생긴 순간에도 보인다
-    return out`, 'matchMedia = () => ({ matches: false, addEventListener() {} })')
+    return out`, FLY)
   assert.deepEqual(s.first, [true, true, '', ''], JSON.stringify(s))
   assert.ok(s.nan === 0 && s.born < 1.3 && s.till > 1.3, JSON.stringify(s))
   assert.ok(s.era[1] === s.era[2] && s.era[0] !== '2' && s.now === 'now', JSON.stringify(s))
@@ -260,7 +264,7 @@ test('옛 시대: 앞에서 오든 뒤에서 오든 같은 시각이면 같은 �
     const first = []; for (const [id, ms] of list) first.push(await shot(id, ms))
     const off = [], lit = first.map(a => a.reduce((m, v, i) => m + (i % 4 < 3 && v > 30), 0))
     for (let k = list.length - 1; k >= 0; k--) { const b = await shot(...list[k]); off.unshift(first[k].reduce((m, v, i) => m + (Math.abs(v - b[i]) > 8), 0) / b.length) }
-    return { off, lit }`, `matchMedia = q => ({ matches: q.includes('reduced-motion'), addEventListener() {} }); const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, o) { return get.call(this, k, { ...o, preserveDrawingBuffer: true }) }`)
+    return { off, lit }`, `${STILL}; ${KEEP}`)
   s.off.forEach((d, k) => assert.ok(d < 0.002 && s.lit[k] > 300, `${k + 1}번째 장면: ${d}, ${s.lit[k]}`))
 })
 test('옛 시대: 처음부터 재생해도 카메라가 다른 천체 속에 들지 않고, 화면이 홱 돌지 않는다', () => {
@@ -276,7 +280,7 @@ test('옛 시대: 처음부터 재생해도 카메라가 다른 천체 속에 �
       }
       out.push([id, state.focusId, near, turn])
     }
-    return out`, 'matchMedia = () => ({ matches: false, addEventListener() {} })')
+    return out`, FLY)
   for (const [id, focus, near, turn] of s) assert.ok(id === focus && near > 1 && turn < 12, `${id}: ${focus} ${near} ${turn}`)
 })
 test('탄생 모드: 장마다 이름과 설명이 맞고, 앞뒤로 오가도 같은 시각이면 같은 그림이다', () => {
@@ -287,7 +291,7 @@ test('탄생 모드: 장마다 이름과 설명이 맞고, 앞뒤로 오가도 �
     for (const b of buttons) { b.click(); const at = state.s + 0.02; first.push([at, await shot(at)]); out.push([b.textContent.slice(3), $('[data-el=name]').textContent, document.querySelectorAll('.claim').length, first.at(-1)[1].reduce((m, v, i) => m + (i % 4 < 3 && v > 30), 0)]) }
     const off = []
     for (const [at, a] of first.reverse()) { const b = await shot(at); off.push(a.reduce((m, v, i) => m + (Math.abs(v - b[i]) > 12), 0) / a.length) }
-    return { out, off }`, `const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, o) { return get.call(this, k, { ...o, preserveDrawingBuffer: true }) }`)
+    return { out, off }`, KEEP)
   assert.equal(s.out.length, 8)
   for (const [button, title, claims, lit] of s.out) assert.ok(button.trim() === title && claims >= 2 && lit > 100, JSON.stringify([button, title, claims, lit]))
   s.off.forEach((d, k) => assert.ok(d < 0.002, `뒤에서 ${k + 1}번째 장: ${d}`))
@@ -295,7 +299,7 @@ test('탄생 모드: 장마다 이름과 설명이 맞고, 앞뒤로 오가도 �
 test('탄생 모드: 스페이스로 멈추고 이어지며, 끝에서 다시 누르면 처음부터 재생한다', () => {
   const s = open('birth.html', `const out = [state.playing]
     document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true })); out.push(state.playing); const at = state.s; await frames(5); out.push(state.s === at)
-    state.s = 1; await frames(2); $('[data-el=play]').click(); await frames(3); return [...out, state.playing, state.s < 0.1]`, 'matchMedia = () => ({ matches: false, addEventListener() {} })')
+    state.s = 1; await frames(2); $('[data-el=play]').click(); await frames(3); return [...out, state.playing, state.s < 0.1]`, FLY)
   assert.deepEqual(s, [true, false, true, true, true])
 })
 test('두 화면 모두 화살표와 더하기 키로 돌리고 확대하며, 탄생 화면은 멈추면 거의 그리지 않는다', () => {
@@ -310,7 +314,7 @@ test('두 화면 모두 화살표와 더하기 키로 돌리고 확대하며, �
 })
 test('탄생 모드: 다른 결과를 고르면 달라지는 장부터 재생하고, 끝까지 넘기면 처음 결과로 돌아온다', () => {
   const look = `await frames(3); return [new URLSearchParams(location.search).get('run'), $('.go[href*=run]').getAttribute('href'), $('.hint').textContent.match(/지금은 (\\d+)번/)[1], $('[data-el=name]').textContent, state.playing, __birth.head.made.rocky.seed]`
-  const out = ['', '?run=1', '?run=2', '?run=12', '?run=13', '?run=x', '?run=3&t=2'].map(q => open('birth.html' + q, look, 'matchMedia = () => ({ matches: false, addEventListener() {} })'))
+  const out = ['', '?run=1', '?run=2', '?run=12', '?run=13', '?run=x', '?run=3&t=2'].map(q => open('birth.html' + q, look, FLY))
   assert.deepEqual(out.map(o => o.slice(0, 5)), [[null, '?run=2', '1', '구름이 무너지다', true], ['1', '?run=2', '1', '부딪쳐 자라는 땅', true], ['2', '?run=3', '2', '부딪쳐 자라는 땅', true], ['12', '?run=1', '12', '부딪쳐 자라는 땅', true],
     ['13', '?run=2', '1', '구름이 무너지다', true], ['x', '?run=2', '1', '구름이 무너지다', true], ['3', '?run=4', '3', '원반과 거대 행성', false]])
   assert.equal(new Set(out.map(o => o[5])).size, 4)

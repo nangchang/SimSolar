@@ -1,5 +1,5 @@
 import { BODIES, BODY, GONE, MIN_MS, PROBES, RING_KM } from './bodies.js'
-import { orbitOf, positionKm, relativeKm } from './ephemeris.js'
+import { memo, orbitOf, positionKm, relativeKm } from './ephemeris.js'
 import { isPast, myr } from './past/clock.js'
 import { TOUCH, sizeAt } from './past/history.js'
 
@@ -25,8 +25,9 @@ const MOON_MAX_KM = { moon: 406800, io: 423700, europa: 677900, ganymede: 107380
 
 const radius = id => BODY[id].radiusKm[0]
 const radiusAt = (id, ms) => radius(id) * (ms < MIN_MS ? sizeAt(id, myr(ms)) : 1)
-const grown = (id, ms) => ms < MIN_MS ? orbitOf(id, ms).a / orbitOf(id, MIN_MS).a : 1 // 지금 궤도에 대한 크기의 비
-const spacing = (id, ms = MIN_MS) => { const R = radiusAt(BODY[id].parent, ms); return Math.max(R * (MOON_MAX_KM[id] * grown(id, ms) / R) ** 0.25, 1.1 * (R + radius(id))) } // C. 갓 생긴 카론은 아주 가까워서, 닿지 않게 두 반지름의 합보다 조금 크게 둔다
+const ends = {}, endOf = id => ends[id] ??= orbitOf(id, MIN_MS) // 1900년의 궤도. orbitOf 는 마지막 시각만 기억하므로, 번갈아 물으면 둘 다 매번 다시 구한다
+const grown = (id, ms) => ms < MIN_MS ? orbitOf(id, ms).a / endOf(id).a : 1 // 지금 궤도에 대한 크기의 비
+const spacing = memo((id, ms) => { const R = radiusAt(BODY[id].parent, ms); return Math.max(R * (MOON_MAX_KM[id] * grown(id, ms) / R) ** 0.25, 1.1 * (R + radius(id))) }) // C. 궤도선을 그릴 때 꼭짓점마다 묻는다. 갓 생긴 카론은 아주 가까워서, 닿지 않게 두 반지름의 합보다 조금 크게 둔다
 const extent = (id, ms = MIN_MS) => { // 계의 끝 [A, K]
   const far = Object.keys(MOON_MAX_KM).findLast(m => BODY[m].parent === id)
   return far ? [MOON_MAX_KM[far] * grown(far, ms) - spacing(far, ms), spacing(far, ms) + radius(far)] : [0, id === 'saturn' ? RING_KM[1] : radiusAt(id, ms)]
@@ -36,7 +37,7 @@ const PROBE_KM = 100
 
 // 옛 시대의 행성과 태양 거리. 1900년에 RANGE_AU 와 같아지게 그 비를 곱한다.
 function rangeAt({ id, min, max }, ms) {
-  const now = orbitOf(id, ms), end = orbitOf(id, MIN_MS), at = (o, k) => o.a * (1 + k * o.e)
+  const now = orbitOf(id, ms), end = endOf(id), at = (o, k) => o.a * (1 + k * o.e)
   return { id, min: min * at(now, -1) / at(end, -1), max: max * at(now, 1) / at(end, 1), end: extent(id, ms) }
 }
 let last = {}
@@ -116,7 +117,7 @@ function shells(opts) {
   Object.assign(planets[0], { D: 0, L: 0, G: 2 * planets[0].R }) // 태양은 거리 압축의 중심이라 되돌릴 것이 없다
   const dwarfs = Object.entries(DWARF_AU).map(([id, range]) => make(id, range, 3.5 * end(id))), moons = {}
   for (const id in MOON_MAX_KM) {
-    const m = all[id], { parent } = BODY[id], room = MOON_MAX_KM[id] + (m - 1) * spacing(id) - m * radius(parent) // 모행성 표면까지
+    const m = all[id], { parent } = BODY[id], room = MOON_MAX_KM[id] + (m - 1) * spacing(id, MIN_MS) - m * radius(parent) // 모행성 표면까지
     ;(moons[parent] ??= []).push({ ...shape(id), m, B: Math.min(3.5 * m * radius(id), room), start: m * radius(id) / 2 })
   }
   return shellsOf = { all, planets, dwarfs, moons }

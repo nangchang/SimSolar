@@ -16,7 +16,7 @@ const ecl = v => { const e = RotateVector(EQJ_ECL, v); return [e.x, e.y, e.z] }
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-const memo = fn => { // 천체마다 마지막 시각 하나만 기억한다
+export const memo = fn => { // 천체마다 마지막 시각 하나만 기억한다
   const last = {}
   return (id, ms) => (last[id]?.ms === ms ? last[id] : (last[id] = { ms, v: fn(id, ms) })).v
 }

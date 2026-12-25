@@ -1,6 +1,7 @@
 // 탄생 모드의 모형식. 모두 t(백만 년, 가장 오래된 고체 CAI 가 굳은 때 = 0)만의 함수다. 근거는 reference/README.md 18번에 있다.
-const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
-const smooth = (a, b, x) => { const u = clamp((x - a) / (b - a)); return u * u * (3 - 2 * u) }
+export const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
+export const ease = x => { const u = clamp(x); return u * u * (3 - 2 * u) }
+export const smooth = (a, b, x) => ease((x - a) / (b - a))
 export const NOW = 4567.3, GAS_GONE = 5 // CAI 의 나이. 기체가 다 걷히고 중력 계산이 시작되는 때(tools/birth/pack.py 의 마지막 인자와 같다)
 
 // ── 붕괴: 안쪽부터 무너지는 등온 구름(Shu 1977)과 회전(Ulrich 1976) ──
@@ -28,11 +29,12 @@ export function sunAt(t) {
   }
   return { L, R, T: 5772 * (L / (R * R)) ** .25 }
 }
+export const sunRadius = t => sunAt(t).R * Math.cbrt(Math.max(starMass(t), .05)) // 화면에 그리는 반지름. 유입이 끝나기 전의 크기는 근거가 없어 만들어 낸 것이다
 
 // ── 기체 원반: 점성으로 퍼지는 닮은꼴 해(Lynden-Bell & Pringle 1974; Hartmann 1998)와 걷히는 때 ──
 export const DISK = { mass: .05, r1: 20, ts: .4, sigma: 3535, alpha: 2.4e-3, inner: 3.5, outer: 4.6 }
 const HOLE = Math.sqrt(5.6) // 구멍은 목성 자리에서 벌어지기 시작한다
-const spread = t => 1 + Math.max(t, 0) / DISK.ts
+export const spread = t => 1 + Math.max(t, 0) / DISK.ts
 export const accretion = t => 6.25e-8 * spread(t) ** -1.5 // 태양질량/년
 export const snowLine = t => Math.max(1, 2.1 * (accretion(t) / 1e-8) ** (4 / 9)) // AU
 export const thickness = r => .0334 * r ** .25 // H/r

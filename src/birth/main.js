@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { CLOUD, DISK, GAS_GONE, SUN_BORN, accretion, diskMass, embryoGrowth, giantMass, radiusOf, snowLine, starMass, sunAt } from './model.js'
+import { CLOUD, DISK, GAS_GONE, SUN_BORN, accretion, clamp, diskMass, embryoGrowth, giantMass, radiusOf, smooth, snowLine, starMass, sunAt, sunRadius } from './model.js'
 import { blackbody, createBalls, createOrbits, createSun, createSwarm, sizeOf, squash, sunSize } from './bodies.js'
 import { createBase, createGas, createRandom } from './gas.js'
 import { createMoonScene } from './moon.js'
@@ -11,8 +11,6 @@ import { combine, decode, giantRoles, onOrbit, place } from './orbits.js'
 import { addKeys } from '../keys.js'
 
 const TURN = 1.3 // 1 AU 의 천체가 재생 1초에 도는 보기용 각(라디안)
-const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
-const smooth = (a, b, x) => { const u = clamp((x - a) / (b - a)); return u * u * (3 - 2 * u) }
 const GIANTS = [['목성', '#dcb48a'], ['토성', '#e6cf98'], ['다섯째 거대 행성', '#c9a7e8'], ['천왕성', '#9ed8dc'], ['해왕성', '#6f93f0']].map(([name, c]) => ({ name, color: new THREE.Color(c) }))
 // 지금의 궤도(JPL, J2000 황도 기준): a, e, 기울기, 승교점, 근일점 경도(도)
 const REAL = [['수성', .387, .2056, 7, 48.33, 77.46], ['금성', .7233, .0068, 3.39, 76.68, 131.6], ['지구', 1, .0167, 0, 0, 102.94], ['화성', 1.5237, .0934, 1.85, 49.56, 336.06],
@@ -118,9 +116,9 @@ function start(first, buffer, run, other, inner) {
     }
 
     // 태양
-    const mass = starMass(t), born = smooth(-.15, -.12, t), R = star.R * Math.cbrt(Math.max(mass, .05)) // 유입이 끝나기 전의 크기는 근거가 없어 만들어 낸 것이다
+    const mass = starMass(t), born = smooth(-.15, -.12, t)
     blackbody(star.T, sun.u.uColor.value)
-    sun.ball.scale.setScalar(sunSize(R) * born + 1e-6)
+    sun.ball.scale.setScalar(sunSize(sunRadius(t)) * born + 1e-6)
     sun.glow.scale.setScalar((.9 + .35 * Math.log10(star.L + 1) + Math.max(0, baseDistance - 20) * .06) * born + 1e-6)
     sun.u.uPower.value = born * (.75 + .25 * Math.log10(star.L * 3 + 1))
 

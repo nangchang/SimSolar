@@ -1,6 +1,6 @@
 // 무너지는 구름, 기체 원반, 분출류를 시각에 맞춰 그린다. 탄생 모드와 본 화면의 옛 시대가 함께 쓴다.
 import * as THREE from 'three'
-import { CLOUD, DISK, cavity, envelope, gapOf, holeRadius, jet, snowLine, starMass } from './model.js'
+import { CLOUD, DISK, cavity, envelope, gapOf, holeRadius, jet, snowLine, spread, starMass } from './model.js'
 import { createCloud, createDisk, createJet } from './shaders.js'
 
 const number = v => ({ value: v }), smooth = THREE.MathUtils.smoothstep
@@ -22,7 +22,7 @@ export function createGas(random, base) {
       jetU.uJet.value = jet(t)
       outflow.visible = jet(t) > 0
       disk.visible = t > -.15 && t < DISK.outer + .3
-      diskU.uSpread.value = 1 + Math.max(t, 0) / DISK.ts
+      diskU.uSpread.value = spread(t)
       diskU.uGas.value = smooth(t, -.15, 0) * (1 - smooth(t, DISK.outer, DISK.outer + .3) * .7)
       diskU.uReach.value = t < 0 ? 18 * Math.cbrt(Math.max(starMass(t), .001) / .1) * 1.4 : 46 + 20 * Math.min(t, 4)
       diskU.uHole.value = holeRadius(t)

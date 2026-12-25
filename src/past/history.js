@@ -2,14 +2,13 @@
 // 계산이 아니라 가설에서 고른 몇 점을 매끄럽게 이은 것이고, 끝은 1900년의 실제 궤도와 정확히 맞는다.
 // 궤도 위의 어디에 있었는지는 아무도 모른다. 막대를 따라 보기 좋은 빠르기로 돌리되, 1900년에 실제 자리에 오게 한다.
 import { place } from '../birth/orbits.js'
-import { approach, giantMass, radiusOf, starMass, sunAt } from '../birth/model.js'
+import { approach, ease, giantMass, radiusOf, starMass, sunRadius } from '../birth/model.js'
 import { BODY } from '../bodies.js'
 import { IMPACT, SHAKE, TURN, line, secondsAt } from './clock.js'
 
 const AU = 149597870.7, D2R = Math.PI / 180, TAU = 2 * Math.PI, HOUR = 1 / 8766e6 // 백만 년
 export const G = 6.6743e4 // km³/s² ÷ 10²⁴ kg
 const { cos, sin, hypot, sqrt } = Math
-const clamp = x => Math.min(1, Math.max(0, x)), ease = x => { const u = clamp(x); return u * u * (3 - 2 * u) }
 
 // 1900년의 자리 r 과 속도 v 에서 접촉 궤도 요소를 구한다. place() 의 역이다. a 의 단위는 r 과 같다.
 export function elements(r, v, mu) {
@@ -142,7 +141,7 @@ function puff(t) {
 // 지금 반지름에 대한 비
 export function sizeAt(id, t) {
   const m = Math.max(massAt(id, t), 1e-5), g = GIANT[id] // 0 이면 그 천체를 보는 카메라의 거리도 0 이 된다
-  if (id === 'sun') return sunAt(t).R * Math.cbrt(Math.max(m, .05)) * Math.max(.02, ease(since(id, t) / 2)) // 유입이 끝나기 전의 크기는 근거가 없어 만들어 낸 것이다
+  if (id === 'sun') return sunRadius(t) * Math.max(.02, ease(since(id, t) / 2))
   if (id === 'theia') return Math.max(.02, ease(since(id, t) / .6))
   return g === undefined ? Math.cbrt(m) : radiusOf(m * giantMass(g, 100)) / radiusOf(giantMass(g, 100)) * (id === 'jupiter' ? 1 + puff(t) : 1)
 }

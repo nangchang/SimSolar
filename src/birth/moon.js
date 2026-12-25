@@ -3,9 +3,8 @@
 import * as THREE from 'three'
 import { createDust } from './shaders.js'
 import { createBalls } from './bodies.js'
-import { approach } from './model.js'
+import { approach, radiusOf, smooth } from './model.js'
 
-const smooth = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u) }
 const YEAR = 24 * 365.25
 
 export const moonDistance = h => h < YEAR ? 3.8 : 3.8 + (12 - 3.8) * smooth(0, 1, Math.log(h / YEAR) / Math.log(1e6)) // 지구 반지름. 지구가 식는 빠르기로 어림하면 100만 년에 12~15배가 한계다(Zahnle 외 2015). 그 사이의 모양은 어림이다
@@ -48,12 +47,12 @@ export function createMoonScene(random, uniforms) {
     group,
     // hit: 충돌체와 원시 지구의 질량(지구질량)
     update(h, hit) {
-      const r1 = hit.target ** .279, r2 = hit.impactor ** .279, after = Math.max(h, 0), late = Math.log10(1 + after)
+      const r1 = radiusOf(hit.target), r2 = radiusOf(hit.impactor), after = Math.max(h, 0), late = Math.log10(1 + after)
       const [x, y] = approach(h, r1 + r2)
       u.uH.value = h
       u.uTouch.value.set(...approach(0, r1 + r2))
       balls.begin()
-      const grow = (hit.target + hit.impactor * .9) ** .279, glow = .12 + .88 * smooth(0, .4, h) - .15 * smooth(0, 4, late) - .85 * smooth(6.2, 7, late) // 암석 증기의 빛은 약 1000년 간다
+      const grow = radiusOf(hit.target + hit.impactor * .9), glow = .12 + .88 * smooth(0, .4, h) - .15 * smooth(0, 4, late) - .85 * smooth(6.2, 7, late) // 암석 증기의 빛은 약 1000년 간다
       balls.put([0, 0, 0], r1 + (grow - r1) * smooth(0, 6, h), rock.clone().lerp(steam, smooth(6.2, 7.2, late)), Math.max(0, glow))
       if (h < 2.5) { // 충돌체: 닿은 뒤 납작해지며 묻힌다
         const sink = 1 - smooth(0, 2.5, h)

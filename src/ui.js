@@ -1,6 +1,7 @@
 import { BODIES, BODY, GONE, MIN_MS, MAX_MS, PROBES } from './bodies.js'
 import { NARROW, ageText, badge, claimHtml, drawPlay, rowsHtml, sinceText, ticksHtml } from './birth/words.js'
 import { orbitOf } from './ephemeris.js'
+import { addSpace } from './keys.js'
 import { IMPACT, isPast, line, myr, toMs } from './past/clock.js'
 import { bornAt, exists } from './past/history.js'
 import { CLAIMS, COMMON, EVENTS, STORY, SURE, agoText, factsAt, flowText, sureAt } from './past/text.js'
@@ -375,17 +376,7 @@ export function createUI({ root, state, actions }) {
   }
   el.date.onkeydown = e => { if (e.key === 'Enter') el.date.blur() }
 
-  // 키보드로 옮겨 간 단추에서는 스페이스가 그 단추를 누른다. 마우스로 누른 단추에 초점이 남아 있으면 재생/일시정지로 쓴다.
-  // (:focus-visible 로는 구별할 수 없다. 크롬은 키를 누르는 순간 참으로 바꾼다.)
-  let byPointer = false
-  addEventListener('pointerdown', () => { byPointer = true }, true)
-  addEventListener('keydown', e => {
-    if (e.key === 'Tab') byPointer = false
-    if (e.key !== ' ' || credits.open || jump.open || e.target.closest('input:not([type=range],[type=checkbox],[type=radio]),textarea,select')) return
-    if (!byPointer && e.target.matches('button,summary,a,[type=checkbox],[type=radio]')) return
-    e.preventDefault()
-    if (!e.repeat) togglePlay()
-  })
+  addSpace(togglePlay, () => credits.open || jump.open)
 
   function distance(row, out, km) {
     row.hidden = !km

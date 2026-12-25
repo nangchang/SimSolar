@@ -1,4 +1,5 @@
 // 탄생 모드의 조작 화면. 장 고르기, 설명과 근거의 종류, 지금 값, 시간 막대.
+import { addSpace } from '../keys.js'
 import { NOW, SUN_BORN } from './model.js'
 import { SOURCES, STORY } from './text.js'
 import { NARROW, ageText, claimHtml, drawPlay, num, rowsHtml, sinceText, ticksHtml } from './words.js'
@@ -44,14 +45,7 @@ export function createUI({ root, state, line, head, run, seek }) {
     state.playing = true
     if (narrow.matches) b.closest('details').open = false
   }
-  let byPointer = false
-  addEventListener('pointerdown', () => { byPointer = true }, true)
-  addEventListener('keydown', e => {
-    if (e.key === 'Tab') byPointer = false
-    if (e.key !== ' ' || dialog.open || e.target.closest('select') || (!byPointer && e.target.closest('button,summary,a'))) return
-    e.preventDefault()
-    if (!e.repeat) toggle()
-  })
+  addSpace(toggle, () => dialog.open)
 
   let drawn = -Infinity, at = null, chapter = null, playing = null
   const rows = f => rowsHtml([

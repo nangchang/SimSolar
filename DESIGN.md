@@ -132,7 +132,7 @@
 | `src/birth/story.js` | `chaptersOf({ lost, moon, end })` 장마다의 시각, 길이, 카메라 거리 |
 | `src/birth/timeline.js` | `createTimeline(chapters)` → 막대의 자리(0~1)와 시각을 오간다 |
 | `src/birth/model.js` | 구름, 태양, 원반, 거대 행성의 성장. 모두 시각만의 함수다 |
-| `src/birth/orbits.js` | `decode(head, buffer, turnAt)` 묶은 자료를 푼다 · `combine(first, other)` 안쪽 행성만 다른 결과로 바꾼 머리 자료 · `giantRoles(giants)` 결과를 보고 천왕성, 해왕성, 튕겨 나간 행성을 가린다 · `place(o, mean)` 궤도 요소에서 자리로 |
+| `src/birth/orbits.js` | `decode(head, buffer, turnAt)` 묶은 자료를 푼다 · `combine(first, other)` 안쪽 행성만 다른 결과로 바꾼 머리 자료 · `giantRoles(giants)` 결과를 보고 천왕성, 해왕성, 튕겨 나간 행성을 가린다 · `place(o, mean)` 궤도 요소에서 자리로, `onOrbit(o)(mean)` 같은 궤도의 여러 점 · `eccentric(mean, e)` 이심 근점각 |
 | `src/birth/shaders.js`, `gas.js`, `bodies.js`, `moon.js` | 구름·원반·분출류, 태양·행성·궤도선·미행성, 달을 만든 충돌 장면 |
 | `src/birth/text.js`, `ui.js`, `main.js` | 설명과 출처, 조작 화면, 전부 연결. 주소 매개변수 `t`(백만 년)를 주면 그 시각에 멈춘 채 열고, `run`(결과의 번호)만 주면 `rocks` 장부터 재생한다. 결과를 바꿀 때는 페이지를 다시 연다. `window.__birth` |
 

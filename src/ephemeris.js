@@ -1,5 +1,5 @@
 import { AstroTime, GeoMoon, HelioVector, JupiterMoons, KM_PER_AU, RotateVector, RotationAxis, Rotation_EQD_EQJ, Rotation_EQJ_ECL, SiderealTime, Vector } from 'astronomy-engine'
-import { place } from './birth/orbits.js'
+import { onOrbit, place } from './birth/orbits.js'
 import { BODY, MIN_MS } from './bodies.js'
 import { DWARF_TRACKS } from './dwarfs.js'
 import { isPast, myr, secondsLeft } from './past/clock.js'
@@ -72,8 +72,8 @@ export function positionKm(id, ms) {
 // 섭동 때문에 한 바퀴 뒤에 제자리로 오지 않으므로 그 차이를 ms 에서 먼 쪽일수록 많이 나눠 메운다.
 export function orbitPathKm(id, ms, n) {
   if (isPast(ms)) { // 타원 그대로. floor(n/2)번째가 지금 자리다
-    const o = orbitOf(id, ms), out = new Float64Array(3 * n)
-    for (let k = 0; k < n; k++) out.set(toKm(place(o, o.mean + 2 * Math.PI * (k - (n >> 1)) / (n - 1))), 3 * k)
+    const o = orbitOf(id, ms), at = onOrbit(o), out = new Float64Array(3 * n)
+    for (let k = 0; k < n; k++) out.set(toKm(at(o.mean + 2 * Math.PI * (k - (n >> 1)) / (n - 1))), 3 * k)
     return out
   }
   const { orbitDays, orbitYears } = BODY[id], step = (orbitDays ?? orbitYears * 365.25) * DAY / (n - 1), mid = n >> 1

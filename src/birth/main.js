@@ -7,7 +7,7 @@ import { createMoonScene } from './moon.js'
 import { createTimeline } from './timeline.js'
 import { chaptersOf } from './story.js'
 import { createUI } from './ui.js'
-import { combine, decode, giantRoles, place } from './orbits.js'
+import { combine, decode, giantRoles, onOrbit, place } from './orbits.js'
 import { addKeys } from '../keys.js'
 
 const TURN = 1.3 // 1 AU 의 천체가 재생 1초에 도는 보기용 각(라디안)
@@ -169,8 +169,8 @@ function start(first, buffer, run, other, inner) {
     if (early > 0) for (const b of system.disk) {
       if (t > b.stop) continue
       icy++
-      const o = b.at(t)
-      for (let j = 0; j < 6; j++) swarm.put(o, o.mean + (j + (b.id * .618 % 1)) * Math.PI / 3, ICE, early)
+      const o = b.at(t), seat = onOrbit(o)
+      for (let j = 0; j < 6; j++) swarm.put(seat, o.mean + (j + (b.id * .618 % 1)) * Math.PI / 3, ICE, early)
     }
     if (showReal) for (const o of REAL) orbits.put(o, REAL_COLOR, .55 * showReal)
     balls.end(); orbits.end(); swarm.end()

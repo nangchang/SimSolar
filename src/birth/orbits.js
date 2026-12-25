@@ -9,19 +9,24 @@ const before = (times, t) => { // times[k] ≤ t 인 가장 큰 k
   return lo
 }
 
-// 궤도 요소를 태양 중심 자리(AU, 북쪽이 +y 인 화면 좌표)로 바꾼다. mean 은 평균 근점각.
-export function place(o, mean, out = [0, 0, 0]) {
-  const { a, e, inc, node, peri } = o // peri: 승교점에서 근일점까지의 각
+// 케플러 방정식: 평균 근점각 → 이심 근점각. 첫 값이 그냥 mean 이면 e 가 0.97 을 넘을 때 튄다
+export function eccentric(mean, e) {
   let E = mean + e * Math.sin(mean)
-  for (let k = 0; k < 6; k++) E -= (E - e * Math.sin(E) - mean) / (1 - e * Math.cos(E))
-  const x = a * (Math.cos(E) - e), y = a * Math.sqrt(1 - e * e) * Math.sin(E)
-  const cw = Math.cos(peri), sw = Math.sin(peri), u = x * cw - y * sw, v = x * sw + y * cw
-  const cn = Math.cos(node), sn = Math.sin(node), ci = Math.cos(inc)
-  out[0] = u * cn - v * ci * sn
-  out[1] = v * Math.sin(inc)
-  out[2] = -(u * sn + v * ci * cn)
-  return out
+  for (let k = 0, was; k < 6 && E !== was; k++) was = E, E -= (E - e * Math.sin(E) - mean) / (1 - e * Math.cos(E))
+  return E
 }
+// 궤도 요소를 태양 중심 자리(AU, 북쪽이 +y 인 화면 좌표)로 바꾸는 함수. 같은 궤도의 여러 점을 구할 때 방향을 한 번만 구한다. mean 은 평균 근점각.
+export function onOrbit({ a, e, inc, node, peri }) { // peri: 승교점에서 근일점까지의 각
+  const b = a * Math.sqrt(1 - e * e), cw = Math.cos(peri), sw = Math.sin(peri), cn = Math.cos(node), sn = Math.sin(node), ci = Math.cos(inc), si = Math.sin(inc)
+  return (mean, out = [0, 0, 0]) => {
+    const E = eccentric(mean, e), x = a * (Math.cos(E) - e), y = b * Math.sin(E), u = x * cw - y * sw, v = x * sw + y * cw
+    out[0] = u * cn - v * ci * sn
+    out[1] = v * si
+    out[2] = -(u * sn + v * ci * cn)
+    return out
+  }
+}
+export const place = (o, mean, out) => onOrbit(o)(mean, out)
 
 // 천체끼리 스칠 때마다 a 와 e 가 뛴다. 기록 간격이 화면의 한 프레임과 비슷해 그대로 그리면 순간이동하거나 거꾸로 도는 것처럼 보이므로 앞뒤 12개씩 평균한다(a 는 로그로).
 // 끝까지 남는 천체(stays)는 마지막 12개에서 조금씩 마지막 기록으로 옮겨, 그 뒤로 그리는 궤도가 비교표와 같게 한다

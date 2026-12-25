@@ -1,6 +1,6 @@
 // 태양, 자라는 행성, 미행성, 궤도선. 크기도 거리와 같은 눈금(AU 의 제곱근)으로 그리되, 보이도록 태양은 2.5배, 나머지는 6배 키운다.
 import * as THREE from 'three'
-import { place } from './orbits.js'
+import { eccentric } from './orbits.js'
 
 const KM = 149597870.7
 export const sizeOf = earths => 6 * Math.sqrt(earths * 6371 / KM) // 지구반지름 → 화면 거리
@@ -86,9 +86,7 @@ export function createOrbits(max, steps = 128) {
     begin() { n = 0 },
     put(o, c, alpha) { // o: orbits.js 의 궤도 요소
       if (n >= max) return
-      let E = o.mean + o.e * Math.sin(o.mean) // place() 와 같은 첫 값. 그냥 mean 이면 e 가 0.97 을 넘을 때 튄다
-      for (let k = 0; k < 6; k++) E -= (E - o.e * Math.sin(E) - o.mean) / (1 - o.e * Math.cos(E))
-      shape.setXYZW(n, o.a, o.e, o.inc, o.node); turn.setXY(n, o.peri, E); color.setXYZW(n++, c.r, c.g, c.b, alpha)
+      shape.setXYZW(n, o.a, o.e, o.inc, o.node); turn.setXY(n, o.peri, eccentric(o.mean, o.e)); color.setXYZW(n++, c.r, c.g, c.b, alpha)
     },
     end() { g.instanceCount = n; shape.needsUpdate = turn.needsUpdate = color.needsUpdate = true },
   }
@@ -107,9 +105,9 @@ export function createSwarm(max, uniforms) {
   return {
     points,
     begin() { n = 0 },
-    put(o, mean, c, alpha) {
+    put(seat, mean, c, alpha) { // seat: onOrbit() 이 준 함수
       if (n >= max) return
-      squash(place(o, mean, p))
+      squash(seat(mean, p))
       at.setXYZ(n, ...p); tint.setXYZW(n++, c.r, c.g, c.b, alpha)
     },
     end() { g.setDrawRange(0, n); at.needsUpdate = tint.needsUpdate = true },

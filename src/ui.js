@@ -13,7 +13,9 @@ export const RATES = [1, 2, 5, 10, 30, MINUTE, 2 * MINUTE, 5 * MINUTE, 10 * MINU
   DAY, 2 * DAY, 5 * DAY, 10 * DAY, MONTH, 2 * MONTH, 3 * MONTH, 6 * MONTH, YEAR]
 const UNITS = [[YEAR, '년'], [MONTH, '개월'], [DAY, '일'], [HOUR, '시간'], [MINUTE, '분'], [1, '초']]
 
-const num = (v, digits = 2) => v.toLocaleString('ko', { maximumFractionDigits: digits })
+// toLocaleString 은 부를 때마다 형식을 새로 만들어 느리다. 0.1초마다 여러 번 쓰므로 만들어 둔다
+const formats = {}, num = (v, digits = 2) => (formats[digits] ??= new Intl.NumberFormat('ko', { maximumFractionDigits: digits })).format(v)
+const rounded = new Intl.NumberFormat('ko', { maximumSignificantDigits: 2 }), kmText = new Intl.NumberFormat('ko', { maximumSignificantDigits: 6 }), auText = new Intl.NumberFormat('ko', { minimumSignificantDigits: 4, maximumSignificantDigits: 4 })
 const two = v => String(v).padStart(2, '0')
 const clampMs = ms => Math.min(MAX_MS, Math.max(MIN_MS, ms))
 
@@ -388,10 +390,9 @@ export function createUI({ root, state, actions }) {
     if (!e.repeat) togglePlay()
   })
 
-  const digits = { minimumSignificantDigits: 4, maximumSignificantDigits: 4 }
   function distance(row, out, km) {
     row.hidden = !km
-    if (km) out.textContent = `${km.toLocaleString('ko', { maximumSignificantDigits: 6 })} km · ${(km / AU_KM).toLocaleString('ko', digits)} AU`
+    if (km) out.textContent = `${kmText.format(km)} km · ${auText.format(km / AU_KM)} AU`
   }
   function drawFlares(flares, note = '') { // note: 기록을 아직 못 읽은 까닭
     const key = note + flares.map(f => f.startMs + f.label).join()
@@ -458,7 +459,7 @@ export function createUI({ root, state, actions }) {
       el.speedRow.hidden = !info.speedKms
       el.speed.textContent = `${num(info.speedKms)} km/s`
       el.timesRow.hidden = !timesText(sizeTimes)
-      el.times.textContent = b.reachM ? `실제의 약 ${sizeTimes.toLocaleString('ko', { maximumSignificantDigits: 2 })}배` : timesText(sizeTimes)
+      el.times.textContent = b.reachM ? `실제의 약 ${rounded.format(sizeTimes)}배` : timesText(sizeTimes)
       el.frozen.hidden = !flowStill
       el.frozen.textContent = STILL[flowStill] ?? ''
       el.flowNote.hidden = flowStill === 'failed'

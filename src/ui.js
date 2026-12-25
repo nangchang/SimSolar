@@ -437,11 +437,12 @@ export function createUI({ root, state, actions }) {
 
   sync()
   return {
-    update(ms, { info, span, flares, flareNote, failedBands, probesFailed, flowStill, sizeTimes }) {
-      range = span
+    update(ms, extra) {
       const now = performance.now()
       if (now - lastDraw < 100) return
       lastDraw = now
+      const { info, span, flares, flareNote, failedBands, probesFailed, flowStill, sizeTimes } = extra()
+      range = span
       for (const b of probeButtons) b.disabled = probesFailed
       if (drawPast(ms, sizeTimes)) return cover()
       const date = localValue(ms)

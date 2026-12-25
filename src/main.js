@@ -9,7 +9,7 @@ import { agoText } from './past/text.js'
 import { scaledRadii } from './scale.js'
 import { createScene } from './scene.js'
 import { createFlow } from './flow.js'
-import { loadProbes, probeNodes, probeSpan } from './probes.js'
+import { loadProbes, probeNodes, probeSpan, probeState } from './probes.js'
 import { loadFlares } from './flares.js'
 import { createSun } from './sun.js'
 import { createUI, eventRate, spanSide, spanText } from './ui.js'
@@ -233,7 +233,7 @@ let steadyAt = 0 // 보고 있는 구름의 그림이 마지막으로 다 갖춰
 function draw() {
   leaveMissing()
   const ms = state.timeMs, past = isPast(ms), rate = state.playing ? state.rate : 0, id = state.focusId, { reachM, radiusKm, parent } = BODY[id]
-  const now = past ? {} : info(id, ms), host = now.near?.id ?? parent
+  const host = isProbe(id) ? probeState(id, ms)?.near?.id : parent
   let steady = true
   for (const k in flows) { // 보고 있지 않은 행성은 무한대 속도로 넘겨 멈춘 그림으로 둔다(프레임을 내려받지 않는다)
     const full = flows[k].update(Math.max(ms, MIN_MS), !past && (id === k || host === k) ? rate : Infinity) // 옛 시대에는 흐름이 보이지 않는다
@@ -242,12 +242,12 @@ function draw() {
   if (steady) steadyAt = performance.now()
   sun.update(ms)
   view.update(ms)
-  ui?.update(ms, {
-    info: now, span: isProbe(id) ? probeSpan(id) : null, probesFailed, flares: id === 'sun' && !past ? flares.active(ms) : [], flareNote, failedBands: sun.failed,
+  ui?.update(ms, () => ({ // 정보 창은 0.1초마다만 다시 쓰므로 그때만 구한다
+    info: past ? {} : info(id, ms), span: isProbe(id) ? probeSpan(id) : null, probesFailed, flares: id === 'sun' && !past ? flares.active(ms) : [], flareNote, failedBands: sun.failed,
     // 구름이 흐르지 않는 까닭. src/flow.js 의 flowWeight: 1초에 6시간짜리 프레임 6장부터 멈춘 그림
     flowStill: flowFailed[id] ? 'failed' : Math.abs(rate) >= 6 * 6 * 3600 ? 'fast' : performance.now() - steadyAt > 1500 ? (flows[id]?.failing() ? 'retry' : 'late') : '',
     sizeTimes: scaledRadii(state, ms)[id] / (reachM ? reachM / 1000 : radiusKm[0] * (past ? sizeAt(id, myr(ms)) : 1)),
-  })
+  }))
 }
 
 window.__sim = { state, actions, view, flows, sun, flares, draw }

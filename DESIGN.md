@@ -1,17 +1,18 @@
 # 태양계 시뮬레이터 설계
 
-브라우저 앱(Vite + three.js, 서버 없음). 천체의 위치와 자전은 브라우저에서 실시간으로 계산한다. 명왕성을 뺀 왜소행성과 탐사선의 위치는 JPL Horizons에서 받아 둔 궤적을 읽는다. 목성·토성의 대기 흐름과 태양 자기력선은 이 Mac에서 미리 계산하고, 브라우저는 그 결과를 재생한다. 원자료 설명은 [reference/README.md](reference/README.md)에 있다.
+브라우저 앱(Vite + three.js, 서버 없음). 천체의 위치와 자전은 브라우저에서 실시간으로 계산한다. 명왕성을 뺀 왜소행성과 탐사선의 위치는 JPL Horizons에서 받아 둔 궤적을 읽는다. 목성·토성의 대기 흐름과 태양 자기력선은 이 Mac에서 미리 계산하고, 브라우저는 그 결과를 재생한다. 1900년보다 앞의 45억 년은 논문의 가설을 이어 그린 재구성이다(`src/past/`). 원자료 설명은 [reference/README.md](reference/README.md)에 있다.
 
 ## 지켜야 할 원칙
 
 1. **모든 화면은 시각(`timeMs`)만의 함수다.** 프레임마다 쌓이는 상태를 두지 않는다. 날짜를 건너뛰든, 거꾸로 돌리든, 그 시각까지 재생하든 같은 그림이 나와야 한다. 예외는 카메라 조작(다가온 천체를 비켜서며 돌아간 방향도 남는다)과, 재생 속도에 따라 정해지는 것(너무 빠르면 흐름을 멈춘 그림으로 바꾸고, 태양 표면과 고리의 빠른 떨림을 잔잔하게 한다)뿐이다.
-2. 관측값과 만들어 낸 값을 화면에서 구별한다(예: 플레어의 "GOES 기록"과 "통계로 생성", 탐사선의 추적 자료와 예측, 상상으로 그린 표면).
+2. 관측값과 만들어 낸 값을 화면에서 구별한다(예: 플레어의 "GOES 기록"과 "통계로 생성", 탐사선의 추적 자료와 예측, 상상으로 그린 표면). 시간 막대 곁에는 지금 보는 것이 **실제 위치**, **이론**, **가설** 가운데 무엇인지 늘 나온다.
 3. `assets/`, `reference/`는 원본이라 고치지 않는다. 앱이 쓰는 파일은 `tools/`의 스크립트가 `public/`에 만든다. 예외는 궤도·궤적 자료다. 원본이 저장소에 없어 `tools/prepare_orbits.py`가 JPL Horizons에서 받아 `public/probes/`와 `src/dwarfs.js`에 쓴다.
 4. 경도 이동, 상하 반전, 위도 종류 변환은 전부 `tools/`에서 끝낸다. 앱 코드에는 천체별 방향 예외를 두지 않는다.
 
 ## 시간과 좌표
 
-- `ms`: UTC 기준 epoch 밀리초(number). 범위는 1900-01-01~2100-01-01.
+- `ms`: UTC 기준 epoch 밀리초(number). 실제 위치의 범위는 1900-01-01~2100-01-01(`MIN_MS`~`MAX_MS`)이다.
+- **옛 시대**: `ms < MIN_MS`. 45억 6747만 년 전(`START_MS`)까지다. 이때는 `t`(첫 고체가 굳은 뒤 백만 년)로 바꾸어 쓴다(`myr`, `toMs`). 그만큼 먼 `ms`의 가장 작은 간격은 16초이고, `Date`와 Astronomy Engine에는 넘기지 않는다.
 - **화면 좌표(scene)**: 황도 J2000 (x, y, z) → three.js `(x, z, −y)`. 북쪽이 +y. 단위는 1,000km.
 - **천체 고정 좌표(spin)**: +y 북극, +x 경도 0°(본초자오선), −z 동경 90°. 단위는 적도 반지름 1. 경도는 항상 동경(+). 태양의 경도는 카링턴 경도다. 하우메아는 세 축이 달라 +x가 긴 축, z가 중간 축이다. 탐사선은 +y가 주 안테나(파커는 방열판)이고 단위는 100km다.
 - 정밀도: 위치는 JS의 배정도로 계산하고, 초점 천체의 위치를 뺀 값만 three.js에 넣는다. 셰이더에서 월드 좌표를 쓰지 않는다.
@@ -83,13 +84,14 @@
 - 탐사선은 배율과 상관없이 늘 반지름 100km로 그린다. 실제의 약 6,700~48,000배다.
 - 커진 천체 속으로 탐사선이 들어가지 않게 바깥으로 민다. 천체 곁에서는 거리 압축을 되돌려 위성과 같은 식으로 놓고, 멀어질수록 줄여 껍질의 경계에서 0이 되게 한다. 행성의 껍질은 겹치지 않아 한 번에 한 행성만 민다.
 - 배율이 크면 행성 곁의 궤도가 한 원으로 눌리고, 예전에 행성을 지나온 길도 그 자리에서 갈고리처럼 휜다. 그래서 사건 단추는 배율을 100 이하로 낮추고, 10을 넘으면 정보 창에 그렇게 적는다(10 이하에서는 휜 것이 눈에 띄지 않는다).
+- 옛 시대에는 이웃 행성과의 한계를 그 시각의 궤도로 다시 구한다. 1900년에 지금의 값과 같아진다.
 - 알려진 한계: 목성의 껍질이 세레스 궤도까지 덮어, 세레스 바로 곁을 지나는 탐사선을 넣으면 자리가 어긋난다. 지금의 8대는 해당하지 않는다.
 
 ## 모듈
 
 | 파일 | 내보내는 것 |
 |---|---|
-| `src/bodies.js` | `BODIES`(왜소행성은 `kind: 'dwarf'`) · `PROBES` 탐사선 표(`kind: 'probe'`, 모형, 질량, 사건, 대표 장면). 자료가 있는 기간에만 위치가 있어 따로 둔다 · `BODY` 둘을 합친 것 · `RING_KM`, `MIN_MS`, `MAX_MS` |
+| `src/bodies.js` | `BODIES`(왜소행성은 `kind: 'dwarf'`) · `PROBES` 탐사선 표(`kind: 'probe'`, 모형, 질량, 사건, 대표 장면). 자료가 있는 기간에만 위치가 있어 따로 둔다 · `GONE` 옛 시대에만 있던 천체(`kind: 'gone'`) · `BODY` 셋을 합친 것 · `RING_KM`, `MIN_MS`, `MAX_MS` |
 | `src/geo.js` | `latLonToVec`, `createBodyGeometry` |
 | `src/patch.js` | `addPatch(material, key, fn)`: `MeshStandardMaterial` 셰이더를 함께 고치는 방법 |
 | `src/state.js` | `createState`, `DEFAULTS` · `hasFlow(id)` · `boostRate(state)` 표면 시점으로 목성·토성에 들어갈 때 속도를 6시간/초로 올리고 나올 때 되돌린다. `timeMs`와 `covered`(패널이 가린 자리)는 알림 없이 직접 고친다 |
@@ -97,7 +99,7 @@
 | `src/dwarfs.js` | `DWARF_TRACKS`. 만들어진 파일이라 손으로 고치지 않는다 |
 | `src/track.js` | `trackAt(times, states, first, count, tt)` → `[x, y, z, vx, vy, vz]` 또는 기간 밖이면 `null` · `unpackGrid`, `unpackTracks` |
 | `src/probes.js` | `loadProbes(baseUrl)` · `probeSpan(id)` `{ startMs, endMs, forecastMs }` · `probeState(id, ms)` `{ pos, vel, near }`. 둘 다 자료가 없으면 `null` · 시험용 `useProbes` · 궤적선용 `probeHost`, `probeNodes`, `smooth`, `toMs` |
-| `src/scale.js` | `scaledRadii(opts)` → `{ id: 적도 반지름 km }` · `scaledPositionKm(id, ms, opts)` 태양 중심 · `scaleRelative(id, vecKm, opts)` 궤도선용. `opts = { sizeScale, distPower }` · `scaleProbe(p, rel, opts)` 탐사선 밀어내기. `scaledPositionKm`도 탐사선이 기간 밖이면 `null` · `keepSunView(d, a, b)` 배율을 바꾼 뒤 태양을 보는 거리 |
+| `src/scale.js` | `scaledRadii(opts, ms)` → `{ id: 적도 반지름 km }` · `scaledPositionKm(id, ms, opts)` 태양 중심 · `scaleRelative(id, vecKm, opts, ms)` 궤도선용. `opts = { sizeScale, distPower }` · `scaleProbe(p, rel, opts)` 탐사선 밀어내기. `scaledPositionKm`도 탐사선이 기간 밖이면 `null` · `keepSunView(d, a, b)` 배율을 바꾼 뒤 태양을 보는 거리 |
 | `src/trail.js` | `createTrail()` → `(id, ms, opts)` → `{ count, points, alpha }` 또는 `null`. 초점을 둔 탐사선이 지나온 길과 갈 길 |
 | `src/craft.js` | `createCraft({ renderer, scene, camera, baseUrl })` → `async (이름)` → 탐사선 모형. 못 받으면 다음에 고를 때 다시 받는다 |
 | `src/flight.js` | 카메라가 날아가는 길. `flightAt`, `turnTo`, `unwrap` · `gaze`, `carry` 같은 천체 둘레를 돌 때 천체를 가운데에 두는 자세 · `clearLift(…)` 다른 천체를 비켜 갈 각도 · `dodge(eye, bodies, flying)` 다가오는 천체를 비켜선 눈의 자리 · `hidden(eye, bodies)` 앞이 가렸는가 · `beside(…)` 곁의 행성이 뒤에 함께 보이게 탐사선을 볼 방향 |
@@ -108,9 +110,19 @@
 | `src/flares.js` | `loadFlares(baseUrl)` → `{ active(ms), next(ms, dir, minFlux, seen) }`. 원소: `{ startMs, peakMs, endMs, label, flux, lat, lon(카링턴), hasLocation, source: 'GOES' \| '통계', level(0~1) }`. `next`는 위치 기록이 없는 플레어도 시간순으로 준다. `seen`(방금 찾아간 플레어의 최대 시각)을 주면 재생하면서 이전·다음을 눌러도 같은 플레어에 갇히지 않는다 · `mapAges(ms, epochMs)` 태양 지도를 차등 회전으로 얼마나 밀어 읽을지 · `flareLabel`, `flareLevel`, `buildFlares` |
 | `src/sun.js` | `createSun({ renderer, spin, mesh, state, flares, baseUrl })` → `{ ready, update(ms), failed }`. 지금 보는 파장의 지도를 먼저, 나머지와 고리를 그 뒤에 따로따로 받아 붙인다. 고른 파장을 아직 받는 중이면 앞의 파장을 그대로 보여 준다. `failed`는 못 받은 파장의 `Set` |
 | `src/ui.js` | `createUI({ root, state, actions })` → `{ update(ms, extra), notify(text) }`. `extra = { info, span, probesFailed, flares, flareNote, failedBands, flowStill, sizeTimes }` · 시간 속도와 숫자 표기, 탐사선 기간과 안내문 함수들 |
-| `src/main.js` | 전부 연결. 주소 매개변수 `t`(ISO 시각), `focus`, `view`, `rate`, `size`, `dist`, `band`, `ui=0`. 준비되면(탐사선에 초점이 있으면 그 모형까지) `window.__ready = true`, `window.__sim = { state, … }`. 천체로 갈 때는 `actions.focus(id)`를 쓴다. `state`의 `focusId`만 바꾸면 모형을 받지 않는다. 잘못된 값과 빈 값은 버린다. `rate=0`은 멈춘 채로 연다 |
+| `src/main.js` | 전부 연결. 주소 매개변수 `t`(ISO 시각), `past`(백만 년. `t`보다 먼저다), `focus`, `view`, `rate`, `size`, `dist`, `band`, `ui=0`. 준비되면(탐사선에 초점이 있으면 그 모형까지) `window.__ready = true`, `window.__sim = { state, … }`. 천체로 갈 때는 `actions.focus(id)`를 쓴다. `state`의 `focusId`만 바꾸면 모형을 받지 않는다. 잘못된 값과 빈 값은 버린다. `rate=0`은 멈춘 채로 연다 |
 
-탄생 모드(`birth.html`)는 본 화면과 다른 페이지다. `src/style.css`와 키보드 조작(`src/keys.js`)만 함께 쓴다.
+옛 시대. `src/ephemeris.js`와 `src/scale.js`가 `ms`를 보고 여기로 넘어오므로, 부르는 쪽은 시대를 가리지 않아도 된다. 다만 `info`, `velocityKms`, `subsolarLonLat`, `sunL0`은 1900년 뒤에만 맞고, `scaledRadii`와 `scaleRelative`는 `ms`를 주지 않으면 1900년의 값을 준다. 아직 없거나 사라진 천체의 위치는 `null`이다.
+
+| 파일 | 내보내는 것 |
+|---|---|
+| `src/past/clock.js` | `myr(ms)`, `toMs(t)`, `isPast(ms)` · `line` 장마다 흐르는 빠르기가 다른 시간 막대 · `advance(ms, 초, 배속)` 재생 · `secondsAt(t)` 막대의 처음부터 재생에 걸리는 초 · `IMPACT`, `SHAKE` |
+| `src/past/history.js` | 천체마다 생긴 때와 궤도가 옮겨 간 표(`HISTORY`) · `exists(id, t)`, `bornAt(id)` · `pastOrbit(id, t, end)` 그때의 궤도 요소(`end`는 1900년의 접촉 궤도) · `massAt`, `sizeAt` 지금에 대한 비 |
+| `src/past/look.js` | `createLook(id, material)` → `(t 또는 null) => void`. 옛 표면을 덮는 셰이더 조각이고, `null`이면 지금 화면과 화소까지 같다 |
+| `src/past/stage.js` | 구름, 원반, 미행성, 충돌의 파편. 옛 시대에 처음 들어갈 때 만든다 |
+| `src/past/text.js` | 장과 천체마다의 설명(`STORY`, `CLAIMS`)과 근거의 종류 · `sureAt(t)` 실제 위치, 이론, 가설 |
+
+탄생 모드(`birth.html`)는 본 화면과 다른 페이지다. `src/style.css`와 `src/keys.js`, 그리고 `src/birth/`에서 `main.js`, `story.js`, `text.js`를 뺀 모두를 본 화면과 함께 쓴다. 고치면 두 화면을 모두 본다.
 
 | 파일 | 내보내는 것 |
 |---|---|
@@ -118,7 +130,7 @@
 | `src/birth/timeline.js` | `createTimeline(chapters)` → 막대의 자리(0~1)와 시각을 오간다 |
 | `src/birth/model.js` | 구름, 태양, 원반, 거대 행성의 성장. 모두 시각만의 함수다 |
 | `src/birth/orbits.js` | `decode(head, buffer, turnAt)` 묶은 자료를 푼다 · `giantRoles(giants)` 결과를 보고 천왕성, 해왕성, 튕겨 나간 행성을 가린다 · `place(o, mean)` 궤도 요소에서 자리로 |
-| `src/birth/shaders.js`, `bodies.js`, `moon.js` | 구름·원반·분출류, 태양·행성·궤도선·미행성, 달을 만든 충돌 장면 |
+| `src/birth/shaders.js`, `gas.js`, `bodies.js`, `moon.js` | 구름·원반·분출류, 태양·행성·궤도선·미행성, 달을 만든 충돌 장면 |
 | `src/birth/text.js`, `ui.js`, `main.js` | 설명과 출처, 조작 화면, 전부 연결. 주소 매개변수 `t`(백만 년)를 주면 그 시각에 멈춘 채 연다. `window.__birth` |
 
 ## 받기와 그리기
@@ -145,6 +157,10 @@
 - 태양: 표면과 고리는 2025년 3월(카링턴 회전 2295) 관측 지도에서 만들었다. 다른 날짜에도 같은 지도를 쓴다. 표면 무늬의 차등 회전은 10일마다 되감는다(`mapAges`). 몇 년씩 쌓으면 무늬가 실처럼 늘어난다. 플레어의 시각, 세기, 위치는 1995-01-03~2026-12-13에는 GOES 기록이고 그 밖에는 통계로 만든다. 기록에 위치가 없는 플레어는 임의의 자리에 그리고 화면에 그렇게 적는다.
 - 왜소행성: 하우메아·마케마케·에리스의 무늬는 상상도다. 마케마케의 자전축, 하우메아의 회전 방향, 에리스의 적도면은 가정이다. 하우메아의 자전 위상은 먼 날짜일수록 틀린다. 하우메아의 고리와 카론을 뺀 위성은 그리지 않는다. 근거는 [reference/README.md](reference/README.md) 15번에 있다.
 - 탐사선: `forecast` 뒤의 궤적은 예측이나 계획이다. 보이저 1호의 1981년 이전, 2호의 1989-08-29 이전은 JPL이 대략이라고 밝힌 궤적이다. 자세는 기록이 아니라 안테나가 지구를(파커는 방열판이 태양을) 보게 세운 것이다. 카시니는 하위헌스가 떨어진 뒤에도 붙은 모습 그대로다.
+- 옛 시대: 논문의 가설과 계산에서 고른 몇 점을 재생 시간에 대한 매끄러운 곡선으로 이었다. 중력을 풀지 않으므로 행성끼리 끌어당기지 않는다. 궤도 위의 자리는 아무도 모르는 값이라, 보기 좋은 빠르기로 돌리되 1900년에 실제 자리에 오게 했다. 궤도와 자전축의 방향은 1900년의 것이고, 이심률과 기울기가 수만 년마다 오르내리는 것은 그리지 않는다. 1900년에는 자리, 자세, 크기, 궤도선이 모두 이어진다(`test/past.test.js`).
+  - 표의 마지막 줄은 늘 값을 비운다. 값을 적으면 1900년에 자리가 끊긴다.
+  - 탐사선, 사건, 플레어, 태양의 자외선 파장, 구름의 흐름, 날짜 칸은 옛 시대에 쓰지 않는다. 탐사선을 고르면 그 대표 장면으로 간다.
+  - 탄생 모드와 숫자가 다르다. 그쪽은 직접 돌린 중력 계산 하나를 그대로 보여 주고, 이쪽은 발표된 값을 따라 지금의 태양계에 닿는다.
 - 탄생 모드: 화면은 막대의 자리만의 함수다(카메라는 사용자가 돌린다). 구름, 원반, 행성의 성장은 식이고, 기체가 걷힌 뒤는 미리 돌린 중력 계산이다(안쪽 행성은 1억 년, 거대 행성과 바깥 미행성은 행성을 잃고 4000만 년 뒤까지). 그 뒤로는 마지막 궤도에 머문다. 거대 행성과 지구형 행성은 따로 계산하고, 안쪽 계산에 목성과 토성의 기록을 넣어 불안정이 같은 때에 미치게 했다. 거꾸로 안쪽이 거대 행성에 주는 힘은 없다. 토성 바깥의 행성은 안쪽 계산에 넣지 않았다.
   - 혼돈계라 `tools/birth/`를 다시 돌려도 다른 기계에서는 같은 결과가 나오지 않는다. 고른 결과는 `public/birth/`에 있다. 끝 궤도를 실제에 맞추어 고치지 않고, 화면에서 실제 궤도와 나란히 보인다.
   - 기체 속의 이동은 그리지 않는다. 거대 행성은 처음부터 공명 배열의 자리에서 자란다. 그랜드 택 같은 가설은 넣지 않았다.

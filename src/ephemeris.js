@@ -1,6 +1,9 @@
 import { AstroTime, GeoMoon, HelioVector, JupiterMoons, KM_PER_AU, RotateVector, RotationAxis, Rotation_EQD_EQJ, Rotation_EQJ_ECL, SiderealTime, Vector } from 'astronomy-engine'
-import { BODY } from './bodies.js'
+import { place } from './birth/orbits.js'
+import { BODY, MIN_MS } from './bodies.js'
 import { DWARF_TRACKS } from './dwarfs.js'
+import { isPast, myr, secondsLeft } from './past/clock.js'
+import { G, LEAVE, LOCKED, anomaly, elements, exists, leavingKm, pastOrbit, theiaKm, toKm } from './past/history.js'
 import { probeState } from './probes.js'
 import { trackAt, unpackGrid } from './track.js'
 
@@ -37,18 +40,42 @@ function rawRelative(id, ms) {
   return ecl(v).map(x => x * KM_PER_AU)
 }
 const engineName = id => id[0].toUpperCase() + id.slice(1)
-const relative = memo(rawRelative)
-export const relativeKm = (id, ms) => [...relative(id, ms)]
-// 탐사선은 자료를 받기 전이거나 기간 밖이면 null. 받은 뒤에 나타나야 하므로 null 을 기억해 두지 않는다.
+// 1900년보다 앞(옛 시대)은 src/past/ 의 재구성이다. 그때의 요소는 1900년의 접촉 궤도로 끝나므로 이 순간 자리가 이어진다.
+const ends = {}
+const end = id => ends[id] ??= elements(rawRelative(id, MIN_MS), velocityKms(id, MIN_MS), G * (BODY[BODY[id].parent].mass + (BODY[id].mass ?? 0)))
+// 옛 시대의 궤도 요소 { a(km), e, inc, node, peri, mean }. ms 가 1900년이면 끝의 요소다.
+export const orbitOf = memo((id, ms) => pastOrbit(id, myr(ms), BODY[id].kind !== 'gone' && end(id)))
+function pastRelative(id, ms) {
+  const t = myr(ms)
+  if (!exists(id, t)) return null
+  if (id === 'sun') return [0, 0, 0]
+  if (id === 'theia') return theiaKm(t)
+  if (id === 'lost' && t > LEAVE) return leavingKm(t)
+  const o = orbitOf(id, ms)
+  return toKm(place(o, o.mean))
+}
+// 옛 시대에 1900년의 자세에서 북극 둘레로 더 돈 각. 한쪽 면만 보이는 위성(과 명왕성)은 궤도를 따라 돌고, 나머지는 보기용이다.
+function pastTurn(id, ms) {
+  const k = id === 'pluto' ? 'charon' : id
+  return LOCKED.has(k) ? anomaly(orbitOf(k, ms)) - anomaly(end(k)) : -0.4 * secondsLeft(ms) * Math.sign(BODY[id].rotationDays)
+}
+const relative = memo((id, ms) => isPast(ms) ? pastRelative(id, ms) : BODY[id].kind === 'gone' ? null : rawRelative(id, ms))
+export const relativeKm = (id, ms) => relative(id, ms) && [...relative(id, ms)]
+// 탐사선은 자료를 받기 전이거나 기간 밖이면 null. 받은 뒤에 나타나야 하므로 null 을 기억해 두지 않는다. 옛 시대에 아직 없거나 사라진 천체도 null 이다.
 export function positionKm(id, ms) {
-  if (isProbe(id)) return probeState(id, ms)?.pos ?? null
+  if (isProbe(id)) return isPast(ms) ? null : probeState(id, ms)?.pos ?? null
   const { parent } = BODY[id], r = relativeKm(id, ms)
-  return parent ? r.map((x, i) => x + relative(parent, ms)[i]) : r
+  return r && parent ? r.map((x, i) => x + relative(parent, ms)[i]) : r
 }
 
 // 처음과 끝이 만나고 floor(n/2)번째 점이 정확히 ms 의 위치인 한 공전.
 // 섭동 때문에 한 바퀴 뒤에 제자리로 오지 않으므로 그 차이를 ms 에서 먼 쪽일수록 많이 나눠 메운다.
 export function orbitPathKm(id, ms, n) {
+  if (isPast(ms)) { // 타원 그대로. floor(n/2)번째가 지금 자리다
+    const o = orbitOf(id, ms), out = new Float64Array(3 * n)
+    for (let k = 0; k < n; k++) out.set(toKm(place(o, o.mean + 2 * Math.PI * (k - (n >> 1)) / (n - 1))), 3 * k)
+    return out
+  }
   const { orbitDays, orbitYears } = BODY[id], step = (orbitDays ?? orbitYears * 365.25) * DAY / (n - 1), mid = n >> 1
   const out = new Float64Array(3 * n)
   for (let k = 0; k < n; k++) out.set(rawRelative(id, ms + (k - mid) * step), 3 * k)
@@ -130,6 +157,12 @@ function probeAxes(id, ms) {
 
 const toScene = ([x, y, z]) => [x, z, -y]
 export function orientation(id, ms) {
+  if (isPast(ms)) { // 자전축은 1900년의 것이고, 도는 각만 보기용이다
+    if (isProbe(id)) return null
+    if (BODY[id].kind === 'gone') return [0, 0, 0, 1]
+    const [x, y, z, w] = orientation(id, MIN_MS), a = pastTurn(id, ms) / 2, s = Math.sin(a), c = Math.cos(a)
+    return [x * c - z * s, y * c + w * s, z * c + x * s, w * c - y * s] // 오른쪽에 +y 둘레의 회전을 곱한다
+  }
   const pair = isProbe(id) ? probeAxes(id, ms) : axes(id, ms)
   if (!pair) return null
   const [x, y] = pair.map(toScene), z = cross(x, y) // 행렬의 열

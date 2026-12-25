@@ -1,4 +1,9 @@
-import { BODIES, BODY, MIN_MS, MAX_MS, PROBES } from './bodies.js'
+import { BODIES, BODY, GONE, MIN_MS, MAX_MS, PROBES } from './bodies.js'
+import { ageText, KIND, sinceText } from './birth/ui.js'
+import { orbitOf } from './ephemeris.js'
+import { IMPACT, isPast, line, myr, toMs } from './past/clock.js'
+import { bornAt, exists } from './past/history.js'
+import { CLAIMS, COMMON, STORY, SURE, agoText, factsAt, flowText, sureAt } from './past/text.js'
 import { hasFlow } from './state.js'
 
 const AU_KM = 149597870.7, X = 1e-4, M = 1e-5 // 플레어 등급의 최소 세기(W/m²)
@@ -143,6 +148,18 @@ const CREDITS = `
 <li>하우메아: ${link('https://arxiv.org/abs/2006.03113', 'Ortiz 외, 2017')}, 질량은 ${link('https://arxiv.org/abs/2403.12782', 'Proudfoot 외, 2024')}, 자전 주기는 Lellouch 외, 2010. 마케마케: ${link('https://arxiv.org/abs/1304.1041', 'Brown, 2013')}, ${link('https://arxiv.org/abs/1904.03679', 'Hromakina 외, 2019')}. 에리스: ${link('https://arxiv.org/abs/2009.13733', 'Holler 외, 2021')}, 반지름은 Sicardy 외, 2011</li>
 <li>${link('https://nssdc.gsfc.nasa.gov/planetary/factsheet/sunfact.html', '태양')}, ${link('https://nssdc.gsfc.nasa.gov/planetary/factsheet/moonfact.html', '달')}, ${link('https://nssdc.gsfc.nasa.gov/planetary/factsheet/satringfact.html', '토성 고리')} 수치: NASA NSSDC</li>
 </ul>
+<h3>옛 시대(1900년보다 앞)</h3>
+<p>논문의 가설과 계산에서 고른 값을 이어 만든 재구성이며, 이 앱이 계산한 시뮬레이션이 아닙니다. 논문이 서로 다를 때는 하나를 골랐습니다.</p>
+<ul>
+<li>거대 행성의 이동: ${link('https://arxiv.org/abs/1807.06647', 'Nesvorný, 2018')}의 그림 3에서 눈금으로 읽은 값, ${link('https://arxiv.org/abs/1208.2957', 'Nesvorný·Morbidelli, 2012')}. 지금 궤도까지의 끝부분은 이은 것입니다. 부푼 목성: ${link('https://arxiv.org/abs/2505.12652', 'Batygin·Adams, 2025')}</li>
+<li>수성에서 화성까지: ${link('https://arxiv.org/abs/0908.0743', 'Hansen, 2009')}, ${link('https://arxiv.org/abs/2404.17259', 'Woo 외, 2024')}, ${link('https://arxiv.org/abs/2102.06173', 'Lammer 외, 2021')}</li>
+<li>달의 거리: ${link('https://arxiv.org/abs/2207.00438', 'Farhat 외, 2022')}. 충돌 뒤의 지구: ${link('https://doi.org/10.1007/s11214-007-9225-z', 'Zahnle 외, 2007')}</li>
+<li>목성의 위성: ${link('https://arxiv.org/abs/0812.4995', 'Canup·Ward, 2009')}, ${link('https://arxiv.org/abs/2005.08330', 'Batygin·Morbidelli, 2020')}. 표면의 나이: ${link('https://doi.org/10.3847/PSJ/ad29f4', 'Bottke 외, 2024')}, ${link('https://arxiv.org/abs/2307.15670', 'Nesvorný 외, 2023')}</li>
+<li>왜소행성: ${link('https://arxiv.org/abs/2011.14030', 'McKinnon 외, 2020')}, ${link('https://arxiv.org/abs/1504.06021', 'Nesvorný, 2015')}, 세레스는 ${link('https://arxiv.org/abs/1707.01234', 'Raymond·Izidoro, 2017')}. 카론: ${link('https://arxiv.org/abs/2107.08126', 'Canup 외, 2021')}, ${link('https://arxiv.org/abs/1402.0625', 'Cheng 외, 2014')}</li>
+<li>토성 고리의 나이: ${link('https://doi.org/10.1126/sciadv.adf8537', 'Kempf 외, 2023')}, ${link('https://dspace.mit.edu/handle/1721.1/148216', 'Wisdom 외, 2022')}, 반론은 ${link('https://doi.org/10.1038/s41561-024-01598-9', 'Hyodo 외, 2024')}</li>
+<li>지구와 화성의 옛 표면: ${link('https://doi.org/10.1126/sciadv.1600983', 'Hoffman 외, 2017')}, ${link('https://doi.org/10.1073/pnas.2105746118', 'Chowdhury 외, 2021')}, ${link('https://doi.org/10.1038/s41586-018-0131-1', 'Bindeman 외, 2018')}, ${link('https://zenodo.org/records/1258929', 'Carr·Head, 2010')}</li>
+<li>젊은 태양: ${link('https://arxiv.org/abs/1503.04107', 'Baraffe 외, 2015')}, ${link('https://arxiv.org/abs/0712.1763', 'Güdel, 2007')}. 궤도를 되짚을 수 있는 한계: ${link('https://arxiv.org/abs/1103.1084', 'Laskar 외, 2011')}</li>
+</ul>
 <h3>소프트웨어</h3>
 <ul>
 <li>${link('https://threejs.org', 'three.js')}: MIT, © 2010–2026 three.js authors</li>
@@ -159,12 +176,14 @@ const bodyItem = b => {
   return `<li><button type="button" data-body="${b.id}"><i style="background:${b.color}"></i>${b.name}</button>${moons.length ? `<ul>${moons.map(bodyItem).join('')}</ul>` : ''}</li>`
 }
 const bodyList = list => `<ul>${list.map(bodyItem).join('')}</ul>`
+const ERAS = line.parts.filter(p => p.name)
+const timesText = k => k < 1.05 ? '' : `실제의 ${num(k, k < 10 ? 1 : 0)}배`
 const rowsHtml = rows => rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')
 const HTML = `
 <div class="cols">
   <div class="side"><details class="panel list"><summary><h2>천체</h2></summary>
     <nav class="body" aria-label="천체 고르기"><button type="button" data-el="overview">태양계 전체 보기</button><a class="go" href="birth.html">태양계의 탄생 보기</a>${bodyList(BODIES.filter(b => !b.kind && (!b.parent || b.parent === 'sun')))}
-      <h3>왜소행성</h3>${bodyList(BODIES.filter(b => b.kind === 'dwarf'))}<h3>탐사선</h3>${bodyList(PROBES)}</nav></details>
+      <h3>왜소행성</h3>${bodyList(BODIES.filter(b => b.kind === 'dwarf'))}<h3>탐사선</h3>${bodyList(PROBES)}<h3>가설 속 천체</h3>${bodyList(GONE)}</nav></details>
     <details class="panel view"><summary><h2>보기 설정</h2></summary><div class="body">
       <div class="pair"><button type="button" data-preset="1,1">실제 비율</button><button type="button" data-preset="600,0.5">보기 좋게</button></div>
       <label class="slider"><span>천체 크기 <b data-el="sizeText"></b></span><input type="range" min="0" max="100" data-el="size"></label>
@@ -177,6 +196,8 @@ const HTML = `
   </div>
   <div class="side">
     <details class="panel info"><summary><h2><span data-el="name"></span> 정보</h2></summary><div class="body">
+      <div data-el="old"><dl data-el="then"></dl><div data-el="claims"></div></div>
+      <div data-el="present">
       <dl data-el="facts"></dl>
       <dl>
         <div data-el="sunRow"><dt>태양까지</dt><dd data-el="sunDist"></dd></div>
@@ -201,15 +222,24 @@ const HTML = `
         <ul class="flares" data-el="flares"></ul>
         <p class="hint">등급은 NOAA가 위성끼리 맞춘 새 값이라 당시 발표와 다를 수 있습니다.</p>
       </div>
+      </div>
     </div></details>
   </div>
 </div>
-<section class="panel bar" aria-label="시간 조절">
-  <div class="when"><input type="datetime-local" step="1" data-el="date" aria-label="날짜와 시각(현지 시각)"><button type="button" data-el="now">지금</button>
-    <small><span>현지 시각 <span data-el="zone"></span></span><span data-el="utc"></span></small></div>
+<section class="panel dock" aria-label="시간 조절">
+<div class="eras">
+  <select data-el="era" aria-label="시대 고르기">${ERAS.map((p, k) => `<option value="${k}">${p.name}</option>`).join('')}<option value="now">지금의 태양계</option></select>
+  <div class="track">${ERAS.slice(1).map(p => `<i style="left:calc(8px + (100% - 16px) * ${p.s0.toFixed(5)})"></i>`).join('')}<input type="range" min="0" max="10000" step="10" data-el="ages" aria-label="46억 년의 시간"></div>
+  <span class="sure" data-el="sure"></span>
+</div>
+<div class="bar">
+  <div class="when"><input type="datetime-local" step="1" data-el="date" aria-label="날짜와 시각(현지 시각)"><p class="age" data-el="age"></p><button type="button" data-el="now">지금</button>
+    <small><span data-el="local"></span><span data-el="utc"></span></small></div>
   <div class="play"><button type="button" data-el="reverse">거꾸로</button><button type="button" class="round" data-el="play"><svg viewBox="0 0 20 20" aria-hidden="true"><path/></svg></button></div>
-  <label class="slider"><span>시간 속도 <b data-el="rateText"></b></span><input type="range" min="0" max="${RATES.length - 1}" data-el="rate"></label>
+  <label class="slider" data-el="rateBox"><span>시간 속도 <b data-el="rateText"></b></span><input type="range" min="0" max="${RATES.length - 1}" data-el="rate"></label>
+  <label class="slider" data-el="paceBox"><span>시간 속도 <b data-el="paceText"></b></span><input type="range" min="-2" max="2" data-el="pace" aria-label="시간 속도"></label>
   <button type="button" class="plain" data-el="credits">자료 출처</button>
+</div>
 </section>
 <p class="notice" role="status" data-el="notice"></p>
 <dialog aria-labelledby="credits-title" closedby="any"><form method="dialog"><h2 id="credits-title">자료 출처</h2><button>닫기</button></form>${CREDITS}</dialog>`
@@ -244,7 +274,7 @@ export function createUI({ root, state, actions }) {
   }
   for (const p of panels) p.querySelector('summary').addEventListener('click', () => { if (!el.notice.textContent) makeRoom(false) })
   // 이름표와 전체 보기 구도가 패널을 비켜 가게 자리를 알린다
-  const cover = () => { state.covered = all(narrow.matches ? '.bar, .cols, .cols details[open] .body' : '.panel').map(e => e.getBoundingClientRect()) }
+  const cover = () => { state.covered = all(narrow.matches ? '.dock, .cols, .cols details[open] .body' : '.panel').map(e => e.getBoundingClientRect()) }
   // 서랍은 고른 천체를 가리므로 닫는다. 안에 있던 초점은 서랍의 이름으로 옮긴다.
   const closeSheet = e => {
     const sheet = narrow.matches && e.currentTarget.closest('details')
@@ -277,6 +307,8 @@ export function createUI({ root, state, actions }) {
     el.orbits.checked = s.showOrbits
     el.labels.checked = s.showLabels
     el.surface.checked = s.view === 'surface'
+    el.pace.value = Math.log2(s.pace)
+    el.pace.setAttribute('aria-valuetext', `${s.pace}배`)
     set(el.rate, rateToStep(s.rate), rateLabel(s.rate), el.rateText)
     el.reverse.setAttribute('aria-pressed', s.rate < 0)
     el.play.setAttribute('aria-label', s.playing ? '일시정지' : '재생')
@@ -302,10 +334,16 @@ export function createUI({ root, state, actions }) {
   const sign = () => state.rate < 0 ? -1 : 1
   el.surface.onchange = () => state.set({ view: el.surface.checked ? 'surface' : 'free' })
   el.rate.oninput = () => state.set({ rate: sign() * RATES[el.rate.value] })
+  el.pace.oninput = () => state.set({ pace: 2 ** el.pace.value })
   el.reverse.onclick = () => state.set({ rate: -state.rate })
   const togglePlay = () => state.set({ playing: !state.playing })
   el.play.onclick = togglePlay
   el.now.onclick = () => actions.setTime(Date.now())
+  el.era.onchange = () => { if (el.era.value === 'now') actions.setTime(Date.now()); else actions.era(ERAS[el.era.value]) }
+  el.ages.oninput = () => { // 오른쪽 끝은 지금이다
+    const s = el.ages.value / el.ages.max
+    actions.scrub(s < 1 ? toMs(line.timeAt(s)) : Date.now())
+  }
   el.credits.onclick = () => dialog.showModal()
 
   // 날짜 칸: 치는 동안 0002년이나 보던 탐사선이 없는 해 같은 중간값이 들어온다. 쓸 수 있는 값만 바로 쓰고, 나머지는 typedMs 에 두었다가 칸을 떠날 때 쓴다.
@@ -321,7 +359,6 @@ export function createUI({ root, state, actions }) {
     shownDate = ''
   }
   el.date.onkeydown = e => { if (e.key === 'Enter') el.date.blur() }
-  el.zone.textContent = ZONE
 
   // 키보드로 옮겨 간 단추에서는 스페이스가 그 단추를 누른다. 마우스로 누른 단추에 초점이 남아 있으면 재생/일시정지로 쓴다.
   // (:focus-visible 로는 구별할 수 없다. 크롬은 키를 누르는 순간 참으로 바꾼다.)
@@ -350,6 +387,38 @@ export function createUI({ root, state, actions }) {
       <small>시작 ${dayTime.format(f.startMs)} · 최대 ${hourMinute.format(f.peakMs)}</small></span></li>`).join('') || `<li class="none">${note || '없음'}</li>`
   }
 
+  // ---- 옛 시대 ----
+  let shownPast = null, shownThen = '', shownClaims = ''
+  function drawPast(ms, sizeTimes) { // 돌려주는 값: 옛 시대이면 true
+    const past = isPast(ms), t = past ? myr(ms) : null, sure = sureAt(t)
+    if (past !== shownPast) {
+      shownPast = past
+      for (const k of ['old', 'age', 'paceBox']) el[k].hidden = !past
+      for (const k of ['present', 'date', 'rateBox', 'utc']) el[k].hidden = past
+      if (!past) el.local.innerHTML = `현지 시각 <span data-el="zone">${ZONE}</span>`
+    }
+    if (el.sure.textContent !== SURE[sure][0]) [el.sure.textContent, , el.sure.title] = SURE[sure], el.sure.className = `sure ${SURE[sure][1]}`
+    for (const b of all('[data-body]')) {
+      const { id, kind } = BODY[b.dataset.body], off = past ? kind === 'probe' || !exists(id, t) : kind === 'gone'
+      if (b.classList.contains('unborn') !== off) b.classList.toggle('unborn', off), b.title = off ? '이때는 없습니다. 누르면 볼 수 있는 때로 갑니다.' : ''
+    }
+    const s = past ? line.placeOf(t) : 1, k = past ? ERAS.findLastIndex(p => s >= p.s0) : 'now'
+    if (el.era.value !== `${k}`) el.era.value = k
+    if (document.activeElement !== el.ages || state.playing || !past) el.ages.value = s * el.ages.max
+    if (!past) return el.ages.setAttribute('aria-valuetext', '지금의 태양계'), false
+    el.age.textContent = agoText(t)
+    el.local.textContent = ERAS[k].id === 'moon' ? sinceText((t - IMPACT) * 8766e6) : ageText(t)
+    el.ages.setAttribute('aria-valuetext', `${agoText(t)}, ${el.local.textContent}, ${ERAS[k].name}`)
+    el.paceText.textContent = `${state.pace}배 · ${flowText(t, state.pace)}`
+    const id = state.focusId
+    const then = t < bornAt(id) ? '' : rowsHtml([...factsAt(id, t, id !== 'sun' && id !== 'theia' && orbitOf(id, ms)), ...timesText(sizeTimes) ? [['화면 속 크기', timesText(sizeTimes)]] : []])
+    if (then !== shownThen) el.then.innerHTML = shownThen = then
+    const claim = ([kind, text]) => `<p class="claim"><abbr class="${kind}" title="${KIND[kind]}">${kind}</abbr>${text}</p>`
+    const html = `${CLAIMS[id](t).map(claim).join('')}<h3>${ERAS[k].name}</h3>${[...STORY[ERAS[k].id], COMMON[sure]].map(claim).join('')}`
+    if (html !== shownClaims) el.claims.innerHTML = shownClaims = html
+    return true
+  }
+
   sync()
   return {
     update(ms, { info, span, flares, flareNote, failedBands, probesFailed, flowStill, sizeTimes }) {
@@ -357,6 +426,8 @@ export function createUI({ root, state, actions }) {
       const now = performance.now()
       if (now - lastDraw < 100) return
       lastDraw = now
+      for (const b of probeButtons) b.disabled = probesFailed
+      if (drawPast(ms, sizeTimes)) return cover()
       const date = localValue(ms)
       if (date !== shownDate && document.activeElement !== el.date) el.date.value = shownDate = date
       el.utc.textContent = `UTC ${new Date(ms).toISOString().slice(0, 19).replace('T', ' ')}`
@@ -369,13 +440,12 @@ export function createUI({ root, state, actions }) {
       if (text !== shownNotes) el.notes.innerHTML = shownNotes = text
       el.speedRow.hidden = !info.speedKms
       el.speed.textContent = `${num(info.speedKms)} km/s`
-      el.timesRow.hidden = sizeTimes < 1.05
-      el.times.textContent = b.reachM ? `실제의 약 ${sizeTimes.toLocaleString('ko', { maximumSignificantDigits: 2 })}배` : `실제의 ${num(sizeTimes, sizeTimes < 10 ? 1 : 0)}배`
+      el.timesRow.hidden = !timesText(sizeTimes)
+      el.times.textContent = b.reachM ? `실제의 약 ${sizeTimes.toLocaleString('ko', { maximumSignificantDigits: 2 })}배` : timesText(sizeTimes)
       el.frozen.hidden = !flowStill
       el.frozen.textContent = STILL[flowStill] ?? ''
       el.flowNote.hidden = flowStill === 'failed'
       for (const r of all('[name=band]')) r.disabled = !!failedBands?.has(r.value)
-      for (const b of probeButtons) b.disabled = probesFailed
       if (state.focusId === 'sun') drawFlares(flares, flareNote)
       cover()
     },

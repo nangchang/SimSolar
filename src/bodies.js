@@ -52,7 +52,12 @@ export const PROBES = [
   { id: 'parker', name: '파커 태양 탐사선', color: '#ff7a5c', model: 'parker', reachM: 5.1, massKg: [635, 685], launchMs: at('2018-08-12T07:31'), show: 3, before: 'earth', after: 'sun', events: [
     event('발사', '2018-08-12T08:16', 'earth'), event('첫 금성 통과', '2018-10-03T08:44', 'venus'), event('첫 근일점', '2018-11-06T03:28', 'sun'), event('22번째 근일점', '2024-12-24T11:41', 'sun')] },
 ].map(p => ({ ...p, kind: 'probe' }))
-export const BODY = Object.fromEntries([...BODIES, ...PROBES].map(b => [b.id, b]))
+// 옛 시대에만 있던 천체. 반지름과 질량은 가설에서 고른 어림값이다(reference/README.md 19번).
+export const GONE = [
+  { id: 'lost', name: '다섯째 거대 행성', kind: 'gone', parent: 'sun', radiusKm: [25000, 25000], color: '#b9a3e0', mass: 95.6 },
+  { id: 'theia', name: '테이아', kind: 'gone', parent: 'earth', radiusKm: [3610, 3610], color: '#9a7c66', mass: 0.776 },
+]
+export const BODY = Object.fromEntries([...BODIES, ...PROBES, ...GONE].map(b => [b.id, b]))
 // 토성 고리: 텍스처 왼쪽 끝과 오른쪽 끝의 반지름(km). reference/README.md 2번.
 export const RING_KM = [69200, 141000]
 export const MIN_MS = Date.UTC(1900, 0, 1), MAX_MS = Date.UTC(2100, 0, 1)

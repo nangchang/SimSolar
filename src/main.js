@@ -3,6 +3,8 @@ import { BODY, MIN_MS, MAX_MS, PROBES } from './bodies.js'
 import { boostRate, createState, DEFAULTS } from './state.js'
 import { info, orientation, pace } from './ephemeris.js'
 import { latLonToVec } from './geo.js'
+import { START_MS, advance, isPast, line, myr, secondsAt, toMs } from './past/clock.js'
+import { bornAt, exists, sizeAt } from './past/history.js'
 import { scaledRadii } from './scale.js'
 import { createScene } from './scene.js'
 import { createFlow } from './flow.js'
@@ -11,17 +13,18 @@ import { loadFlares } from './flares.js'
 import { createSun } from './sun.js'
 import { createUI, eventRate, spanSide, spanText } from './ui.js'
 
-const clamp = ms => Math.min(MAX_MS, Math.max(MIN_MS, ms))
+const clamp = ms => Math.min(MAX_MS, Math.max(START_MS, ms))
 
 // 주소 매개변수. 잘못된 값은 버리고 기본값을 쓴다.
 const q = new URLSearchParams(location.search)
 const num = (key, lo, hi) => { const v = q.get(key) ? Number(q.get(key)) : NaN; return v >= lo && v <= hi ? v : undefined }
 const oneOf = (key, list) => list.includes(q.get(key)) ? q.get(key) : undefined
 const asked = Date.parse((q.get('t') ?? '').replace(/(T\S*) /, '$1+')) // 주소의 +09:00 은 빈칸으로 풀려 들어온다
+const pastAsked = num('past', -1, 4567.3) // 첫 고체가 굳은 뒤 백만 년(src/past/clock.js)
 const focusAsked = oneOf('focus', Object.keys(BODY)), isProbe = id => BODY[id]?.kind === 'probe'
 const rate = num('rate', -3.2e7, 3.2e7), viewAsked = oneOf('view', ['free', 'surface'])
 const given = {
-  timeMs: clamp(Number.isNaN(asked) ? Date.now() : asked),
+  timeMs: pastAsked !== undefined ? clamp(toMs(pastAsked)) : Math.max(MIN_MS, clamp(Number.isNaN(asked) ? Date.now() : asked)),
   focusId: isProbe(focusAsked) ? undefined : focusAsked, view: rate ? viewAsked : undefined,
   rate: rate || undefined, playing: rate !== 0, sizeScale: num('size', 1, 2000), distPower: num('dist', 0.35, 1),
   sunBand: oneOf('band', ['visible', '171', '193', '304']),
@@ -83,9 +86,25 @@ function visit(id) {
   view.lookAt(id).then(ok => { if (!ok && state.focusId === id) ui?.notify('탐사선 모형을 읽지 못해 점으로 보여 줍니다.') })
 }
 let seenFlare = NaN // 마지막으로 찾아간 플레어의 최대 시각
+// 지금 시각에 있는 천체인가(탐사선은 따로 본다)
+const there = (id, ms) => isPast(ms) ? exists(id, myr(ms)) : BODY[id].kind !== 'gone'
+const MOON_FROM = line.parts.find(p => p.id === 'moon').from
+function toImpact() { // 부딪치는 자리가 보이는 쪽에서 지구를 본다
+  stopWaiting()
+  leaveScene('earth')
+  view.lookAt('earth', latLonToVec(23, -31), 7.3)
+}
 const actions = {
   focus: id => {
-    if (!isProbe(id)) return visit(id)
+    if (!isProbe(id)) {
+      if (!there(id, state.timeMs)) { // 옛 시대에 아직 없거나 이미 사라진 천체: 생긴 때로 간다
+        state.timeMs = toMs(line.timeAt((secondsAt(bornAt(id)) + 1.5) / line.total))
+        visit(id)
+        state.set({ rate: Math.abs(state.rate) }) // 거꾸로 흐르면 곧 다시 사라진다
+        return ui?.notify(`${BODY[id].name}의 처음 모습을 볼 수 있는 때로 옮겼습니다.`)
+      }
+      return visit(id)
+    }
     const b = BODY[id], span = probeSpan(id)
     if (!span) { waiting = id; return ui?.notify('탐사선의 궤적을 받는 중입니다. 다 받으면 옮겨 갑니다.') }
     if (!spanSide(span, state.timeMs)) return visit(id)
@@ -106,6 +125,19 @@ const actions = {
   },
   overview: () => { stopWaiting(); leaveScene('sun'); view.overview() },
   setTime: ms => { state.timeMs = clamp(ms); seenFlare = NaN },
+  scrub: ms => { // 시간 막대를 끈다. 사건 장면을 떠나며 재생을 되살리지 않게 한다.
+    if (scene) delete scene.now.playing
+    state.set({ playing: false })
+    actions.setTime(ms)
+  },
+  // 옛 시대의 한 장을 처음부터 본다. 달을 만든 충돌부터는 볼 것이 지구에 있다.
+  era: part => {
+    if (part.id === 'moon') toImpact()
+    else if (part.from >= MOON_FROM) visit('earth')
+    else actions.overview()
+    actions.setTime(toMs(line.timeAt(part.s0 + 2e-5)))
+    state.set({ rate: Math.abs(state.rate), playing: true })
+  },
   nextFlare: (dir, minFlux) => {
     const f = flares.next(state.timeMs, dir, minFlux, seenFlare)
     if (!f) return ui?.notify('더 찾을 플레어가 없습니다.')
@@ -133,42 +165,67 @@ function frame(now) {
   const dt = Math.min(0.25, Math.max(0, now - last) / 1000) // 탭이 가려졌다 돌아와도 시각이 튀지 않게. 첫 프레임의 now 는 last 보다 이를 수 있다.
   last = now
   if (state.playing) {
-    const max = view.flying ? 120 : Infinity // 날아가는 동안 천체가 크게 움직이면 화면도 홱 돈다. 유로파 곁을 스치는 주노에게는 5분/초도 빨라서 2분/초까지만 흘린다.
-    state.timeMs = clamp(state.timeMs + dt * Math.min(max, Math.max(-max, state.rate)) * 1000)
-    if (state.timeMs === (state.rate < 0 ? MIN_MS : MAX_MS)) {
-      state.set({ playing: false })
-      ui?.notify('1900년부터 2100년까지만 볼 수 있습니다.')
-    }
+    if (isPast(state.timeMs) || (state.timeMs === MIN_MS && state.rate < 0)) playPast(dt)
+    else playNow(dt)
   }
   if (state.playing || now < awake || now - drawn > 250) draw(), drawn = now
   requestAnimationFrame(frame)
 }
-// 보던 탐사선이 지금 시각에 없으면 가까운 천체로 옮긴다. 시각이 어떻게 바뀌었든 그리기 전에 여기를 지난다.
-function leaveProbe() {
-  const b = BODY[state.focusId], span = isProbe(b.id) && probeSpan(b.id), side = span && spanSide(span, state.timeMs)
-  if (!side) return
-  const to = side < 0 ? b.before : b.after
-  visit(to)
-  ui?.notify(`${spanText(b, span)} ${BODY[to].name} 쪽으로 옮겼습니다.`)
+function playNow(dt) {
+  const max = view.flying ? 120 : Infinity // 날아가는 동안 천체가 크게 움직이면 화면도 홱 돈다. 유로파 곁을 스치는 주노에게는 5분/초도 빨라서 2분/초까지만 흘린다.
+  state.timeMs = Math.max(MIN_MS, clamp(state.timeMs + dt * Math.min(max, Math.max(-max, state.rate)) * 1000))
+  if (state.timeMs === MAX_MS) {
+    state.set({ playing: false })
+    ui?.notify('2100년까지만 볼 수 있습니다.')
+  } else if (state.timeMs === MIN_MS && state.rate < 0) ui?.notify('여기부터는 이론과 가설로 재구성한 옛 시대입니다. 시간이 훨씬 빠르게 흐릅니다.')
+}
+function playPast(dt) {
+  const before = myr(state.timeMs)
+  state.timeMs = advance(state.timeMs, dt, Math.sign(state.rate) * state.pace * (view.flying ? 0.25 : 1))
+  if (state.timeMs === START_MS && state.rate < 0) {
+    state.set({ playing: false })
+    ui?.notify('태양이 생기기 전, 구름이 무너지기 직전입니다. 더 앞은 볼 수 없습니다.')
+  } else if (!isPast(state.timeMs)) ui?.notify('1900년입니다. 여기부터는 계산한 실제 위치입니다.')
+  else if (['sun', 'earth'].includes(state.focusId) && before < MOON_FROM && myr(state.timeMs) >= MOON_FROM) { // 태양계 전체에서는 이 뒤의 일이 보이지 않고, 지구 곁에서도 충돌이 뒤쪽에서 일어날 때가 있다
+    const far = state.focusId === 'sun'
+    toImpact()
+    if (far) ui?.notify('달을 만든 충돌을 보러 지구로 옮겼습니다.')
+  }
+}
+// 보던 천체가 지금 시각에 없으면 가까운 천체로 옮긴다. 시각이 어떻게 바뀌었든 그리기 전에 여기를 지난다.
+function leaveMissing() {
+  const b = BODY[state.focusId], ms = state.timeMs
+  if (isProbe(b.id)) {
+    const span = probeSpan(b.id), side = span && spanSide(span, ms)
+    if (!side) return
+    const to = side < 0 ? b.before : b.after
+    visit(to)
+    ui?.notify(`${spanText(b, span)} ${BODY[to].name} 쪽으로 옮겼습니다.`)
+  }
+  const id = state.focusId, { name, parent } = BODY[id]
+  if (there(id, ms)) return
+  if (parent !== 'sun' && there(parent, ms)) id === 'theia' && Math.abs(myr(ms) - MOON_FROM) < 1e-8 ? toImpact() : visit(parent) // 1e-8: 나흘. 테이아는 닿고 2.5시간 뒤에 사라진다
+  else actions.overview()
+  ui?.notify(`${name}: ${isPast(ms) && myr(ms) < bornAt(id) ? '아직 생기지 않은 때입니다.' : '이제 없습니다.'} ${state.focusId === 'sun' ? '태양계 전체를 보여 줍니다.' : `${BODY[parent].name} 쪽으로 옮겼습니다.`}`)
 }
 let steadyAt = 0 // 보고 있는 구름의 그림이 마지막으로 다 갖춰져 있던 때
 function draw() {
-  leaveProbe()
-  const ms = state.timeMs, rate = state.playing ? state.rate : 0, id = state.focusId, { reachM, radiusKm, parent } = BODY[id]
-  const now = info(id, ms), host = now.near?.id ?? parent
+  leaveMissing()
+  const ms = state.timeMs, past = isPast(ms), rate = state.playing ? state.rate : 0, id = state.focusId, { reachM, radiusKm, parent } = BODY[id]
+  const now = past ? {} : info(id, ms), host = now.near?.id ?? parent
   let steady = true
   for (const k in flows) { // 보고 있지 않은 행성은 무한대 속도로 넘겨 멈춘 그림으로 둔다(프레임을 내려받지 않는다)
-    const full = flows[k].update(ms, id === k || host === k ? rate : Infinity)
+    const full = flows[k].update(Math.max(ms, MIN_MS), !past && (id === k || host === k) ? rate : Infinity) // 옛 시대에는 흐름이 보이지 않는다
     if (id === k) steady = full
   }
   if (steady) steadyAt = performance.now()
   sun.update(ms)
   view.update(ms)
   ui?.update(ms, {
-    info: now, span: isProbe(id) ? probeSpan(id) : null, probesFailed, flares: id === 'sun' ? flares.active(ms) : [], flareNote, failedBands: sun.failed,
+    info: now, span: isProbe(id) ? probeSpan(id) : null, probesFailed, flares: id === 'sun' && !past ? flares.active(ms) : [], flareNote, failedBands: sun.failed,
     // 구름이 흐르지 않는 까닭. src/flow.js 의 flowWeight: 1초에 6시간짜리 프레임 6장부터 멈춘 그림
     flowStill: flowFailed[id] ? 'failed' : Math.abs(rate) >= 6 * 6 * 3600 ? 'fast' : performance.now() - steadyAt > 1500 ? (flows[id]?.failing() ? 'retry' : 'late') : '',
-    sizeTimes: scaledRadii(state)[id] / (reachM ? reachM / 1000 : radiusKm[0]),
+    sizeTimes: scaledRadii(state, ms)[id] / (reachM ? reachM / 1000 : radiusKm[0] * (past ? sizeAt(id, myr(ms)) : 1)),
   })
 }
 

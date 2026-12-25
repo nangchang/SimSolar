@@ -56,3 +56,14 @@ export function gapOf(mass, a) { // 행성이 원반에 낸 틈: 바닥 깊이�
 // 지구형 원시 행성이 과점 성장으로 자란 정도(0~1, Kokubo & Ida 2002)
 export const embryoGrowth = (a, t) => Math.tanh(Math.max(t, 0) / (.53 * a ** 2.95)) ** 3
 export const radiusOf = m => m < 2 ? m ** .279 : m < 60 ? .808 * m ** .589 : 9.45 * (m / 95.16) ** .141 // 지구반지름. 앞의 둘은 Chen & Kipping 2017, 끝은 토성과 목성을 잇는 선
+
+// ── 달을 만든 충돌 ──
+// 두 천체의 중심 사이: 탈출 속도로 스치듯(45°) 다가오는 포물선. 닿은 뒤에는 지구 안으로 가라앉는다.
+// 포물선(근점 q)에서 거리 r 에 이르는 데 걸리는 시간은 Barker 의 식으로 바로 나온다.
+export function approach(h, touch, mu = 19.9) { // touch: 두 반지름의 합(지구 반지름), mu: GM(지구 반지름³/시간²)
+  const q = touch / 2, D0 = Math.sqrt(touch / q - 1), k = Math.sqrt(2 * q ** 3 / mu)
+  const t = k * (D0 + D0 ** 3 / 3) - Math.min(h, 0) // 근점에서 거꾸로 잰 시간
+  const w = 1.5 * t / k, s = Math.cbrt(w + Math.sqrt(w * w + 1)), D = s - 1 / s // tan(참근점각/2)
+  const nu = 2 * Math.atan(D), r = q * (1 + D * D)
+  return [r * Math.sin(nu), r * Math.cos(nu)] // 북쪽에서 보아 반시계 방향으로 스친다. 닿는 순간은 [touch, 0]
+}

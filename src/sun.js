@@ -3,6 +3,8 @@
 import * as THREE from 'three'
 import { latLonToVec } from './geo.js'
 import { mapAges } from './flares.js'
+import { isPast, myr } from './past/clock.js'
+import { sunAtT } from './past/look.js'
 import { loadImage } from './upload.js'
 
 const R_KM = 695700, MINUTE = 60000
@@ -23,6 +25,7 @@ uniform int uBand;
 uniform vec2 uTone;
 uniform vec3 uAges;  // 앞 지도의 나이(일), 뒤 지도의 나이(일), 뒤 지도의 비중
 uniform vec3 uPhase; // 0~1 로 되감은 시각: 40분, 30분, 1일 주기
+uniform vec3 uTint;  // 옛 태양의 빛깔(지금에 대한 비)
 uniform vec3 uCalm;  // 시간이 너무 빨리 흐르면 0 으로 줄어 깜빡임을 막는다: 쌀알무늬, 고리의 흐름, 고리의 밝기 변화
 struct Flare { vec3 c, t; vec4 shape; vec4 glow; }; // 중심, 중성선 방향 / 반길이, 띠 반간격, 고리 높이, 띠 폭 / 띠, 고리, 섬광 밝기, 자란 정도
 uniform Flare uFlares[${MAX_FLARES}];
@@ -125,7 +128,7 @@ void main() {
     // 어두운 곳은 온도가 낮아 더 붉다.
     col = vec3(1.0, 0.92, 0.68) * limb * pow(vec3((0.97 + 0.24 * g) * cells), vec3(0.6, 1.0, 1.5));
     col += vec3(1.0, 0.97, 0.92) * min(ribbons, 1.2) * 0.13; // 가시광 플레어는 가장 강한 것도 희미하다
-    gl_FragColor = vec4(col, 1.0);
+    gl_FragColor = vec4(col * uTint, 1.0);
   } else {
     // 가장자리에서는 시선이 대기를 길게 지나 무늬가 뭉개진다. 바깥 코로나와도 밝기가 이어진다.
     float v = mix(map, blurredMap(vMap, turn, 3.5), 0.8 * (1.0 - smoothstep(0.0, 0.3, mu)));
@@ -163,7 +166,7 @@ void main() {
   vec3 d = normalize(vP - vCam), q = dot(vCam, d) < 0.0 ? vP - dot(vP, d) * d : vCam;
   float b = length(q), h = max(b - 1.0, 0.0), edge = 1.0 - smoothstep(0.5, 0.98, h);
   vec3 n = q / b, col;
-  if (uBand == 0) col = vec3(1.0, 0.62, 0.28) * (0.3 * exp(-h / 0.03) + 0.12 * exp(-h / 0.18)) * edge;
+  if (uBand == 0) col = uTint * vec3(1.0, 0.62, 0.28) * (0.3 * exp(-h / 0.03) + 0.12 * exp(-h / 0.18)) * edge;
   else {
     vec2 uv = vec2(atan(-n.z, n.x) / PI2 + 0.5, asin(clamp(n.y, -1.0, 1.0)) / PI + 0.5);
     float m = blurredMap(uv, drift(n.y) / PI2, 3.5 + 5.0 * h);
@@ -286,7 +289,7 @@ export function createSun({ renderer, spin, mesh, state, flares, baseUrl }) {
   const slots = Array.from({ length: MAX_FLARES }, off)
   const shared = {
     uMap: { value: null }, uBand: { value: 0 }, uTone: { value: new THREE.Vector2() }, uAges: { value: new THREE.Vector3() },
-    uPhase: { value: new THREE.Vector3() }, uCalm: { value: new THREE.Vector3() }, uFlares: { value: slots }, uHeight: { value: 1 }, uLoopGlow: { value: 0 },
+    uPhase: { value: new THREE.Vector3() }, uCalm: { value: new THREE.Vector3() }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uFlares: { value: slots }, uHeight: { value: 1 }, uLoopGlow: { value: 0 },
   }
   const viewport = new THREE.Vector4()
   const glowing = (geometry, vertexShader, fragmentShader, uniforms = {}) => {
@@ -360,7 +363,8 @@ export function createSun({ renderer, spin, mesh, state, flares, baseUrl }) {
   }
 
   function update(ms) {
-    if (maps[state.sunBand]) shown = state.sunBand
+    const past = isPast(ms), wanted = past ? 'visible' : state.sunBand // 옛 시대에는 가시광뿐이다. 그때의 자외선 지도와 자기장은 아무도 모른다
+    if (maps[wanted]) shown = wanted
     const map = maps[shown]
     mesh.material = map ? surface : plain
     around.visible = !!map
@@ -368,6 +372,15 @@ export function createSun({ renderer, spin, mesh, state, flares, baseUrl }) {
     const band = BANDS[shown], euv = band.id !== 0, rate = state.playing ? Math.abs(state.rate) : 0
     shared.uMap.value = map; shared.uBand.value = band.id; shared.uTone.value.fromArray(band.tone)
     shared.uLoopGlow.value = band.loops
+    const { tint } = sunAtT(past ? myr(ms) : null)
+    shared.uTint.value.set(...tint.toArray().map(c => c ** (1 / 2.2))) // 이 셰이더의 색은 화면용 값이다
+    if (past) { // 시각에 따라 움직이는 무늬와 플레어는 모두 멈춘다
+      for (const u of [shared.uPhase, shared.uCalm, shared.uAges]) u.value.set(0, 0, 0)
+      for (const slot of slots) slot.glow.set(0, 0, 0, 0)
+      for (const l of loops) l.visible = false
+      arcade.visible = flash.visible = false
+      return
+    }
     shared.uPhase.value.set(wrap(ms, 40), wrap(ms, 30), wrap(ms, 1440))
     shared.uCalm.value.set(1 - smooth(300, 1500, rate), 1 - smooth(300, 1500, rate), 1 - smooth(1e4, 5e4, rate))
     const [front, back, mix] = mapAges(ms, epochMs), hold = 1 - smooth(1e5, 1e6, rate) // 되감기가 깜빡임으로 보이는 속도에서는 지도를 세워 둔다

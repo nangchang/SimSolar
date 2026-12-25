@@ -1,8 +1,8 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { CLOUD, DISK, GAS_GONE, SUN_BORN, accretion, cavity, diskMass, embryoGrowth, envelope, gapOf, giantMass, holeRadius, jet, radiusOf, snowLine, starMass, sunAt } from './model.js'
-import { createBalls, createOrbits, createSun, createSwarm, sizeOf, squash, sunSize } from './bodies.js'
-import { createCloud, createDisk, createJet } from './shaders.js'
+import { CLOUD, DISK, GAS_GONE, SUN_BORN, accretion, diskMass, embryoGrowth, giantMass, radiusOf, snowLine, starMass, sunAt } from './model.js'
+import { blackbody, createBalls, createOrbits, createSun, createSwarm, sizeOf, squash, sunSize } from './bodies.js'
+import { createBase, createGas, createRandom } from './gas.js'
 import { createMoonScene } from './moon.js'
 import { createTimeline } from './timeline.js'
 import { chaptersOf } from './story.js'
@@ -42,16 +42,10 @@ function start(head, buffer) {
   Object.assign(controls, { enablePan: false, enableDamping: true, dampingFactor: .12, zoomSpeed: .8 })
   addKeys(canvas, controls)
 
-  let seed = 7
-  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647
-  const number = v => ({ value: v }), base = { uT: number(0), uTurn: number(0), uPx: number(1), uView: number(500) }
-  const cloudU = { ...base, uStart: number(CLOUD.start), uInflow: number(CLOUD.inflow), uRadius: number(CLOUD.radius), uCentrifugal: number(36.7), uEnvelope: number(1), uCavity: number(.5) }
-  const diskU = { ...base, uSpread: number(1), uGas: number(0), uReach: number(60), uHole: number(0), uInner: number(1), uSnow: number(3), uJupiter: number(5.6), uGaps: { value: Array.from({ length: 5 }, () => new THREE.Vector3()) } }
-  const jetU = { ...base, uJet: number(0), uCavity: number(.5), uLength: number(3000) }
-  const cloud = createCloud(60000, random, cloudU), disk = createDisk(70000, random, diskU), outflow = createJet(9000, random, jetU)
+  const random = createRandom(), base = createBase(), gas = createGas(random, base)
   const sun = createSun({}), balls = createBalls(64), orbits = createOrbits(48), swarm = createSwarm(head.disk.bodies.length * 6, base)
   const moon = createMoonScene(random, base), space = new THREE.Group()
-  space.add(cloud, disk, outflow, sun.group, balls.mesh, orbits.lines, swarm.points)
+  space.add(...gas.parts, sun.group, balls.mesh, orbits.lines, swarm.points)
   scene.add(space, moon.group)
 
   // 이름표
@@ -118,19 +112,7 @@ function start(head, buffer) {
     sun.glow.scale.setScalar((.9 + .35 * Math.log10(star.L + 1) + Math.max(0, baseDistance - 20) * .06) * born + 1e-6)
     sun.u.uPower.value = born * (.75 + .25 * Math.log10(star.L * 3 + 1))
 
-    // 구름, 분출류, 원반
-    cloudU.uEnvelope.value = envelope(t)
-    cloudU.uCavity.value = jetU.uCavity.value = cavity(t)
-    cloud.visible = t < CLOUD.fade
-    jetU.uJet.value = jet(t)
-    outflow.visible = jet(t) > 0
-    disk.visible = t > -.15 && t < DISK.outer + .3
-    diskU.uSpread.value = 1 + Math.max(t, 0) / DISK.ts
-    diskU.uGas.value = smooth(-.15, 0, t) * (1 - smooth(DISK.outer, DISK.outer + .3, t) * .7)
-    diskU.uReach.value = t < 0 ? 18 * Math.cbrt(Math.max(mass, .001) / .1) * 1.4 : 46 + 20 * Math.min(t, 4)
-    diskU.uHole.value = holeRadius(t)
-    diskU.uInner.value = 1 - smooth(DISK.inner, DISK.inner + .3, t)
-    diskU.uSnow.value = snowLine(Math.max(t, 0))
+    gas.update(t, system.giants.map((b, k) => [b.at(t).a, t > b.stop ? 0 : giantMass(k, t)]))
 
     // 행성
     balls.begin(); orbits.begin(); swarm.begin()
@@ -140,8 +122,6 @@ function start(head, buffer) {
     system.giants.forEach((b, k) => {
       if (t > b.stop) return
       const m = giantMass(k, t), o = b.at(t)
-      diskU.uGaps.value[k].set(m > 1 ? o.a : 0, ...(m > 1 ? Object.values(gapOf(m, o.a)) : [1, 1]))
-      if (k === 0) diskU.uJupiter.value = o.a
       if (m <= .01) return
       const stay = staying(b)
       squash(place(o, o.mean, p))
@@ -187,10 +167,6 @@ function start(head, buffer) {
   function finish(t, part, star, facts = {}) {
     for (const it of tags.values()) if (it.used !== it.was) it.el.style.visibility = (it.was = it.used) ? 'visible' : 'hidden'
     shown = { t, part, star, ...facts }
-  }
-  function blackbody(k, out) {
-    const x = k / 100
-    return out.setRGB(1, clamp(.3900816 * Math.log(x) - .6318414), clamp(.5432068 * Math.log(x - 10) - 1.196254), THREE.SRGBColorSpace)
   }
 
   // 상태: 시각과 재생뿐이다

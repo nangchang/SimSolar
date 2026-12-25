@@ -1,5 +1,7 @@
-import { BODIES, BODY, PROBES, RING_KM } from './bodies.js'
-import { positionKm, relativeKm } from './ephemeris.js'
+import { BODIES, BODY, GONE, MIN_MS, PROBES, RING_KM } from './bodies.js'
+import { orbitOf, positionKm, relativeKm } from './ephemeris.js'
+import { isPast, myr } from './past/clock.js'
+import { TOUCH, sizeAt } from './past/history.js'
 
 // 크기 배율 s, 거리 압축 지수 p. s=1, p=1 이면 모든 배수가 정확히 1 이라 실제 값 그대로다.
 //  · 행성 거리: r' = 1au·(r/1au)^p, 방향 유지.
@@ -9,6 +11,8 @@ import { positionKm, relativeKm } from './ephemeris.js'
 //    m = (0.9·간격(p) − A₁ − A₂)/(K₁ + K₂). 간격은 두 궤도 껍질 사이라 어느 날짜에도 닿지 않는다.
 //  · 태양: 수성 근일점(압축 뒤)의 절반까지만 커진다.
 //  · 왜소행성: m = s. 위성(카론)은 위와 같다.
+//  · 옛 시대(1900년보다 앞): 궤도가 지금과 달라 이웃과의 한계를 그 시각의 궤도로 다시 구하고, C 의 dmax 도 그때의 거리로 줄인다. 1900년에 지금 값과 같아진다.
+//    테이아는 닿을 때 정확히 닿아 보이게 C 의 R 자리에 두 반지름의 합을 쓴다.
 //  · 탐사선: 늘 반지름 100km. 커진 천체 속으로 들어가지 않게 민다(아래 scaleProbe).
 const AU = 149597870.7
 // 1900~2100년 태양 거리의 최소·최대(au), 위성 거리의 최대(km). ephemeris.js 로 훑어 바깥쪽으로 반올림했다. 너무 좁으면 scale.test.js 의 껍질 간격 검사가 실패한다.
@@ -20,36 +24,48 @@ const DWARF_AU = { ceres: [2.544, 2.988], pluto: [29.65, 48.94], haumea: [37.80,
 const MOON_MAX_KM = { moon: 406800, io: 423700, europa: 677900, ganymede: 1073800, callisto: 1897700, charon: 19597 }
 
 const radius = id => BODY[id].radiusKm[0]
-const spacing = id => { const R = radius(BODY[id].parent); return R * (MOON_MAX_KM[id] / R) ** 0.25 } // C
-const extent = id => { // 계의 끝 [A, K]
+const radiusAt = (id, ms) => radius(id) * (ms < MIN_MS ? sizeAt(id, myr(ms)) : 1)
+const grown = (id, ms) => ms < MIN_MS ? orbitOf(id, ms).a / orbitOf(id, MIN_MS).a : 1 // 지금 궤도에 대한 크기의 비
+const spacing = (id, ms = MIN_MS) => { const R = radiusAt(BODY[id].parent, ms); return Math.max(R * (MOON_MAX_KM[id] * grown(id, ms) / R) ** 0.25, 1.1 * (R + radius(id))) } // C. 갓 생긴 카론은 아주 가까워서, 닿지 않게 두 반지름의 합보다 조금 크게 둔다
+const extent = (id, ms = MIN_MS) => { // 계의 끝 [A, K]
   const far = Object.keys(MOON_MAX_KM).findLast(m => BODY[m].parent === id)
-  return far ? [MOON_MAX_KM[far] - spacing(far), spacing(far) + radius(far)] : [0, id === 'saturn' ? RING_KM[1] : radius(id)]
+  return far ? [MOON_MAX_KM[far] * grown(far, ms) - spacing(far, ms), spacing(far, ms) + radius(far)] : [0, id === 'saturn' ? RING_KM[1] : radiusAt(id, ms)]
 }
 const PLANETS = Object.entries(RANGE_AU).map(([id, [min, max]]) => ({ id, min, max, end: extent(id) }))
 const PROBE_KM = 100
 
+// 옛 시대의 행성과 태양 거리. 1900년에 RANGE_AU 와 같아지게 그 비를 곱한다.
+function rangeAt({ id, min, max }, ms) {
+  const now = orbitOf(id, ms), end = orbitOf(id, MIN_MS), at = (o, k) => o.a * (1 + k * o.e)
+  return { id, min: min * at(now, -1) / at(end, -1), max: max * at(now, 1) / at(end, 1), end: extent(id, ms) }
+}
 let last = {}
-function multipliers({ sizeScale: s, distPower: p }) {
-  if (last.s === s && last.p === p) return last.m
-  const pair = PLANETS.slice(1).map((b, i) => {
-    const a = PLANETS[i]
+function multipliers({ sizeScale: s, distPower: p }, ms = MIN_MS) {
+  const at = Math.min(ms, MIN_MS)
+  if (last.s === s && last.p === p && last.at === at) return last.m
+  const list = isPast(ms) ? PLANETS.map(b => rangeAt(b, ms)) : PLANETS
+  const pair = list.slice(1).map((b, i) => {
+    const a = list[i]
     return (0.9 * AU * (b.min ** p - a.max ** p) - a.end[0] - b.end[0]) / (a.end[1] + b.end[1])
   })
   const m = { sun: Math.min(s, 0.5 * AU * RANGE_AU.mercury[0] ** p / radius('sun')) }
   PLANETS.forEach(({ id }, i) => { m[id] = Math.min(s, pair[i - 1] ?? s, pair[i] ?? s) })
   for (const id in DWARF_AU) m[id] = s
   for (const id in MOON_MAX_KM) m[id] = m[BODY[id].parent]
-  last = { s, p, m }
+  m.lost = m.uranus; m.theia = m.earth
+  last = { s, p, at, m }
   return m
 }
 
-export function scaledRadii(opts) {
-  const m = multipliers(opts)
-  return Object.fromEntries([...BODIES.map(({ id }) => [id, radius(id) * m[id]]), ...PROBES.map(({ id }) => [id, PROBE_KM])])
+export function scaledRadii(opts, ms = MIN_MS) {
+  const m = multipliers(opts, ms), past = isPast(ms)
+  const size = id => radiusAt(id, ms) / radius(id) * (past && id === 'sun' ? sizeAt(id, myr(ms)) ** (opts.distPower - 1) : 1) // 갓 태어난 큰 태양은 거리와 함께 눌러 안쪽 궤도를 덮지 않게 한다
+  return Object.fromEntries([...[...BODIES, ...GONE].map(({ id }) => [id, radius(id) * m[id] * size(id)]), ...PROBES.map(({ id }) => [id, PROBE_KM])])
 }
-export function scaleRelative(id, vecKm, opts) {
+export function scaleRelative(id, vecKm, opts, ms = MIN_MS) {
   const d = Math.hypot(...vecKm)
-  const k = BODY[id].parent === 'sun' ? (d / AU) ** (opts.distPower - 1) : 1 + (multipliers(opts)[id] - 1) * spacing(id) / d
+  const C = () => id === 'theia' ? TOUCH * (d / TOUCH) ** 0.25 : spacing(id, ms)
+  const k = BODY[id].parent === 'sun' ? (d / AU) ** (opts.distPower - 1) : 1 + (multipliers(opts, ms)[id] - 1) * C() / d
   return vecKm.map(x => x * k)
 }
 export function scaledPositionKm(id, ms, opts) {
@@ -58,9 +74,10 @@ export function scaledPositionKm(id, ms, opts) {
     const p = positionKm(id, ms)
     return p && scaleProbe(p, b => relativeKm(b, ms), opts)
   }
-  if (!parent) return [0, 0, 0]
+  const r = relativeKm(id, ms)
+  if (!parent || !r) return r // 옛 시대에 아직 없는 천체는 null
   const p = scaledPositionKm(parent, ms, opts)
-  return scaleRelative(id, relativeKm(id, ms), opts).map((x, i) => x + p[i])
+  return scaleRelative(id, r, opts, ms).map((x, i) => x + p[i])
 }
 
 // ---- 탐사선 ----

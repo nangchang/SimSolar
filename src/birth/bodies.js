@@ -5,6 +5,11 @@ import { place } from './orbits.js'
 const KM = 149597870.7
 export const sizeOf = earths => 6 * Math.sqrt(earths * 6371 / KM) // 지구반지름 → 화면 거리
 export const sunSize = suns => 2.5 * Math.sqrt(suns * 695700 / KM)
+// 흑체의 빛깔(6600 K 아래)
+export function blackbody(k, out) {
+  const x = k / 100, c = v => Math.min(1, Math.max(0, v))
+  return out.setRGB(1, c(.3900816 * Math.log(x) - .6318414), c(.5432068 * Math.log(x - 10) - 1.196254), THREE.SRGBColorSpace)
+}
 export function squash(p) { // AU → 화면 거리
   const k = 1 / Math.sqrt(Math.max(Math.hypot(...p), 1e-9))
   p[0] *= k; p[1] *= k; p[2] *= k

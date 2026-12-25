@@ -4,8 +4,8 @@ import * as THREE from 'three'
 
 const COMMON = /* glsl */`
 #include <common>
-uniform float uT, uTurn, uPx, uView; // uView: 화면 높이(화소) / (2 tan(시야각 / 2))
-vec3 squash(vec3 p) { return p / sqrt(max(length(p), 1e-6)); }
+uniform float uT, uTurn, uPx, uView, uPow; // uView: 화면 높이(화소) / (2 tan(시야각 / 2)), uPow: 거리의 지수. 탄생 모드는 늘 0.5 이고 본 화면은 보기 설정을 따른다
+vec3 squash(vec3 p) { return p * pow(max(length(p), 1e-6), uPow - 1.0); }
 vec3 along(float lon) { return vec3(cos(lon), 0.0, -sin(lon)); } // 북쪽(+y)에서 보아 반시계 방향이 공전 방향
 vec3 ahead(float lon) { return vec3(-sin(lon), 0.0, -cos(lon)); }
 // 흑체의 빛깔을 어림한 식(Tanner Helland 의 맞춤식)을 선형으로 바꾼 것. 밝기는 뺐다.
@@ -22,11 +22,11 @@ const END = `
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`
-// 둥글고 부드러운 입자. 크기는 화면 거리 단위이고, 너무 작아지면 크기 대신 흐리게 한다.
+// 둥글고 부드러운 입자. 크기는 화면 거리 단위이고, 너무 작아지면 크기 대신 흐리게 한다. 본 화면은 이 장면을 통째로 키워 넣으므로 깊이를 그 배율로 나눈다.
 const SPRITE = /* glsl */`
   gl_Position = projectionMatrix * mv;
-  float px = size * uView / max(-mv.z, 1e-3);
-  vAlpha *= min(1.0, px * px / (uPx * uPx * 2.25)) * smoothstep(0.02, 0.3, -mv.z);
+  float depth = -mv.z / length(modelViewMatrix[0].xyz), px = size * uView / max(depth, 1e-3);
+  vAlpha *= min(1.0, px * px / (uPx * uPx * 2.25)) * smoothstep(0.02, 0.3, depth);
   gl_PointSize = vAlpha < 0.002 ? 0.0 : clamp(px, 1.5 * uPx, 220.0 * uPx);
   #include <logdepthbuf_vertex>
 }`
@@ -43,7 +43,7 @@ export function createDust(n, sizes, uniforms, vertexShader, fragmentShader, rea
     g.setAttribute(name, new THREE.BufferAttribute(a, size))
   }
   const p = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    vertexShader: `${VERTEX}${vertexShader}\n  vec4 mv = modelViewMatrix * vec4(${real ? 'pos' : 'squash(pos)'}, 1.0);${SPRITE}`, fragmentShader: FRAGMENT + DOT + fragmentShader + END }))
+    vertexShader: `${VERTEX}${vertexShader}\n  ${real ? '' : 'size *= pow(max(length(pos), 1e-6), uPow - 0.5);'} vec4 mv = modelViewMatrix * vec4(${real ? 'pos' : 'squash(pos)'}, 1.0);${SPRITE}`, fragmentShader: FRAGMENT + DOT + fragmentShader + END }))
   p.frustumCulled = false
   return p
 }

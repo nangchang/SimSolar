@@ -3,11 +3,11 @@ import assert from 'node:assert/strict'
 import { createTimeline } from '../src/birth/timeline.js'
 import { readFileSync } from 'node:fs'
 import { ageText, sinceText } from '../src/birth/ui.js'
-import { approach, moonDistance } from '../src/birth/moon.js'
+import { moonDistance } from '../src/birth/moon.js'
 import { chaptersOf } from '../src/birth/story.js'
 import { SOURCES, STORY } from '../src/birth/text.js'
 import { decode, giantRoles, place } from '../src/birth/orbits.js'
-import { GAS_GONE, NOW, SUN_BORN, accretion, diskMass, gapOf, giantMass, holeRadius, radiusOf, snowLine, sunAt } from '../src/birth/model.js'
+import { GAS_GONE, NOW, SUN_BORN, accretion, approach, diskMass, gapOf, giantMass, holeRadius, radiusOf, snowLine, sunAt } from '../src/birth/model.js'
 
 test('시간 막대: 자리와 시각이 서로 되돌아오고 뒤로 가지 않으며 장이 이어진다', () => {
   const line = createTimeline([{ from: -0.5, to: 0, seconds: 10 }, { from: 0, to: 5, seconds: 20, bend: 2 }, { from: 5, to: 4567, seconds: 30, bend: 6 }])

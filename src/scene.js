@@ -238,11 +238,10 @@ export function createScene({ canvas, state, onPick }) {
 
   // ---- 이름표. 끌기와 확대를 가로막지 않게 클릭은 pick 이 처리한다. ----
   const labels = document.createElement('div')
-  labels.style.cssText = 'position:absolute;inset:0;overflow:hidden;pointer-events:none;color:#e8ecf4;font:500 12px/16px system-ui,sans-serif;text-shadow:0 0 3px #000,0 0 6px #000;user-select:none'
+  labels.className = 'names'
   canvas.after(labels)
   for (const it of items) {
     it.label = document.createElement('div')
-    it.label.style.cssText = 'position:absolute;left:0;top:0;white-space:nowrap;visibility:hidden'
     it.label.textContent = it.b.name
     labels.append(it.label)
     it.labelWidth = it.label.offsetWidth

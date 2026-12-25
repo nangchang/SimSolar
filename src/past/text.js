@@ -1,11 +1,10 @@
 // 옛 시대의 설명. 값의 근거는 reference/README.md 19번에 있다.
 import { NOW } from '../birth/model.js'
-import { yearsText } from '../birth/ui.js'
+import { num, yearsText } from '../birth/words.js'
 import { BODY } from '../bodies.js'
 import { IMPACT, SHAKE, line } from './clock.js'
 import { LEAVE, massAt, sizeAt } from './history.js'
 
-const num = (x, d = 2) => x.toLocaleString('ko', { maximumSignificantDigits: d, useGrouping: false })
 export const agoText = t => `약 ${yearsText((NOW - t) * 1e6 + 126)} 전` // 1900년에서 지금까지 126년
 // 재생 1초에 흐르는 시간
 export function flowText(t, pace) {
@@ -32,7 +31,7 @@ export function factsAt(id, t, orbit) {
     ['궤도의 찌그러짐', orbit && !moon && num(orbit.e)],
   ].filter(r => r[1])
 }
-// ---- 글: [종류, 글]. 종류의 뜻은 src/birth/ui.js 의 KIND ----
+// ---- 글: [종류, 글]. 종류의 뜻은 src/birth/words.js 의 KIND ----
 export const STORY = {
   cloud: [
     ['모형', '기체와 먼지 구름이 제 무게로 무너져 가운데에 태양이 생기고, 둘레에 납작한 원반이 남습니다.'],

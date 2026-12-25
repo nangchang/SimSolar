@@ -1,7 +1,8 @@
 // 탄생 모드의 설명과 출처. 값의 근거와 확인한 방법은 reference/README.md 18번에 있다.
-// STORY[장](head, run) → [[근거의 종류, HTML]…]. 종류는 ui.js 의 KIND 에 있다. run 은 결과의 번호(1 이 처음 열리는 것)
+// STORY[장](head, run) → [[근거의 종류, HTML]…]. 종류는 words.js 의 KIND 에 있다. run 은 결과의 번호(1 이 처음 열리는 것)
+import { num } from './words.js'
+
 const REAL = [['수성', .39, .055], ['금성', .72, .815], ['지구', 1, 1], ['화성', 1.52, .107], ['목성', 5.2, 317.8], ['토성', 9.54, 95.2], ['천왕성', 19.2, 14.5], ['해왕성', 30.1, 17.1]]
-const num = (x, d = 2) => x.toLocaleString('ko', { maximumSignificantDigits: d, useGrouping: false })
 export const span = t => t < 100 ? `${num(Math.round(t * 10) * 10, 3)}만 년` : `${num(t / 100, 3)}억 년` // t: 백만 년
 
 function compare({ final, left = [], moon }) {

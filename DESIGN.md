@@ -125,7 +125,7 @@
 | `src/past/stage.js` | 구름, 원반, 미행성, 충돌의 파편. 옛 시대에 처음 들어갈 때 만든다 |
 | `src/past/text.js` | 장과 천체마다의 설명(`STORY`, `CLAIMS`)과 근거의 종류 · `EVENTS` 바로 갈 수 있는 사건. 때는 `look.js`와 `history.js`가 그 일을 그리는 동안에 있어야 하고, 설명 글에 적은 때와 같아야 한다 · `sureAt(t)` 실제 위치, 이론, 가설 |
 
-탄생 모드(`birth.html`)는 본 화면과 다른 페이지다. `src/style.css`와 `src/keys.js`, 그리고 `src/birth/`에서 `main.js`, `story.js`, `text.js`를 뺀 모두를 본 화면과 함께 쓴다. 고치면 두 화면을 모두 본다.
+탄생 모드(`birth.html`)는 본 화면과 다른 페이지다. `src/style.css`와 `src/keys.js`, 그리고 `src/birth/`에서 `main.js`, `story.js`, `text.js`, `ui.js`를 뺀 모두를 본 화면과 함께 쓴다. 고치면 두 화면을 모두 본다.
 
 | 파일 | 내보내는 것 |
 |---|---|
@@ -134,6 +134,7 @@
 | `src/birth/model.js` | 구름, 태양, 원반, 거대 행성의 성장. 모두 시각만의 함수다 |
 | `src/birth/orbits.js` | `decode(head, buffer, turnAt)` 묶은 자료를 푼다 · `combine(first, other)` 안쪽 행성만 다른 결과로 바꾼 머리 자료 · `giantRoles(giants)` 결과를 보고 천왕성, 해왕성, 튕겨 나간 행성을 가린다 · `place(o, mean)` 궤도 요소에서 자리로, `onOrbit(o)(mean)` 같은 궤도의 여러 점 · `eccentric(mean, e)` 이심 근점각 |
 | `src/birth/shaders.js`, `gas.js`, `bodies.js`, `moon.js` | 구름·원반·분출류, 태양·행성·궤도선·미행성, 달을 만든 충돌 장면 |
+| `src/birth/words.js` | `num`, `yearsText`, `ageText`, `sinceText` 숫자와 때의 표기 · `KIND` 근거의 종류. `text.js`와 `ui.js`가 본 화면으로 딸려 가지 않게 아무것도 불러오지 않는다 |
 | `src/birth/text.js`, `ui.js`, `main.js` | 설명과 출처, 조작 화면, 전부 연결. 주소 매개변수 `t`(백만 년)를 주면 그 시각에 멈춘 채 열고, `run`(결과의 번호)만 주면 `rocks` 장부터 재생한다. 결과를 바꿀 때는 페이지를 다시 연다. `window.__birth` |
 
 ## 받기와 그리기

@@ -1,5 +1,5 @@
 import { BODIES, BODY, GONE, MIN_MS, MAX_MS, PROBES } from './bodies.js'
-import { ageText, KIND, sinceText } from './birth/ui.js'
+import { ageText, KIND, sinceText } from './birth/words.js'
 import { orbitOf } from './ephemeris.js'
 import { IMPACT, isPast, line, myr, toMs } from './past/clock.js'
 import { bornAt, exists } from './past/history.js'

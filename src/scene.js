@@ -20,7 +20,10 @@ import { STRIP, loadImage, upload } from './upload.js'
 const UNIT_KM = 1000, FOV = 45, TAN = Math.tan(FOV / 2 * Math.PI / 180)
 const FLY_MS = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1400
 const DAY = 864e5
-const PATH = 256, LINE = 400 // 궤도 한 바퀴의 표본 수, 화면에 그리는 꼭짓점 수
+const PATH = 256, LINE = 400 // 궤도 한 바퀴의 표본 수(2의 거듭제곱), 화면에 그리는 꼭짓점 수
+// 궤도선의 꼭짓점마다: 지금 자리에서 떨어진 표본 수(천체 가까이가 촘촘하다)와, 거기서 차이 g 를 메우는 몫
+const OFF = Float64Array.from({ length: LINE + 1 }, (_, j) => { const x = 2 * j / LINE - 1; return Math.sign(x) * Math.abs(x) ** 2.2 * PATH / 2 })
+const PULL = OFF.map(off => Math.cos(Math.PI * off / PATH) ** 2)
 const EDGE_KM = 6.7e10 // 450au. 그릴 것 가운데 태양에서 가장 먼 것은 2100년의 보이저 1호(431au)다
 const CLOUD_KM = 1.05e12, AU_KM = 149597870.7 // 7000au: 옛 시대의 구름
 const DOT_PX = 5, TAP_PX = 12
@@ -195,7 +198,7 @@ export function createScene({ canvas, state, onPick }) {
     }
     const at = [0, 0, 0]
     const sample = u => { // 닫힌 Catmull-Rom 곡선
-      const k = Math.floor(u), f = u - k, i = q => 3 * (((k + q) % n + n) % n), [a, b, d, e] = [i(-1), i(0), i(1), i(2)]
+      const k = Math.floor(u), f = u - k, a = 3 * (k - 1 & n - 1), b = 3 * (k & n - 1), d = 3 * (k + 1 & n - 1), e = 3 * (k + 2 & n - 1)
       for (let x = 0; x < 3; x++) {
         at[x] = p[b + x] + 0.5 * f * (p[d + x] - p[a + x] + f * (2 * p[a + x] - 5 * p[b + x] + 4 * p[d + x] - p[e + x]
           + f * (3 * (p[b + x] - p[d + x]) + p[e + x] - p[a + x])))
@@ -205,9 +208,8 @@ export function createScene({ canvas, state, onPick }) {
     // 곡선이 지금 위치를 정확히 지나도록 차이 g 를 더한다. 천체에서 멀수록 줄어 반대편에서는 0 이다.
     const g = minus(c, sample(t)), out = it.line.geometry.attributes.position
     for (let j = 0; j <= LINE; j++) {
-      const x = 2 * j / LINE - 1, off = Math.sign(x) * Math.abs(x) ** 2.2 * n / 2, w = Math.cos(Math.PI * off / n) ** 2
-      sample(t + off)
-      for (let i = 0; i < 3; i++) out.array[3 * j + i] = at[i] - c[i] + g[i] * w
+      sample(t + OFF[j])
+      for (let i = 0; i < 3; i++) out.array[3 * j + i] = at[i] - c[i] + g[i] * PULL[j]
     }
     out.needsUpdate = true
   }

@@ -75,9 +75,9 @@ export function createScene({ canvas, state, onPick }) {
   }
 
   // ---- 천체 ----
-  const bodies = new Map(), items = []
+  const bodies = new Map(), items = [], shapes = {} // shapes: 극과 적도의 비가 같은 천체는 형상 하나를 함께 쓴다(하나에 2MB)
   for (const b of [...BODIES, ...GONE]) {
-    const { id } = b, geometry = createBodyGeometry(b.radiusKm[1] / b.radiusKm[0])
+    const { id } = b, ratio = b.radiusKm[1] / b.radiusKm[0], geometry = shapes[ratio] ??= createBodyGeometry(ratio)
     const material = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 })
     const mesh = new THREE.Mesh(geometry, material), spin = new THREE.Group(), group = new THREE.Group()
     if (b.midKm) mesh.scale.z = b.midKm / b.radiusKm[0]

@@ -1,5 +1,5 @@
 import { BODIES, BODY, GONE, MIN_MS, MAX_MS, PROBES } from './bodies.js'
-import { ageText, KIND, sinceText } from './birth/words.js'
+import { NARROW, ageText, badge, claimHtml, drawPlay, rowsHtml, sinceText, ticksHtml } from './birth/words.js'
 import { orbitOf } from './ephemeris.js'
 import { IMPACT, isPast, line, myr, toMs } from './past/clock.js'
 import { bornAt, exists } from './past/history.js'
@@ -180,7 +180,6 @@ const bodyItem = b => {
 const bodyList = list => `<ul>${list.map(bodyItem).join('')}</ul>`
 const ERAS = line.parts.filter(p => p.name)
 const timesText = k => k < 1.05 ? '' : `실제의 ${num(k, k < 10 ? 1 : 0)}배`
-const rowsHtml = rows => rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')
 const HTML = `
 <div class="cols">
   <div class="side"><details class="panel list"><summary><h2>천체</h2></summary>
@@ -233,7 +232,7 @@ const HTML = `
 <section class="panel dock" aria-label="시간 조절">
 <div class="eras">
   <select data-el="era" aria-label="시대 고르기">${ERAS.map((p, k) => `<option value="${k}">${p.name}</option>`).join('')}<option value="now">지금의 태양계</option></select>
-  <div class="track">${ERAS.slice(1).map(p => `<i style="left:calc(8px + (100% - 16px) * ${p.s0.toFixed(5)})"></i>`).join('')}<input type="range" min="0" max="10000" step="10" data-el="ages" aria-label="46억 년의 시간"></div>
+  <div class="track">${ticksHtml(ERAS)}<input type="range" min="0" max="10000" step="10" data-el="ages" aria-label="46억 년의 시간"></div>
   <button type="button" data-el="jump">주요 사건</button>
   <span class="sure" data-el="sure"></span>
 </div>
@@ -249,7 +248,7 @@ const HTML = `
 <p class="notice" role="status" data-el="notice"></p>
 <dialog aria-labelledby="credits-title" closedby="any"><form method="dialog"><h2 id="credits-title">자료 출처</h2><button>닫기</button></form>${CREDITS}</dialog>
 <dialog class="jump" aria-labelledby="jump-title" closedby="any"><form method="dialog"><h2 id="jump-title">주요 사건으로 가기</h2><button>닫기</button></form>
-  <ul class="events">${EVENTS.map((e, k) => `<li><button type="button" data-past="${k}"><span><abbr class="${e.kind}" title="${KIND[e.kind]}">${e.kind}</abbr>${e.name}</span><small>${agoText(e.t)}</small></button></li>`).join('')}</ul>
+  <ul class="events">${EVENTS.map((e, k) => `<li><button type="button" data-past="${k}"><span>${badge(e.kind)}${e.name}</span><small>${agoText(e.t)}</small></button></li>`).join('')}</ul>
   <p class="hint">1900년 뒤의 사건은 탐사선이나 ‘지금의 태양계’에서 태양을 고르면 정보 창에 나옵니다.</p></dialog>`
 
 export function createUI({ root, state, actions }) {
@@ -265,7 +264,7 @@ export function createUI({ root, state, actions }) {
   let lastDraw = -Infinity, shownDate = '', typedMs = null, range = null, flareKey = null, shownBody = null, shownNotes = '', noticeTimer = 0
 
   // 좁은 화면과 세로로 세운 태블릿에서는 한 번에 하나만 열리는 서랍이 된다(style.css 와 같은 조건). 낮은 화면에서는 보기 설정을 접어 두고 시작한다.
-  const narrow = matchMedia('(max-width: 719.98px), (max-width: 1000px) and (orientation: portrait)')
+  const narrow = matchMedia(NARROW)
   const layout = () => {
     for (const p of panels) {
       p.open = !narrow.matches && (!p.matches('.view') || innerHeight >= 940)
@@ -322,9 +321,7 @@ export function createUI({ root, state, actions }) {
     el.pace.setAttribute('aria-valuetext', `${s.pace}배`)
     set(el.rate, rateToStep(s.rate), rateLabel(s.rate), el.rateText)
     el.reverse.setAttribute('aria-pressed', s.rate < 0)
-    el.play.setAttribute('aria-label', s.playing ? '일시정지' : '재생')
-    el.play.title = `${s.playing ? '일시정지' : '재생'} (스페이스)`
-    el.play.querySelector('path').setAttribute('d', s.playing ? 'M5 3h4v14H5zM11 3h4v14h-4z' : 'M6 3l11 7-11 7z')
+    drawPlay(el.play, s.playing)
     cover() // 패널의 높이가 바뀐 뒤에 재야 전체 보기의 구도가 맞는다
   }
   state.subscribe(sync)
@@ -430,8 +427,7 @@ export function createUI({ root, state, actions }) {
     const id = state.focusId
     const then = t < bornAt(id) ? '' : rowsHtml([...factsAt(id, t, id !== 'sun' && id !== 'theia' && orbitOf(id, ms)), ...timesText(sizeTimes) ? [['화면 속 크기', timesText(sizeTimes)]] : []])
     if (then !== shownThen) el.then.innerHTML = shownThen = then
-    const claim = ([kind, text]) => `<p class="claim"><abbr class="${kind}" title="${KIND[kind]}">${kind}</abbr>${text}</p>`
-    const html = `${CLAIMS[id](t).map(claim).join('')}<h3>${ERAS[k].name}</h3>${[...STORY[ERAS[k].id], COMMON[sure]].map(claim).join('')}`
+    const html = `${CLAIMS[id](t).map(claimHtml).join('')}<h3>${ERAS[k].name}</h3>${[...STORY[ERAS[k].id], COMMON[sure]].map(claimHtml).join('')}`
     if (html !== shownClaims) el.claims.innerHTML = shownClaims = html
     return true
   }

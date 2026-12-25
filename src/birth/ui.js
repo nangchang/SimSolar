@@ -1,7 +1,7 @@
 // 탄생 모드의 조작 화면. 장 고르기, 설명과 근거의 종류, 지금 값, 시간 막대.
 import { NOW, SUN_BORN } from './model.js'
 import { SOURCES, STORY } from './text.js'
-import { KIND, ageText, num, sinceText } from './words.js'
+import { NARROW, ageText, claimHtml, drawPlay, num, rowsHtml, sinceText, ticksHtml } from './words.js'
 
 const fromNow = t => { const left = (NOW - t) / 100; return left < .005 ? '지금' : `지금부터 약 ${num(left, 3)}억 년 전` }
 
@@ -21,7 +21,7 @@ export function createUI({ root, state, line, head, run, seek }) {
 <section class="panel bar" aria-label="시간 조절">
   <div class="play"><button type="button" class="round" data-el="play"><svg viewBox="0 0 20 20" aria-hidden="true"><path/></svg></button></div>
   <div class="reel"><p><b data-el="age"></b><span data-el="ago"></span></p>
-    <div class="track">${chapters.slice(1).map(p => `<i style="left:calc(8px + (100% - 16px) * ${p.s0.toFixed(5)})"></i>`).join('')}<input type="range" min="0" max="10000" step="20" data-el="place" aria-label="시각"></div>
+    <div class="track">${ticksHtml(chapters)}<input type="range" min="0" max="10000" step="20" data-el="place" aria-label="시각"></div>
     <div class="even" title="고른 눈금으로 본 46억 년"><i data-el="even"></i></div></div>
   <label class="speed">빠르기 <select data-el="speed"><option value=".5">0.5배</option><option value="1" selected>1배</option><option value="2">2배</option><option value="4">4배</option></select></label>
   <button type="button" class="plain" data-el="credits">근거</button>
@@ -29,7 +29,7 @@ export function createUI({ root, state, line, head, run, seek }) {
 <dialog aria-labelledby="sources-title" closedby="any"><form method="dialog"><h2 id="sources-title">근거와 만든 방법</h2><button>닫기</button></form>${SOURCES(head)}</dialog>`
   root.replaceChildren(ui)
   const all = sel => [...ui.querySelectorAll(sel)], el = Object.fromEntries(all('[data-el]').map(e => [e.dataset.el, e])), dialog = ui.querySelector('dialog')
-  const narrow = matchMedia('(max-width: 719.98px), (max-width: 1000px) and (orientation: portrait)')
+  const narrow = matchMedia(NARROW)
   const layout = () => { for (const p of all('details')) p.open = !narrow.matches, p.name = narrow.matches ? 'sheet' : '' }
   layout()
   narrow.addEventListener('change', layout)
@@ -54,7 +54,7 @@ export function createUI({ root, state, line, head, run, seek }) {
   })
 
   let drawn = -Infinity, at = null, chapter = null, playing = null
-  const rows = f => [
+  const rows = f => rowsHtml([
     ['태양과 원반의 질량', f.mass < 1 && `지금 태양의 ${num(f.mass * 100)}%`],
     ['태양의 밝기', f.part.scene !== 'moon' && f.t >= SUN_BORN && `지금의 ${num(f.star.L)}배`],
     ['태양의 표면 온도', f.part.scene !== 'moon' && f.t >= SUN_BORN && `${num(f.star.T, 3)} K`],
@@ -68,15 +68,13 @@ export function createUI({ root, state, line, head, run, seek }) {
     ['남은 바깥 미행성', f.icy > 0 && f.t >= 5 && `처음의 ${num(f.icy * 100)}%`],
     ['충돌체의 질량', f.part.scene === 'moon' && `지구의 ${num(head.moon.impactor)}배`],
     ['부딪친 빠르기', f.part.scene === 'moon' && `탈출 속도의 ${num(head.moon.speed)}배`],
-  ].filter(r => r[1]).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')
+  ].filter(r => r[1]))
 
   return {
     update(f) {
       if (playing !== state.playing) {
         playing = state.playing
-        el.play.setAttribute('aria-label', playing ? '일시정지' : '재생')
-        el.play.title = `${playing ? '일시정지' : '재생'} (스페이스)`
-        el.play.querySelector('path').setAttribute('d', playing ? 'M5 3h4v14H5zM11 3h4v14h-4z' : 'M6 3l11 7-11 7z')
+        drawPlay(el.play, playing)
       }
       const now = performance.now()
       if (now - drawn < 100 || state.s === at) return // 멈춘 동안 다시 쓰면 고른 글이 풀린다
@@ -86,7 +84,7 @@ export function createUI({ root, state, line, head, run, seek }) {
         chapter = k
         for (const b of all('[data-chapter]')) b.setAttribute('aria-current', +b.dataset.chapter === k)
         el.name.textContent = chapters[k].name
-        el.text.innerHTML = STORY[chapters[k].id](head, run).map(([kind, text]) => `<p class="claim"><abbr class="${kind}" title="${KIND[kind]}">${kind}</abbr>${text}</p>`).join('')
+        el.text.innerHTML = STORY[chapters[k].id](head, run).map(claimHtml).join('')
         el.text.closest('.body').scrollTop = 0
       }
       el.facts.innerHTML = rows(f)

@@ -186,7 +186,7 @@ export function createScene({ canvas, state, onPick }) {
     }
     if (!it.path) {
       it.path = new Float64Array(3 * n)
-      for (let k = 0; k < n; k++) it.path.set(toScene(scaleRelative(it.id, it.raw.slice(3 * k, 3 * k + 3), opts, ms)), 3 * k)
+      for (let a = 0; a < 3 * n; a += 3) it.path.set(toScene(scaleRelative(it.id, [it.raw[a], it.raw[a + 1], it.raw[a + 2]], opts, ms)), a)
     }
     const p = it.path, c = minus(it.pos, item[it.b.parent].pos)
     // 지금 위치에 가장 가까운 선분과 그 위의 자리 t

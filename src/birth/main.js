@@ -58,6 +58,7 @@ function start(first, buffer, run, other, inner) {
   labels.className = 'names'
   canvas.after(labels)
   const tags = new Map(), at = new THREE.Vector3()
+  let wide = 1, high = 1 // 캔버스의 크기. 이름표를 하나 옮길 때마다 물으면 그때마다 배치를 다시 계산한다
   const tag = (key, text, p, radius = 0) => { // p: 화면 단위의 자리
     let it = tags.get(key)
     if (!it) labels.append((it = { el: document.createElement('div') }).el), tags.set(key, it)
@@ -67,7 +68,7 @@ function start(first, buffer, run, other, inner) {
     it.used = Math.abs(at.x) < 1 && Math.abs(at.y) < 1 && at.z < 1
     if (!it.used) return
     if (it.text !== text) it.el.textContent = it.text = text, it.half = it.el.offsetWidth / 2
-    const x = (at.x + 1) / 2 * canvas.clientWidth, y = (1 - at.y) / 2 * canvas.clientHeight + radius * base.uView.value / base.uPx.value / depth + 5
+    const x = (at.x + 1) / 2 * wide, y = (1 - at.y) / 2 * high + radius * base.uView.value / base.uPx.value / depth + 5
     for (const o of tags.values()) if (o !== it && o.used && Math.abs(o.x - x) < o.half + it.half + 4 && Math.abs(o.y - y) < 16) return it.used = false // 먼저 적은 것만 남긴다
     it.x = x; it.y = y
     it.el.style.transform = `translate(${(x - it.half).toFixed(1)}px,${y.toFixed(1)}px)`
@@ -89,6 +90,7 @@ function start(first, buffer, run, other, inner) {
   let baseDistance = 1, shown = null
 
   function draw(s) {
+    wide = canvas.clientWidth; high = canvas.clientHeight
     const t = line.timeAt(s), sec = s * line.total, turn = TURN * sec, part = line.partAt(s), local = (s - part.s0) / (part.s1 - part.s0)
     base.uT.value = t
     base.uTurn.value = turn

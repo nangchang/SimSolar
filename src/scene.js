@@ -176,6 +176,8 @@ export function createScene({ canvas, state, onPick }) {
     it.quantum = Math.max(30, it.b.orbitDays ?? it.b.orbitYears * 365.25) * DAY // 옛 시대에는 쓰지 않는다
   }
   function drawOrbit(it, ms, opts) {
+    if (it.drawn === ms && it.path) return // 멈춰 두고 카메라만 움직일 때. 배율이 바뀌면 path 가 비어 있다
+    it.drawn = ms
     const past = isPast(ms), step = past ? ms : Math.round(ms / it.quantum), n = PATH
     if (it.step !== step) {
       it.step = step
@@ -216,9 +218,12 @@ export function createScene({ canvas, state, onPick }) {
 
   // ---- 탐사선의 궤적선: 초점을 둔 것만. 꼭짓점이 초점(원점)에서 뺀 값이라 장면에 바로 놓는다. ----
   const trailOf = createTrail()
-  let trail = null
+  let trail = null, traced = null // traced: 궤적선에 든 탐사선과 시각과 배율
   function drawTrail(it, ms, opts) {
-    const t = state.showOrbits && it.b.kind === 'probe' ? trailOf(it.id, ms, opts) : null
+    const key = state.showOrbits && it.b.kind === 'probe' && [it.id, ms, opts.sizeScale, opts.distPower].join()
+    if (key && key === traced) return
+    const t = key ? trailOf(it.id, ms, opts) : null
+    traced = t && key
     if (trail) trail.visible = !!t
     if (!t) return
     if (!trail) patchTrail((trail = createLine(t.alpha.length, scene)).material, it.r)

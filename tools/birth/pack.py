@@ -1,7 +1,9 @@
 """고른 계산 결과를 브라우저가 읽을 작은 자료로 묶는다.
   uv run -q --no-project --with numpy python tools/birth/pack.py <작업 폴더> <거대 행성 이름> <지구형 씨앗> <기체가 걷힌 시각(백만 년)>
 결과: public/birth/system.json(시각, 질량, 충돌), public/birth/system.bin(a, e, i 를 16비트로)
+  … pack.py <작업 폴더> rest    → 나머지 지구형 계산을 public/birth/run2.json, run2.bin, … 으로 묶는다(거대 행성은 system.* 의 것을 함께 쓴다)
   … pack.py <작업 폴더>    → 끝난 지구형 계산마다 지금의 태양계와 닮은 조건을 견주어 보인다
+지구형 계산 12벌의 기록은 reference/birth/rocky.tar.xz 에 있다. 풀어서 작업 폴더로 쓴다. 거대 행성을 다시 묶는 데 드는 g3_4.npy(109MB)와 d3_4.npy 는 싣지 않았다.
 """
 import glob, json, os, sys
 import numpy as np
@@ -53,10 +55,56 @@ def table(work):
         print(k, sum(j.values()), ' '.join(n for n, ok in j.items() if not ok) or '모두 통과', [(round(r[1], 2), round(r[2], 2), round(r[4], 2)) for r in sorted(l['rows'][-1], key=lambda r: r[1])], '큰 충돌', [round(h[0] / 1e6, 1) for h in hits][-4:])
 
 
+def small(x): return np.round(squeeze(x) * 65535).astype('<u2').ravel()
+
+
+def save(name, head, out):
+    os.makedirs(OUT, exist_ok=True)
+    np.concatenate(out).tofile(f'{OUT}/{name}.bin')
+    json.dump(head, open(f'{OUT}/{name}.json', 'w'), separators=(',', ':'), ensure_ascii=False)
+    for f in (name + '.bin', name + '.json'): print(f, os.path.getsize(f'{OUT}/{f}') // 1024, 'KB')
+
+
+def inner(work, gs, rs, zero): # 지구형 계산 하나 → 머리 자료와 천체마다의 a, e, i
+    out, head, myr = [], {}, lambda t: round(zero + t / 1e6, 6)
+    log = json.load(open(f'{work}/r{rs}.log.json'))
+    assert log['giants'] == 'g' + gs, '지구형 계산이 다른 거대 행성 기록으로 돌았다'
+    t = log['t']
+    dead = {h[2]: h for h in log['hits']}
+    gone = {o[1]: o for o in log['out']}
+    head['rocky'] = dict(t=[myr(x) for x in t], bodies=[])
+    series = {}
+    for k, rows in enumerate(log['rows']):
+        for r in rows: series.setdefault(r[0], []).append((k, r[1:4]))
+    for i in sorted(series):
+        s, name = series[i], f'e{i}'
+        assert [k for k, _ in s] == list(range(s[0][0], s[0][0] + len(s))), '기록이 끊겼다'
+        first = log['rows'][0][[r[0] for r in log['rows'][0]].index(i)][4]
+        mass, m = [[myr(0), round(first, 5)]], first
+        for h in log['hits']:
+            if h[1] == name: mass.append([myr(h[0]), round(m := m + h[4], 5)])
+        body = dict(id=i, n=len(s), **{'from': s[0][0]}, mass=mass)
+        if name in dead: body['end'] = dict(t=myr(dead[name][0]), **({'into': int(dead[name][1][1:])} if dead[name][1] != 'sun' else {'sun': 1}))
+        elif name in gone: body['end'] = dict(t=myr(gone[name][0]))
+        out.append(small(np.array([x for _, x in s])))
+        head['rocky']['bodies'].append(body)
+    head['hits'] = [[myr(h[0]), int(h[1][1:]), int(h[2][1:]), round(h[3], 5), round(h[4], 5), round(h[5], 2)] for h in log['hits'] if h[1][0] == 'e']
+
+    # 지구에 해당하는 천체: 끝까지 남은 안쪽 행성 가운데 가장 무거운 것(실제의 지구도 그렇다). 달을 만든 충돌은 그것이 겪은 마지막 거대 충돌로 본다
+    last = sorted(log['rows'][-1], key=lambda r: r[1])
+    earth = max(last, key=lambda r: r[4])[0] # 충돌해도 이름은 바뀌지 않는다(무거운 쪽이 남는다)
+    big = [h for h in log['hits'] if h[1] == f'e{earth}' and h[4] >= .03]
+    head['moon'] = dict(t=myr(big[-1][0]), into=earth, target=round(big[-1][3], 4), impactor=round(big[-1][4], 4), speed=round(big[-1][5], 2))
+    head['left'] = [r[0] for r in last]
+    head['final'] = [[round(r[1], 3), round(r[4], 3)] for r in last]
+    head['made'] = dict(rocky=dict(seed=int(rs), n=len(series), close=int(sum(judge(log).values()))), end=myr(t[-1]))
+    return head, out
+
+
 def main(work, gs, rs, zero):
     zero = float(zero)
     out, head = [], {}
-    put = lambda x: out.append(np.round(squeeze(x) * 65535).astype('<u2').ravel())
+    put = lambda x: out.append(small(x))
     myr = lambda t: round(zero + t / 1e6, 6)
     runs = {r['name']: r for r in map(json.loads, open(work + '/giants.jsonl'))} # 같은 복제본을 다시 돌렸으면 나중 것
     line = runs[gs]
@@ -75,39 +123,13 @@ def main(work, gs, rs, zero):
         put(x[:n])
         head['giants']['bodies'].append(body)
 
-    log = json.load(open(f'{work}/r{rs}.log.json'))
-    assert log['giants'] == 'g' + gs, '지구형 계산이 다른 거대 행성 기록으로 돌았다'
-    t = log['t']
-    dead = {h[2]: h for h in log['hits']}
-    gone = {o[1]: o for o in log['out']}
-    head['rocky'] = dict(t=[myr(x) for x in t], bodies=[])
-    series = {}
-    for k, rows in enumerate(log['rows']):
-        for r in rows: series.setdefault(r[0], []).append((k, r[1:4]))
-    for i in sorted(series):
-        s, name = series[i], f'e{i}'
-        assert [k for k, _ in s] == list(range(s[0][0], s[0][0] + len(s))), '기록이 끊겼다'
-        first = log['rows'][0][[r[0] for r in log['rows'][0]].index(i)][4]
-        mass, m = [[myr(0), round(first, 5)]], first
-        for h in log['hits']:
-            if h[1] == name: mass.append([myr(h[0]), round(m := m + h[4], 5)])
-        body = dict(id=i, n=len(s), **{'from': s[0][0]}, mass=mass)
-        if name in dead: body['end'] = dict(t=myr(dead[name][0]), **({'into': int(dead[name][1][1:])} if dead[name][1][0] == 'e' else {}))
-        elif name in gone: body['end'] = dict(t=myr(gone[name][0]))
-        put(np.array([x for _, x in s]))
-        head['rocky']['bodies'].append(body)
-    head['hits'] = [[myr(h[0]), int(h[1][1:]), int(h[2][1:]), round(h[3], 5), round(h[4], 5), round(h[5], 2)] for h in log['hits'] if h[1][0] == 'e']
-
-    # 지구에 해당하는 천체: 다 끝났을 때 1 AU 에 가장 가까운 0.4 지구질량 이상의 천체. 달을 만든 충돌은 그것이 겪은 마지막 거대 충돌로 본다
-    last = sorted(log['rows'][-1], key=lambda r: r[1])
-    earth = min((r for r in last if r[4] > .4), key=lambda r: abs(np.log(r[1])))[0]
-    line_of = {f'e{earth}'} # 지구가 된 천체의 이름은 충돌해도 바뀌지 않는다(무거운 쪽이 남는다)
-    big = [h for h in log['hits'] if h[1] in line_of and h[4] >= .03]
-    head['moon'] = dict(t=myr(big[-1][0]), into=earth, target=round(big[-1][3], 4), impactor=round(big[-1][4], 4), speed=round(big[-1][5], 2))
-    head['left'] = [r[0] for r in last]
+    more, blocks = inner(work, gs, rs, zero)
+    made = more.pop('made')
+    head.update(more)
+    out += blocks
     alive = sorted((k for k in range(5) if np.isfinite(path[-1, k, 0])), key=lambda k: elements(path[-1, k], planets[k][0])[0])
     assert len(alive) == 4 and alive[:2] == [0, 1], '목성과 토성이 안쪽 두 자리에 남지 않았다'
-    head['final'] = [[round(r[1], 3), round(r[4], 3)] for r in last] + sorted([round(float(elements(path[-1, k], planets[k][0])[0]), 2), round(planets[k][0] / 3.0034896e-6, 1)] for k in alive)
+    head['final'] += sorted([round(float(elements(path[-1, k], planets[k][0])[0]), 2), round(planets[k][0] / 3.0034896e-6, 1)] for k in alive)
 
     disk = np.load(f'{work}/d{gs}.npy')
     pick = np.unique(np.concatenate([np.arange(0, 10), np.geomspace(10, len(disk) - 1, 120), np.arange(max(0, lost / 1e5 - 10), min(len(disk), lost / 1e5 + 30))]).astype(int))
@@ -120,12 +142,16 @@ def main(work, gs, rs, zero):
         if n < len(pick): body['end'] = dict(t=myr(pick[n - 1] * 1e5))
         put(x[:n])
         head['disk']['bodies'].append(body)
-    head['made'] = dict(giants=line, rocky=dict(seed=int(rs), n=len(series)), zero=zero, end=myr(t[-1]),
+    head['made'] = dict(giants=line, rocky=made['rocky'], zero=zero, end=made['end'],
         tries=dict(giants=[len(runs), sum(r['why'] == '끝' for r in runs.values())], rocky=likeness(work)))
-    os.makedirs(OUT, exist_ok=True)
-    np.concatenate(out).tofile(OUT + '/system.bin')
-    json.dump(head, open(OUT + '/system.json', 'w'), separators=(',', ':'), ensure_ascii=False)
-    for f in ('system.bin', 'system.json'): print(f, os.path.getsize(f'{OUT}/{f}') // 1024, 'KB')
+    save('system', head, out)
 
 
-(main if len(sys.argv) > 3 else table)(*sys.argv[1:])
+def rest(work, _):
+    made = json.load(open(OUT + '/system.json'))['made']
+    seeds = sorted(map(int, finished(work)))
+    for k, seed in enumerate((s for s in seeds if s != made['rocky']['seed']), 2):
+        save(f'run{k}', *inner(work, made['giants']['name'], seed, made['zero']))
+
+
+{2: table, 3: rest, 5: main}[len(sys.argv)](*sys.argv[1:])

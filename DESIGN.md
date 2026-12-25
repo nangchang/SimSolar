@@ -73,8 +73,10 @@
 `tools/birth/`가 미리 계산해 만든다. 시각은 모두 백만 년이고 첫 고체(CAI)가 굳은 때가 0이다.
 
 - `system.bin`: 리틀 엔디언 16비트 부호 없는 정수. 천체마다 기록 시각 수만큼 `a, e, i`가 이어진다. `a`는 0.05~2000 AU의 로그, `e`는 0~1, `i`는 0~π를 0~65535로 나눈 것이다. 순서는 `giants`, `rocky`, `disk`의 `bodies` 차례다.
-- `system.json`: `giants`, `rocky`, `disk`마다 `t`(기록 시각)와 `bodies`(`id`, `from`과 `n`: 몇 번째 시각부터 몇 개, `mass`: 바뀐 시각과 지구질량으로 `giants`와 `rocky`에만 있다, `end`: 없어진 시각과 합쳐진 상대 `into`). `hits`는 `[시각, 남은 것, 없어진 것, 두 질량, 속도/탈출 속도]`, `moon`은 지구에 해당하는 천체가 겪은 마지막 큰 충돌, `final`은 끝의 `[a, 질량]`, `left`는 끝까지 남은 안쪽 천체의 `id`로 `final`의 안쪽 행성과 차례가 같다, `made.tries`는 `[계산한 수, 통과한 수]`. `made.giants`는 `giants.jsonl`의 줄을 그대로 옮긴 것이라 `t`와 `lost`가 기체가 걷힌 때(`made.zero`)부터 센 백만 년이다.
-- 궤도의 방향(승교점, 근일점)과 궤도 위의 자리는 싣지 않는다. 화면에서 보기용으로 돌린다. 부딪칠 천체는 그때 상대와 같은 쪽에 오도록 시작 자리를 고른다(`main.js`). 안쪽 천체와 튕겨 나가는 거대 행성의 `a, e, i`는 앞뒤 기록을 평균해 그린다(`orbits.js`).
+- `system.json`: `giants`, `rocky`, `disk`마다 `t`(기록 시각)와 `bodies`(`id`, `from`과 `n`: 몇 번째 시각부터 몇 개, `mass`: 바뀐 시각과 지구질량으로 `giants`와 `rocky`에만 있다, `end`: 없어진 시각과 합쳐진 상대 `into`. 태양에 떨어졌으면 `sun`, 둘 다 없으면 튕겨 나간 것이다). `hits`는 `[시각, 남은 것, 없어진 것, 두 질량, 속도/탈출 속도]`, `moon`은 지구에 해당하는 천체가 겪은 마지막 큰 충돌, `final`은 끝의 `[a, 질량]`, `left`는 끝까지 남은 안쪽 천체의 `id`로 `final`의 안쪽 행성과 차례가 같다, `made.tries`는 `[계산한 수, 통과한 수]`. `made.giants`는 `giants.jsonl`의 줄을 그대로 옮긴 것이라 `t`와 `lost`가 기체가 걷힌 때(`made.zero`)부터 센 백만 년이다.
+- `run2`~`run12`의 `.bin`과 `.json`: 다른 지구형 계산. `rocky`, `hits`, `moon`, `left`, `final`(안쪽만), `made.rocky`, `made.end`만 있고 형식은 `system.*`과 같다. 1번이 `system.*`에 든 결과다. 거대 행성과 바깥 미행성은 늘 `system.*`의 것을 쓴다(`combine`).
+- 지구에 해당하는 천체는 끝까지 남은 안쪽 행성 가운데 가장 무거운 것이다. 달을 만든 충돌이 거대 행성의 장보다 뒤에 와야 장이 이어지는데, 이 규칙이면 12벌 모두 맞는다(`test/birth.test.js`가 확인한다).
+- 궤도의 방향(승교점, 근일점)과 궤도 위의 자리는 싣지 않는다. 화면에서 보기용으로 돌린다. 부딪칠 천체는 그때 상대와 같은 쪽에 오도록 시작 자리를 고르고, 마지막 0.9초에 만날 때의 어긋남만큼 옮긴다(`main.js`). 태양에 떨어질 천체는 그때 근일점에 오게 하고 마지막 0.9초에 가운데로 옮긴다. 안쪽 천체와 튕겨 나가는 거대 행성의 `a, e, i`는 앞뒤 기록을 평균해 그리고, 끝까지 남는 안쪽 천체는 마지막 기록에서 멎는다(`orbits.js`).
 
 ## 배율
 
@@ -129,9 +131,9 @@
 | `src/birth/story.js` | `chaptersOf({ lost, moon, end })` 장마다의 시각, 길이, 카메라 거리 |
 | `src/birth/timeline.js` | `createTimeline(chapters)` → 막대의 자리(0~1)와 시각을 오간다 |
 | `src/birth/model.js` | 구름, 태양, 원반, 거대 행성의 성장. 모두 시각만의 함수다 |
-| `src/birth/orbits.js` | `decode(head, buffer, turnAt)` 묶은 자료를 푼다 · `giantRoles(giants)` 결과를 보고 천왕성, 해왕성, 튕겨 나간 행성을 가린다 · `place(o, mean)` 궤도 요소에서 자리로 |
+| `src/birth/orbits.js` | `decode(head, buffer, turnAt)` 묶은 자료를 푼다 · `combine(first, other)` 안쪽 행성만 다른 결과로 바꾼 머리 자료 · `giantRoles(giants)` 결과를 보고 천왕성, 해왕성, 튕겨 나간 행성을 가린다 · `place(o, mean)` 궤도 요소에서 자리로 |
 | `src/birth/shaders.js`, `gas.js`, `bodies.js`, `moon.js` | 구름·원반·분출류, 태양·행성·궤도선·미행성, 달을 만든 충돌 장면 |
-| `src/birth/text.js`, `ui.js`, `main.js` | 설명과 출처, 조작 화면, 전부 연결. 주소 매개변수 `t`(백만 년)를 주면 그 시각에 멈춘 채 연다. `window.__birth` |
+| `src/birth/text.js`, `ui.js`, `main.js` | 설명과 출처, 조작 화면, 전부 연결. 주소 매개변수 `t`(백만 년)를 주면 그 시각에 멈춘 채 열고, `run`(결과의 번호)만 주면 `rocks` 장부터 재생한다. 결과를 바꿀 때는 페이지를 다시 연다. `window.__birth` |
 
 ## 받기와 그리기
 

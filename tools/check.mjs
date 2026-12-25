@@ -263,6 +263,26 @@ test('두 화면 모두 화살표와 더하기 키로 돌리고 확대하며, �
     if (page !== '?') assert.ok(frames < 10, `멈춘 동안 1초에 ${frames}번 그렸다`)
   }
 })
+test('탄생 모드: 다른 결과를 고르면 달라지는 장부터 재생하고, 끝까지 넘기면 처음 결과로 돌아온다', () => {
+  const look = `await frames(3); return [new URLSearchParams(location.search).get('run'), $('.go[href*=run]').getAttribute('href'), $('.hint').textContent.match(/지금은 (\\d+)번/)[1], $('[data-el=name]').textContent, state.playing, __birth.head.made.rocky.seed]`
+  const out = ['', '?run=1', '?run=2', '?run=12', '?run=13', '?run=x', '?run=3&t=2'].map(q => open('birth.html' + q, look, 'matchMedia = () => ({ matches: false, addEventListener() {} })'))
+  assert.deepEqual(out.map(o => o.slice(0, 5)), [[null, '?run=2', '1', '구름이 무너지다', true], ['1', '?run=2', '1', '부딪쳐 자라는 땅', true], ['2', '?run=3', '2', '부딪쳐 자라는 땅', true], ['12', '?run=1', '12', '부딪쳐 자라는 땅', true],
+    ['13', '?run=2', '1', '구름이 무너지다', true], ['x', '?run=2', '1', '구름이 무너지다', true], ['3', '?run=4', '3', '원반과 거대 행성', false]])
+  assert.equal(new Set(out.map(o => o[5])).size, 4)
+})
+test('탄생 모드: 태양에 떨어지는 천체는 태양에 닿고, 늦게 합쳐지는 천체는 거꾸로 돌지 않고 상대를 만난다', () => {
+  // 그린 공의 자리를 읽는다. 행성은 살아 있는 안쪽 천체가 뒤쪽에 차례로 든다
+  const track = `const { system, line, renderer } = __birth, total = line.total, real = renderer.render.bind(renderer), out = []; let mesh
+    renderer.render = (s, c) => { mesh = s.children[0].children.find(o => o.isInstancedMesh); real(s, c) }; state.playing = false
+    const where = async (sec, id) => { state.s = sec / total; await frames(2); const t = line.timeAt(state.s), live = system.rocky.filter(b => t <= b.stop), k = 16 * (mesh.count - live.length + live.findIndex(b => b.id === id)); return [...mesh.instanceMatrix.array.slice(k + 12, k + 15)] }
+    for (const b of system.rocky.filter(PICK)) { const path = []; for (let k = 55; k > 0; k -= 3) path.push(await where(b.meet - k / 60, b.id)); out.push({ path, mate: b.mate ? await where(b.meet - 1 / 60, b.mate.id) : [0, 0, 0] }) }
+    return out`
+  const near = ({ path, mate }) => Math.hypot(...path.at(-1).map((q, k) => q - mate[k])), falls = open('birth.html?run=12', track.replace('PICK', 'b => b.end?.sun')), late = open('birth.html?run=3', track.replace('PICK', 'b => b.mate && b.stop > __birth.head.moon.t'))
+  assert.deepEqual([falls.length, late.length], [2, 1])
+  for (const f of [...falls, ...late]) assert.ok(near(f) < .1, `마지막 간격 ${near(f)}`)
+  const turn = late[0].path.map(q => Math.atan2(-q[2], q[0])).map((x, k, all) => k ? Math.atan2(Math.sin(x - all[k - 1]), Math.cos(x - all[k - 1])) : 0)
+  assert.ok(Math.min(...turn) > -.01, `거꾸로 돈다: ${turn}`)
+})
 test('탄생 모드: 계산 자료를 못 받으면 알린다', () => {
   assert.match(open('birth.html', `return $('.notice').textContent`, `fetch = async () => new Response('', { status: 404 }); const wait = setInterval(() => { if (document.querySelector('[role=alert]')) { clearInterval(wait); window.__ready = true } }, 50)`, true), /자료를 읽지 못했습니다/)
 })

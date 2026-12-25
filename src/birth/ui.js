@@ -15,13 +15,16 @@ export function sinceText(hours) {
 }
 const fromNow = t => { const left = (NOW - t) / 100; return left < .005 ? '지금' : `지금부터 약 ${num(left, 3)}억 년 전` }
 
-export function createUI({ root, state, line, head, seek }) {
-  const chapters = line.parts.filter(p => p.name), ui = document.createElement('div')
+export function createUI({ root, state, line, head, run, seek }) {
+  const chapters = line.parts.filter(p => p.name), runs = head.made.tries.rocky[0], ui = document.createElement('div')
   ui.className = 'ui birth'
+  if (run > 1) document.title = `태양계의 탄생 ${run}/${runs}` // 좁은 화면에서 목록을 접어도 몇 번 결과인지 보이게 제목에도 적는다
   ui.innerHTML = `
 <div class="cols">
-  <div class="side"><details class="panel list"><summary><h2>태양계의 탄생</h2></summary><nav class="body" aria-label="장 고르기"><a class="go" href="./">← 지금의 태양계</a>
-    <ol>${chapters.map((p, k) => `<li><button type="button" data-chapter="${k}">${k + 1}. ${p.name}</button></li>`).join('')}</ol></nav></details></div>
+  <div class="side"><details class="panel list"><summary><h2>${document.title}</h2></summary><nav class="body" aria-label="장 고르기"><a class="go" href="./">← 지금의 태양계</a>
+    <a class="go" href="?run=${run % runs + 1}">다른 결과 보기 (${run}/${runs})</a>
+    <ol>${chapters.map((p, k) => `<li><button type="button" data-chapter="${k}">${k + 1}. ${p.name}</button></li>`).join('')}</ol>
+    <p class="hint">안쪽 행성은 처음 자리를 바꿔 ${runs}번 계산했습니다. 지금은 ${run}번 결과입니다${run === 1 ? '(실제와 가장 닮은 것)' : ''}.</p></nav></details></div>
   <div class="side"><details class="panel info"><summary><h2 data-el="name"></h2></summary><div class="body">
     <dl data-el="facts"></dl><div data-el="text"></div></div></details></div>
 </div>
@@ -93,7 +96,7 @@ export function createUI({ root, state, line, head, seek }) {
         chapter = k
         for (const b of all('[data-chapter]')) b.setAttribute('aria-current', +b.dataset.chapter === k)
         el.name.textContent = chapters[k].name
-        el.text.innerHTML = STORY[chapters[k].id](head).map(([kind, text]) => `<p class="claim"><abbr class="${kind}" title="${KIND[kind]}">${kind}</abbr>${text}</p>`).join('')
+        el.text.innerHTML = STORY[chapters[k].id](head, run).map(([kind, text]) => `<p class="claim"><abbr class="${kind}" title="${KIND[kind]}">${kind}</abbr>${text}</p>`).join('')
         el.text.closest('.body').scrollTop = 0
       }
       el.facts.innerHTML = rows(f)

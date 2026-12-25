@@ -5,8 +5,8 @@ import { readFileSync } from 'node:fs'
 import { ageText, sinceText } from '../src/birth/ui.js'
 import { moonDistance } from '../src/birth/moon.js'
 import { chaptersOf } from '../src/birth/story.js'
-import { SOURCES, STORY } from '../src/birth/text.js'
-import { decode, giantRoles, place } from '../src/birth/orbits.js'
+import { SOURCES, STORY, span } from '../src/birth/text.js'
+import { combine, decode, giantRoles, place } from '../src/birth/orbits.js'
 import { GAS_GONE, NOW, SUN_BORN, accretion, approach, diskMass, gapOf, giantMass, holeRadius, radiusOf, snowLine, sunAt } from '../src/birth/model.js'
 
 test('시간 막대: 자리와 시각이 서로 되돌아오고 뒤로 가지 않으며 장이 이어진다', () => {
@@ -74,23 +74,43 @@ test('원반과 거대 행성: 검산표와 맞고, 틈은 무거울수록 깊�
   for (const [m, r] of [[1, 1], [.107, .53], [317.83, 11.2], [95.16, 9.4], [14.54, 4], [17.15, 3.9]]) near(radiusOf(m) / r, 1, .13, `${m} 지구질량의 반지름`)
 })
 
-test('실린 자료: 장이 차례대로 이어지고, 설명이 모두 있으며, 달을 만든 충돌은 지구에 해당하는 천체의 것이다', () => {
-  const file = name => readFileSync(new URL(`../public/birth/${name}`, import.meta.url)), head = JSON.parse(file('system.json')), bin = file('system.bin')
+const file = name => readFileSync(new URL(`../public/birth/${name}`, import.meta.url)), bytes = name => { const b = file(name); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) }
+const first = JSON.parse(file('system.json')), runs = Array.from({ length: first.made.tries.rocky[0] }, (_, k) => k + 1)
+for (const run of runs) test(`실린 자료 ${run}번: 장이 차례대로 이어지고, 설명이 모두 있으며, 달을 만든 충돌은 지구에 해당하는 천체의 것이다`, () => {
+  const other = run > 1 && JSON.parse(file(`run${run}.json`)), head = other ? combine(first, other) : first
+  const open = turnAt => ({ ...decode(first, bytes('system.bin'), turnAt), ...other && { rocky: decode(other, bytes(`run${run}.bin`), turnAt).rocky } })
   const lost = head.giants.bodies.find(b => b.end).end.t, chapters = chaptersOf({ lost, moon: head.moon.t, end: head.made.end })
   chapters.forEach((c, k) => assert.ok(c.from < c.to && (!k || c.from === chapters[k - 1].to), `${c.id}: ${c.from}~${c.to}`))
-  for (const { id } of chapters) for (const [kind, text] of STORY[id](head)) assert.ok(['측정', '모형', '가설', '보기용'].includes(kind) && !/undefined|NaN/.test(text), `${id}: ${text}`)
+  for (const { id } of chapters) for (const [kind, text] of STORY[id](head, run)) assert.ok(['측정', '모형', '가설', '보기용'].includes(kind) && !/undefined|NaN/.test(text), `${id}: ${text}`)
   assert.ok(!/undefined|NaN/.test(SOURCES(head)))
-  const { giants, rocky, disk } = decode(head, bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length), t => t)
+  const { giants, rocky, disk } = open(t => t)
   for (const g of [head.giants, head.rocky, head.disk]) g.t.forEach((t, k) => assert.ok(!k || t > g.t[k - 1], `같은 시각이 두 번 있다: ${t}`))
   for (const b of [...giants, ...rocky, ...disk]) for (const t of [b.start, Math.min(b.stop, head.made.end)]) assert.ok(Object.values(b.at(t)).every(Number.isFinite), `${b.id}: ${t}`)
   assert.equal(giants.filter(b => b.stop === Infinity).length, 4)
   const earth = rocky.find(b => b.id === head.moon.into)
   assert.equal(earth.stop, Infinity)
+  assert.ok(head.left.every(id => rocky.find(b => b.id === id).massAt(head.made.end) <= earth.massAt(head.made.end)), '더 무거운 안쪽 행성이 있다')
+  // 글에 적은 때와 수가 자료와 맞는가
+  const [rocks, settle] = ['rocks', 'settle'].map(id => STORY[id](head, run)[0][1]), gone = rocky.filter(b => b.end && b.end.into === undefined), late = head.hits.filter(h => h[0] > head.moon.t)
+  const told = (text, b, what) => text.split('. ').some(s => s.includes(span(b.end.t)) && s.includes(what))
+  for (const b of gone) {
+    assert.deepEqual(['태양에 떨어진다', '튕겨 나간다'].map(what => told(rocks, b, what)), [!!b.end.sun, !b.end.sun], rocks)
+    assert.equal(told(settle, b, '태양에 떨어진다'), !!b.end.sun && b.end.t > head.moon.t, settle)
+  }
+  // 비교표의 안쪽 행성은 끝에 그리는 궤도, 무게와 같다
+  assert.equal(head.final.length, head.left.length + 4)
+  head.left.forEach((id, k) => {
+    const b = rocky.find(b => b.id === id)
+    near(b.at(Infinity).a / head.final[k][0], 1, .003, `${id}: 끝 궤도`); near(b.massAt(head.made.end), head.final[k][1], 1e-3, `${id}: 끝 무게`)
+  })
+  assert.equal(gone.length + rocky.filter(b => b.end?.into !== undefined).length + head.left.length, rocky.length)
+  for (const h of late) assert.ok(settle.includes(`${late.length}번 더 부딪친다`) && settle.includes(span(h[0])), settle)
+  assert.equal(settle.includes('더 부딪치지 않고'), !late.length && !gone.some(b => b.end.sun && b.end.t > head.moon.t))
   near(earth.massAt(head.moon.t + 1e-3) - earth.massAt(head.moon.t - 1e-3), head.moon.impactor, 2e-4, '충돌체의 질량')
   const sum = t => rocky.filter(b => t < b.stop).reduce((m, b) => m + b.massAt(t), 0)
   assert.ok(sum(head.made.end) <= sum(GAS_GONE) + 1e-3, '질량이 늘어난다')
   // 안쪽 천체는 재생할 때 궤도를 거꾸로 돌지 않는다. 기록을 그대로 이으면 스칠 때마다 뒤로 튄다
-  const line = createTimeline(chapters), seen = decode(head, bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length), t => 1.3 * line.total * line.placeOf(t)).rocky
+  const line = createTimeline(chapters), seen = open(t => 1.3 * line.total * line.placeOf(t)).rocky
   let back = 0, all = 0
   for (const b of seen) for (let s = line.placeOf(GAS_GONE), last = null; s < line.placeOf(Math.min(b.stop, head.moon.t)); s += 1 / 60 / line.total) {
     const o = b.at(line.timeAt(s)), q = place(o, o.mean), lon = Math.atan2(-q[2], q[0])

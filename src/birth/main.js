@@ -7,7 +7,7 @@ import { createMoonScene } from './moon.js'
 import { createTimeline } from './timeline.js'
 import { chaptersOf } from './story.js'
 import { createUI } from './ui.js'
-import { decode, giantRoles, place } from './orbits.js'
+import { combine, decode, giantRoles, place } from './orbits.js'
 import { addKeys } from '../keys.js'
 
 const TURN = 1.3 // 1 AU 의 천체가 재생 1초에 도는 보기용 각(라디안)
@@ -22,15 +22,22 @@ const REAL_COLOR = new THREE.Color('#7fe0ff'), ICE = new THREE.Color('#8fb0e0'),
 
 async function load() {
   const get = async (url, as) => { const r = await fetch(url); if (!r.ok) throw new Error(`${url} (${r.status})`); return r[as]() }
-  return Promise.all([get('birth/system.json', 'json'), get('birth/system.bin', 'arrayBuffer')])
+  const [head, buffer] = await Promise.all([get('birth/system.json', 'json'), get('birth/system.bin', 'arrayBuffer')]), count = head.made.tries.rocky[0]
+  const n = +new URLSearchParams(location.search).get('run'), run = Number.isInteger(n) && n >= 1 && n <= count ? n : 0 // 0: 고르지 않았다. 1번이 system.* 에 든 결과다
+  if (run < 2) return [head, buffer, run]
+  const [other, inner] = await Promise.all([get(`birth/run${run}.json`, 'json'), get(`birth/run${run}.bin`, 'arrayBuffer')])
+  return [head, buffer, run, other, inner]
 }
 
-function start(head, buffer) {
+// first, buffer: system.*, other, inner: 고른 run*. 거대 행성과 바깥 미행성은 늘 system.* 의 것이다
+function start(first, buffer, run, other, inner) {
+  const head = other ? combine(first, other) : first
   const canvas = document.getElementById('view'), query = new URLSearchParams(location.search)
   const lost = head.giants.bodies.find(b => b.end).end.t
   const chapters = chaptersOf({ lost, moon: head.moon.t, end: head.made.end }), line = createTimeline(chapters)
   const turnAt = t => TURN * line.total * line.placeOf(t)
-  const system = decode(head, buffer, turnAt), look = giantRoles(system.giants).map(k => GIANTS[k])
+  const system = decode(first, buffer, turnAt), look = giantRoles(system.giants).map(k => GIANTS[k])
+  if (other) system.rocky = decode(other, inner, turnAt).rocky
   for (const b of system.rocky) b.hits = head.hits.filter(h => h[1] === b.id).map(h => ({ at: line.placeOf(h[0]) * line.total, size: h[4] / h[3] }))
 
   let renderer
@@ -68,13 +75,18 @@ function start(head, buffer) {
     it.el.style.transform = `translate(${(x - it.half).toFixed(1)}px,${y.toFixed(1)}px)`
   }
 
-  const p = [0, 0, 0], moonAt = line.parts.find(q => q.scene === 'moon').s0 * line.total, color = new THREE.Color(), rockColor = id => color.setRGB(.42 + .1 * Math.sin(id * 3.1), .33 + .05 * Math.sin(id * 1.7), .27)
+  const p = [0, 0, 0], [moonAt, moonEnd] = [line.parts.find(q => q.scene).s0, line.parts.findLast(q => q.scene).s1].map(s => s * line.total), color = new THREE.Color(), rockColor = id => color.setRGB(.42 + .1 * Math.sin(id * 3.1), .33 + .05 * Math.sin(id * 1.7), .27)
   // 합쳐질 천체는 그때 상대와 같은 쪽에 오도록 시작 자리를 고른다. 늦게 합쳐지는 것부터 정해야 상대의 자리가 먼저 정해진다
   for (const b of system.rocky.filter(b => b.end?.into !== undefined).sort((x, y) => y.stop - x.stop)) {
     b.mate = system.rocky.find(r => r.id === b.end.into)
-    b.meet = Math.min(line.placeOf(b.stop) * line.total, moonAt - .5) // 달 장면으로 넘어가며 어두워지기(0.5초) 전에 만난다
+    b.meet = line.placeOf(b.stop) * line.total
+    if (b.meet < moonEnd) b.meet = Math.min(b.meet, moonAt - .5) // 달 장면으로 넘어가며 어두워지기(0.5초) 전에 만난다
     const t = line.timeAt(b.meet / line.total), side = x => { const o = x.at(t), q = place(o, o.mean); return Math.atan2(-q[2], q[0]) }
     for (let k = 0; k < 30; k++) { const d = side(b.mate) - side(b); b.at.from += .8 * Math.atan2(Math.sin(d), Math.cos(d)) }
+  }
+  for (const b of system.rocky.filter(b => b.end?.sun)) { // 태양에 떨어질 천체는 그때 근일점에 오게 한다
+    b.meet = line.placeOf(b.stop) * line.total
+    b.at.from -= b.at(b.stop).mean
   }
   let baseDistance = 1, shown = null
 
@@ -118,7 +130,7 @@ function start(head, buffer) {
     balls.begin(); orbits.begin(); swarm.begin()
     const showReal = part.id === 'now' ? smooth(0, .15, local) : 0, fade = 1 - .45 * showReal
     let live = 0, biggest = 0
-    const staying = b => b.end && b.end.into === undefined ? 1 - smooth(-.6, 0, sec - line.placeOf(b.stop) * line.total) : 1 // 튕겨 나가는 천체는 작아지고 흐려지며 사라진다
+    const staying = b => b.end && b.end.into === undefined && !b.end.sun ? 1 - smooth(-.6, 0, sec - line.placeOf(b.stop) * line.total) : 1 // 튕겨 나가는 천체는 작아지고 흐려지며 사라진다
     system.giants.forEach((b, k) => {
       if (t > b.stop) return
       const m = giantMass(k, t), o = b.at(t)
@@ -129,10 +141,13 @@ function start(head, buffer) {
       orbits.put(o, look[k].color, .5 * smooth(.01, 3, m) * stay * fade)
       if (m > 2 && stay > .5) tag(`g${k}`, m < 30 && t < 3 ? `${look[k].name}의 핵` : look[k].name, p, sizeOf(radiusOf(m)))
     })
-    const rockAt = (b, out) => { // 합쳐지기 직전에는 두 천체가 만나도록 자리를 옮겨 그린다
-      const o = b.at(t), mix = b.mate ? smooth(-.9, 0, sec - b.meet) : 0
-      squash(place(o, o.mean, out))
-      if (mix > 0) rockAt(b.mate, [0, 0, 0]).forEach((q, k) => { out[k] += (q - out[k]) * mix })
+    // 합쳐지기 직전에는 두 천체가 만나도록 자리를 옮겨 그린다. 움직이는 상대를 쫓으면 태양을 거꾸로 돌기도 하므로, 만날 때의 어긋남만큼 옮긴다. 태양에 떨어지는 천체는 가운데로 옮긴다
+    const rockAt = (b, out, sec) => {
+      const own = (sec, out) => { const o = b.at(line.timeAt(sec / line.total)); return squash(place(o, o.mean, out)) }
+      const mix = b.meet ? smooth(-.9, 0, sec - b.meet) : 0, late = Math.max(sec, b.meet)
+      const to = mix && b.mate && rockAt(b.mate, [0, 0, 0], late), from = to && own(late, [0, 0, 0])
+      own(sec, out) // 마지막에 부른다. b.at() 은 늘 같은 객체를 돌려주고, 부른 쪽이 그것으로 궤도선을 그린다
+      if (mix) for (let k = 0; k < 3; k++) out[k] += (to ? to[k] - from[k] : -out[k]) * mix
       return out
     }
     for (const b of system.rocky) {
@@ -140,7 +155,7 @@ function start(head, buffer) {
       const o = b.at(t), m = Math.max(b.massAt(t) * (t < GAS_GONE ? embryoGrowth(o.a, t) : 1), 0)
       if (m < 1e-4) continue
       live++
-      rockAt(b, p)
+      rockAt(b, p, sec)
       biggest = Math.max(biggest, m)
       let hot = t < GAS_GONE ? .25 : .08
       for (const h of b.hits) if (sec >= h.at) hot = Math.max(hot, Math.min(1, .5 + h.size) * Math.exp(-(sec - h.at) / 1.3))
@@ -171,8 +186,10 @@ function start(head, buffer) {
 
   // 상태: 시각과 재생뿐이다
   const asked = +query.get('t')
-  const state = { s: query.has('t') && Number.isFinite(asked) ? line.placeOf(asked) : 0, playing: !query.has('t') && !matchMedia('(prefers-reduced-motion: reduce)').matches, speed: 1 }
-  const ui = createUI({ root: document.getElementById('ui'), state, line, head, seek: s => { state.s = clamp(s) } })
+  // 결과를 고르면 달라지기 시작하는 장부터 본다. 그 앞의 1분 40초는 어느 결과나 거의 같다
+  const from = run ? line.parts.find(q => q.id === 'rocks').s0 + 1e-6 : 0
+  const state = { s: query.has('t') && Number.isFinite(asked) ? line.placeOf(asked) : from, playing: !query.has('t') && !matchMedia('(prefers-reduced-motion: reduce)').matches, speed: 1 }
+  const ui = createUI({ root: document.getElementById('ui'), state, line, head, run: run || 1, seek: s => { state.s = clamp(s) } })
   function resize() {
     const w = innerWidth, h = innerHeight, ratio = Math.min(devicePixelRatio, 2, Math.max(1, Math.sqrt(2.5e6 / (w * h)))) // 구름과 원반은 화소 수만큼 느려진다
     renderer.setPixelRatio(ratio)
@@ -188,7 +205,7 @@ function start(head, buffer) {
   let last = performance.now(), drawnAt = null, drawn = 0, awake = 0
   for (const type of ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'keydown', 'click', 'resize']) addEventListener(type, () => { awake = performance.now() + 2000 }, { capture: true, passive: true })
   function frame(now) {
-    const dt = Math.min(.1, (now - last) / 1000)
+    const dt = clamp((now - last) / 1000, 0, .1) // 첫 프레임의 now 는 last 보다 조금 이를 수 있다
     last = now
     if (state.playing) {
       state.s = clamp(state.s + dt * state.speed / line.total)
@@ -207,7 +224,7 @@ function start(head, buffer) {
   requestAnimationFrame(frame)
 }
 
-load().then(([head, buffer]) => start(head, buffer)).catch(e => {
+load().then(data => start(...data)).catch(e => {
   console.error(e)
   const p = document.createElement('p')
   p.className = 'notice'

@@ -23,11 +23,13 @@ export function place(o, mean, out = [0, 0, 0]) {
   return out
 }
 
-// 천체끼리 스칠 때마다 a 와 e 가 뛴다. 기록 간격이 화면의 한 프레임과 비슷해 그대로 그리면 순간이동하거나 거꾸로 도는 것처럼 보이므로 앞뒤 12개씩 평균한다(a 는 로그로)
-const soften = v => v.map((_, i) => {
+// 천체끼리 스칠 때마다 a 와 e 가 뛴다. 기록 간격이 화면의 한 프레임과 비슷해 그대로 그리면 순간이동하거나 거꾸로 도는 것처럼 보이므로 앞뒤 12개씩 평균한다(a 는 로그로).
+// 끝까지 남는 천체(stays)는 마지막 12개에서 조금씩 마지막 기록으로 옮겨, 그 뒤로 그리는 궤도가 비교표와 같게 한다
+const soften = (v, stays) => v.map((_, i) => {
+  const end = v[v.length - 3 + i % 3], w = stays ? Math.max(0, 1 - (v.length / 3 - 1 - Math.floor(i / 3)) / 12) : 0
   let sum = 0
   for (let q = -12; q <= 12; q++) { const x = v[Math.min(v.length - 3, Math.max(0, i - i % 3 + 3 * q)) + i % 3]; sum += i % 3 ? x : Math.log(x) }
-  return i % 3 ? sum / 25 : Math.exp(sum / 25)
+  return i % 3 ? sum / 25 * (1 - w) + end * w : Math.exp(sum / 25 * (1 - w) + Math.log(end) * w)
 })
 
 // 한 천체의 기록: times[from .. from + n - 1] 에서의 a, e, i. turnAt(t) 는 그 시각까지 1 AU 의 천체가 돈 보기용 각(라디안).
@@ -56,6 +58,9 @@ export function giantRoles(giants) { // → 천체마다 0 목성, 1 토성, 2 �
   return giants.map((b, k) => k < 2 ? k : b.end ? 2 : 3 + ice.indexOf(b))
 }
 
+// system.json 에서 안쪽 행성만 다른 결과(run*.json)의 것으로 바꾼다
+export const combine = (first, other) => ({ ...first, ...other, final: [...other.final, ...first.final.slice(first.left.length)], made: { ...first.made, ...other.made } })
+
 export function decode(head, buffer, turnAt) {
   const raw = new Uint16Array(buffer)
   let at = 0
@@ -68,9 +73,9 @@ export function decode(head, buffer, turnAt) {
     }
     return out
   }
-  // head.*.bodies: { id, name?, from, n, mass: [[t, m], …], end?: { t, into? } } 순서대로 raw 에 이어져 있다
-  const read = (group, offset) => group.bodies.map((b, i) => {
-    const times = group.t.slice(b.from, b.from + b.n), values = take(b.n), track = createTrack(offset + b.id, times, offset === 100 || b.end && !offset ? soften(values) : values, turnAt)
+  // head.*.bodies: { id, name?, from, n, mass: [[t, m], …], end?: { t, into?, sun? } } 순서대로 raw 에 이어져 있다. run*.json 에는 rocky 만 있다
+  const read = (group, offset) => (group?.bodies ?? []).map((b, i) => {
+    const times = group.t.slice(b.from, b.from + b.n), values = take(b.n), track = createTrack(offset + b.id, times, offset === 100 || b.end && !offset ? soften(values, !b.end) : values, turnAt)
     const masses = b.mass ?? []
     return { ...b, start: times[0], stop: b.end?.t ?? Infinity, at: track, massAt: t => masses.length ? masses[before(masses.map(m => m[0]), t)][1] : 0 }
   })

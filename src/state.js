@@ -22,7 +22,7 @@ export const DEFAULTS = {
 }
 
 export const hasFlow = id => id === 'jupiter' || id === 'saturn'
-const FLOW_RATE = 6 * 3600
+export const FLOW_RATE = 6 * 3600
 // 표면 시점으로 목성·토성을 보는 동안만 구름의 흐름이 보이는 속도로 올린다. 떠날 때까지 손대지 않았으면 되돌린다.
 export function boostRate(state) {
   const wanted = () => state.view === 'surface' && hasFlow(state.focusId)

@@ -90,9 +90,12 @@ test('사건을 떠나면 손대지 않은 설정은 되돌린다', () => {
     press('[data-body=juno]'); await frames(3); event(5); look(); press('[data-body=juno]'); look(); press('[data-body=earth]'); look()
     press('[data-body=juno]'); await frames(3); event(3); state.set({ rate: 60, playing: true }); press('[data-el=overview]'); look()
     state.set({ rate: 3600 }); press('[data-body=jupiter]'); press('[data-el=surface]'); look(); press('[data-mission=juno][data-k="2"]'); look(); press('[data-body=saturn]'); look(); press('[data-body=earth]'); look() // 표면 시점이 구름을 보이려고 올린 속도는 원래 속도가 아니다
+    const near = () => { press('[data-mission=juno][data-k="2"]'); press('[data-el=roam]'); state.set({ focusId: 'jupiter' }); press('[data-el=surface]') }
+    near(); look(); press('[data-body=saturn]'); look(); press('[data-body=earth]'); look(); near(); state.set({ rate: 60 }); press('[data-body=saturn]'); look() // 자유 비행으로 목성에 다가가면 사건을 떠나지 않은 채 초점만 바뀐다
     return out`)
   assert.deepEqual(s, [['juno', 1, 100, false], ['juno', 1, 100, false], ['earth', 3600, 600, true], ['sun', 60, 600, true],
-    ['jupiter', 21600, 600, true], ['juno', 10, 100, false], ['saturn', 21600, 600, true], ['earth', 3600, 600, true]])
+    ['jupiter', 21600, 600, true], ['juno', 10, 100, false], ['saturn', 21600, 600, true], ['earth', 3600, 600, true],
+    ['jupiter', 21600, 100, false], ['saturn', 21600, 600, true], ['earth', 3600, 600, true], ['saturn', 60, 600, true]])
 })
 test('볼거리와 사건: 탐사선의 사건은 궤적을 받은 뒤에 켜지고 옛 시대에서 눌러도 그 장면으로 가며, 볼거리의 주소에는 쓸 수 있는 값만 있다', () => {
   const s = open('?past=2000&focus=earth', `press('[data-el=jump]'); press('[data-mission=newhorizons][data-k="2"]'); await frames(5)

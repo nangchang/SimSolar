@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from 'three'
 import { BODY, MIN_MS, MAX_MS, PROBES } from './bodies.js'
-import { boostRate, createState, DEFAULTS } from './state.js'
+import { boostRate, createState, DEFAULTS, FLOW_RATE } from './state.js'
 import { info, orientation, pace, positionKm } from './ephemeris.js'
 import { nextEclipse, shadowSpot } from './eclipses.js'
 import { latLonToVec } from './geo.js'
@@ -90,9 +90,10 @@ function openScene(id, ms, change, go) {
 let scene = null
 function leaveScene(to) {
   if (!scene || scene.id === to) return
-  const { was, now } = scene
+  const { was, now } = scene, { view } = state
   scene = null
-  state.set(Object.fromEntries(Object.keys(now).filter(k => state[k] === now[k]).map(k => [k, was[k]])))
+  if (view === 'surface' && Math.abs(state.rate) === FLOW_RATE) state.set({ view: 'free' }) // 표면 시점이 올려 둔 속도(boostRate)를 내려놓고 견준다. 자유 비행으로 목성에 가면 사건을 떠나기 전에도 올라간다
+  state.set({ ...Object.fromEntries(Object.keys(now).filter(k => state[k] === now[k]).map(k => [k, was[k]])), view })
 }
 
 function visit(id) {

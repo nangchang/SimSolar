@@ -25,10 +25,12 @@ const asked = Date.parse((q.get('t') ?? '').replace(/(T\S*) /, '$1+')) // 주소
 const pastAsked = num('past', -1, 4567.3) // 첫 고체가 굳은 뒤 백만 년(src/past/clock.js)
 const focusAsked = oneOf('focus', Object.keys(BODY)), isProbe = id => BODY[id]?.kind === 'probe'
 const rate = num('rate', -3.2e7, 3.2e7), viewAsked = oneOf('view', ['free', 'surface'])
+const cam = (q.get('cam') ?? '').split(',').map(Number), [camLon, camLat, camFar] = cam // 보는 방향(경도, 위도)과 거리(반지름의 배수). view.shot() 이 적은 것
+const camAsked = cam.length === 3 && Math.abs(camLon) <= 360 && Math.abs(camLat) <= 90 && camFar > 0 && camFar < Infinity && [latLonToVec(camLat, camLon), camFar, viewAsked === 'surface']
 const given = {
   timeMs: pastAsked !== undefined ? clamp(toMs(pastAsked)) : Math.max(MIN_MS, clamp(Number.isNaN(asked) ? Date.now() : asked)),
   focusId: isProbe(focusAsked) ? undefined : focusAsked, view: rate ? viewAsked : undefined,
-  rate: rate || undefined, playing: rate !== 0, sizeScale: num('size', 1, 2000), distPower: num('dist', 0.35, 1),
+  rate: rate || undefined, playing: rate !== 0 && q.get('play') !== '0', sizeScale: num('size', 1, 2000), distPower: num('dist', 0.35, 1),
   sunBand: oneOf('band', ['visible', '171', '193', '304']),
 }
 const state = createState({ ...DEFAULTS, sizeScale: 600, distPower: 0.5, ...Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined)) })
@@ -43,6 +45,7 @@ try { view = createScene({ canvas: document.getElementById('view'), state, onPic
 }
 const sunBody = view.bodies.get('sun')
 if (!given.focusId) view.overview()
+else if (camAsked) view.lookAt(given.focusId, ...camAsked)
 const sunFiles = import.meta.env.BASE_URL + 'sun/'
 // 기록은 2MB 라 기다리지 않고 빈 목록으로 시작해, 다 받으면 그 자리를 채운다
 const flares = { active: () => [], next: () => null }
@@ -63,9 +66,10 @@ const probesReady = loadProbes(import.meta.env.BASE_URL + 'probes/').then(() => 
   }
   prepare()
   if (!waiting) return true
-  const byUrl = waiting === focusAsked
+  const byUrl = waiting === focusAsked, ms = state.timeMs
   actions.focus(waiting)
   if (viewAsked && byUrl) state.set({ view: viewAsked }) // 기다리는 동안의 전체 보기가 주소의 시점을 지웠다
+  if (camAsked && byUrl && state.timeMs === ms) view.lookAt(focusAsked, ...camAsked) // 자료가 없는 때여서 대표 장면으로 옮겼으면 그 구도를 둔다
   return true
 }, e => { console.error('탐사선 궤적', e); stopWaiting(); probesFailed = true; return false })
 function stopWaiting() {
@@ -128,6 +132,17 @@ const actions = {
     ui?.notify([why, sizeScale > 100 && '천체 크기를 100배로 낮췄습니다.', playing && '재생을 누르면 천천히 움직입니다.'].filter(Boolean).join(' '))
   },
   overview: () => { stopWaiting(); leaveScene('sun'); view.overview() },
+  // 지금 장면을 여는 주소를 복사한다. 자유 비행의 자세는 주소에 담지 않아서, 같은 자리에서 초점을 바라보는 장면이 된다.
+  copyLink: async () => {
+    const { timeMs: ms, focusId: focus, rate, playing, sizeScale: size, distPower: dist } = state, [lon, lat, far] = view.shot()
+    const p = new URLSearchParams({ ...isPast(ms) ? { past: myr(ms) } : { t: new Date(ms).toISOString() }, focus, view: state.view === 'surface' ? 'surface' : 'free',
+      cam: [lon.toFixed(2), lat.toFixed(2), +far.toPrecision(5)], rate, ...!playing && { play: 0 }, size, dist, band: state.sunBand })
+    const url = `${location.origin}${location.pathname}?${`${p}`.replaceAll('%2C', ',').replaceAll('%3A', ':')}`
+    try {
+      await navigator.clipboard.writeText(url)
+      ui?.notify(`이 장면의 주소를 복사했습니다.${state.view === 'roam' ? ` 열면 이 자리에서 ${BODY[focus].name} 쪽을 봅니다.` : ''}`)
+    } catch { prompt('이 주소를 복사하세요.', url) } // https 가 아니거나 브라우저가 막으면 클립보드를 쓸 수 없다
+  },
   roam: byPointer => { // 자유 비행을 켜고 끈다
     const on = state.view !== 'roam', canvas = view.renderer.domElement
     stopWaiting()
@@ -175,7 +190,11 @@ const actions = {
   },
   nextFlare: (dir, minFlux) => {
     const f = flares.next(state.timeMs, dir, minFlux, seen)
-    if (!f) return ui?.notify('더 찾을 플레어가 없습니다.')
+    if (f) actions.showFlare(f)
+    else ui?.notify('더 찾을 플레어가 없습니다.')
+  },
+  pickFlare: i => actions.showFlare(flares.show(i)), // 나비 그림에서 고른 기록
+  showFlare: f => {
     stopWaiting()
     leaveScene('sun')
     state.timeMs = seen = f.peakMs
@@ -195,11 +214,12 @@ const wake = () => { awake = performance.now() + 2000 }
 for (const type of ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'keydown', 'input', 'resize']) addEventListener(type, wake, { capture: true, passive: true })
 state.subscribe(wake)
 
-let last = performance.now()
+let last = performance.now(), held = !!camAsked // 구도까지 적힌 주소는 보여 줄 때가 정해져 있다. 자료를 받는 동안 지나가지 않게 다 받은 뒤부터 흐른다
+for (const type of ['click', 'keydown', 'input']) addEventListener(type, () => { held = false }, true) // 기다리지 않고 손대면 바로 흐른다
 function frame(now) {
   const dt = Math.min(0.25, Math.max(0, now - last) / 1000) // 탭이 가려졌다 돌아와도 시각이 튀지 않게. 첫 프레임의 now 는 last 보다 이를 수 있다.
   last = now
-  if (state.playing) {
+  if (state.playing && !held) {
     if (isPast(state.timeMs) || (state.timeMs === MIN_MS && state.rate < 0)) playPast(dt)
     else playNow(dt)
   }
@@ -259,7 +279,7 @@ function draw() {
   sun.update(ms)
   view.update(ms)
   ui?.update(ms, () => ({ // 정보 창은 0.1초마다만 다시 쓰므로 그때만 구한다
-    info: past ? {} : info(id, ms), span: isProbe(id) ? probeSpan(id) : null, probesFailed, flares: id === 'sun' && !past ? flares.active(ms) : [], flareNote, failedBands: sun.failed,
+    info: past ? {} : info(id, ms), span: isProbe(id) ? probeSpan(id) : null, probesFailed, probesHere: !!probeSpan('voyager1'), flares: id === 'sun' && !past ? flares.active(ms) : [], chart: flares.chart, flareNote, failedBands: sun.failed,
     // 구름이 흐르지 않는 까닭. src/flow.js 의 flowWeight: 1초에 6시간짜리 프레임 6장부터 멈춘 그림
     flowStill: flowFailed[id] ? 'failed' : Math.abs(rate) >= 6 * 6 * 3600 ? 'fast' : performance.now() - steadyAt > 1500 ? (flows[id]?.failing() ? 'retry' : 'late') : '',
     sizeTimes: scaledRadii(state, ms)[id] / (reachM ? reachM / 1000 : radiusKm[0] * (past ? sizeAt(id, myr(ms)) : 1)),
@@ -272,4 +292,5 @@ requestAnimationFrame(frame)
 Promise.all([view.ready, sun.ready, flaresReady, probesReady, ...Object.values(flows).map(f => f.ready)])
   .then(all => { if (all.includes(false)) ui?.notify('일부 자료를 읽지 못했습니다. 새로고침해 보세요.') })
 await Promise.all([view.ready, sun.ready, flaresReady, flows[state.focusId]?.ready, probesReady.then(() => view.loadModel(state.focusId))])
+held = false
 window.__ready = true

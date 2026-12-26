@@ -18,8 +18,8 @@ const REAL = [['수성', .387, .2056, 7, 48.33, 77.46], ['금성', .7233, .0068,
   .map(([, a, e, i, node, peri]) => ({ a, e, inc: i * Math.PI / 180, node: node * Math.PI / 180, peri: (peri - node) * Math.PI / 180, mean: 0 }))
 const REAL_COLOR = new THREE.Color('#7fe0ff'), ICE = new THREE.Color('#8fb0e0'), WARM = new THREE.Color('#e0a878')
 
+const get = async (url, as) => { const r = await fetch(url); if (!r.ok) throw new Error(`${url} (${r.status})`); return r[as]() }
 async function load() {
-  const get = async (url, as) => { const r = await fetch(url); if (!r.ok) throw new Error(`${url} (${r.status})`); return r[as]() }
   const [head, buffer] = await Promise.all([get('birth/system.json', 'json'), get('birth/system.bin', 'arrayBuffer')]), count = head.made.tries.rocky[0]
   const n = +new URLSearchParams(location.search).get('run'), run = Number.isInteger(n) && n >= 1 && n <= count ? n : 0 // 0: 고르지 않았다. 1번이 system.* 에 든 결과다
   if (run < 2) return [head, buffer, run]
@@ -189,7 +189,8 @@ function start(first, buffer, run, other, inner) {
   // 결과를 고르면 달라지기 시작하는 장부터 본다. 그 앞의 1분 40초는 어느 결과나 거의 같다
   const from = run ? line.parts.find(q => q.id === 'rocks').s0 + 1e-6 : 0
   const state = { s: query.has('t') && Number.isFinite(asked) ? line.placeOf(asked) : from, playing: !query.has('t') && !matchMedia('(prefers-reduced-motion: reduce)').matches, speed: 1 }
-  const ui = createUI({ root: document.getElementById('ui'), state, line, head, run: run || 1, seek: s => { state.s = clamp(s) } })
+  const ui = createUI({ root: document.getElementById('ui'), state, line, head, run: run || 1, seek: s => { state.s = clamp(s) },
+    allRuns: async () => [first, ...await Promise.all(Array.from({ length: first.made.tries.rocky[0] - 1 }, (_, k) => get(`birth/run${k + 2}.json`, 'json')))] })
   function resize() {
     const w = innerWidth, h = innerHeight, ratio = Math.min(devicePixelRatio, 2, Math.max(1, Math.sqrt(2.5e6 / (w * h)))) // 구름과 원반은 화소 수만큼 느려진다
     renderer.setPixelRatio(ratio)

@@ -1,11 +1,11 @@
-// npm test 로는 볼 수 없는 동작을 브라우저에서 확인한다: 탐사선의 초점, 기다림, 실패, 사건 단추, 날짜 칸, 카메라, 자유 비행, 식과 위성의 그림자, 옛 시대, 태양계의 탄생. 40초쯤 걸린다.
+// npm test 로는 볼 수 없는 동작을 브라우저에서 확인한다: 탐사선의 초점, 기다림, 실패, 사건 단추, 날짜 칸, 카메라, 장면 주소, 볼거리와 사건 목록, 나비 그림, 자유 비행, 식과 위성의 그림자, 옛 시대, 태양계의 탄생. --test-name-pattern 으로 네 묶음쯤 나눠 함께 돌리면 1분 반쯤 걸린다.
 // 사용: 개발 서버를 켜 두고 node tools/check.mjs [주소]
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { PROBES } from '../src/bodies.js'
+import { BODY, PROBES } from '../src/bodies.js'
 
 const BASE = process.argv[2] ?? 'http://localhost:5173/'
 const HELP = `const { state, view } = window.__sim ?? window.__birth ?? {}, $ = q => document.querySelector(q), press = q => $(q).click(), notice = () => $('.ui .notice').textContent
@@ -34,6 +34,30 @@ test('주소의 시점은 주소로 부른 탐사선에만 쓴다', () => {
   const s = open('?focus=mars&view=surface&t=2010-01-01T00:00Z&rate=0', 'return now()', onFetch('tracks.bin', `press('[data-el=surface]'); press('[data-body=cassini]')`))
   assert.deepEqual([s.focus, s.view], ['cassini', 'free'])
 })
+test('장면 주소: 복사한 주소를 열면 화면 모양이 달라도 같은 때, 같은 설정, 같은 구도다', () => {
+  const LOOK = `const look = () => { const { x, y, z } = view.camera.position, r = view.controls.minDistance / Math.min(1, innerWidth / innerHeight), { timeMs, focusId, view: v, rate, playing, sizeScale, distPower, sunBand } = state
+    return { at: [x / r, y / r, z / r], set: [timeMs, focusId, v, rate, playing, sizeScale, distPower, sunBand] } }`
+  const made = open('?t=2010-06-01T00:00Z', `${LOOK}; const out = [], rig = view.controls.object.position, copy = async far => { const was = rig.length(); rig.set(1, .4, -2).setLength(was * far); await frames(3); press('[data-el=share]'); await frames(1); out.push([window.copied, look()]) }
+    press('[data-body=mars]'); state.set({ sizeScale: 40, distPower: .8, playing: false, rate: 60 }); await frames(3); await copy(1.7)
+    press('[data-body=jupiter]'); press('[data-el=surface]'); state.set({ rate: -86400 }); await frames(3); await copy(.8)
+    press('[data-body=juno]'); await frames(3); press('[data-event="4"]'); await frames(3); await copy(1.5)
+    press('[data-body=sun]'); state.set({ sunBand: '304', playing: false }); await frames(3); await copy(1)
+    press('[data-past="0"]'); state.set({ playing: false }); await frames(3); await copy(1.3)
+    navigator.clipboard.writeText = async () => { throw new Error('막힘') }; let asked; window.prompt = (_, url) => { asked = url }; press('[data-el=share]'); await frames(1)
+    return [...out, asked === window.copied]`, `${STILL}; Object.defineProperty(navigator, 'clipboard', { value: { writeText: async url => { window.copied = url } } })`, false, '560x900')
+  assert.equal(made.pop(), true) // 클립보드가 막히면 주소를 보여 준다
+  for (const [k, [url, was]] of made.entries()) {
+    const got = open(new URL(url).search, `${LOOK}; await frames(3); return look()`, STILL, false, k % 2 ? '400x860' : '1280x720'), far = Math.hypot(...was.at)
+    assert.ok(Math.hypot(...got.at.map((v, i) => v - was.at[i])) < .002 * far, `${url} ${JSON.stringify([got.at, was.at])}`)
+    assert.ok(Math.abs(got.set[0] - was.set[0]) < 6e4, url) // 옛 시대의 시각은 16초 간격이다
+    assert.deepEqual(got.set.slice(1), was.set.slice(1), url)
+  }
+})
+test('장면 주소: 자료를 받는 동안에는 시간을 세워 두고, 손대면 바로 흐른다', () => {
+  const s = open('?focus=saturn&view=surface&rate=21600&cam=0,80,2.6', 'return [...window.gone, state.playing]', onFetch('tracks.bin', `const t = [state.timeMs]; await frames(20); t.push(state.timeMs)
+    press('[data-el=play]'); press('[data-el=play]'); await frames(20); t.push(state.timeMs); window.gone = [t[1] - t[0], t[2] - t[1] > 0]`))
+  assert.deepEqual(s, [0, true, true])
+})
 test('궤적을 못 받으면 탐사선 단추만 꺼진다', () => {
   const s = open('?focus=juno&rate=0', `await frames(20); press('[data-body=pluto]'); await frames(3); return { ...now(), off: document.querySelectorAll('[data-body]:disabled').length }`,
     onFetch('tracks.bin', `throw new Error('시험')`), true)
@@ -59,7 +83,7 @@ test('띠로 잘라 받은 그림을 이으면 통째로 받은 것과 같다', 
   assert.deepEqual(s, [2048, 0, 0])
 })
 test('재생하다 자료의 끝을 지나면 가까운 천체로 옮긴다', () => {
-  assert.equal(open('?focus=cassini&t=2017-08-25T00:00Z&rate=2629800', `for (let i = 0; i < 300 && state.focusId === 'cassini'; i++) await frames(1); await frames(3); return now()`).focus, 'saturn')
+  assert.equal(open('?focus=cassini&t=2017-08-25T00:00Z&rate=0', `state.set({ rate: 2629800, playing: true }); for (let i = 0; i < 300 && state.focusId === 'cassini'; i++) await frames(1); await frames(3); return now()`).focus, 'saturn')
 })
 test('사건을 떠나면 손대지 않은 설정은 되돌린다', () => {
   const s = open('?t=2010-06-01T00:00Z', `const out = [], look = () => out.push([state.focusId, state.rate, state.sizeScale, state.playing]), event = k => press('[data-event="' + k + '"]')
@@ -67,6 +91,18 @@ test('사건을 떠나면 손대지 않은 설정은 되돌린다', () => {
     press('[data-body=juno]'); await frames(3); event(3); state.set({ rate: 60, playing: true }); press('[data-el=overview]'); look()
     return out`)
   assert.deepEqual(s, [['juno', 1, 100, false], ['juno', 1, 100, false], ['earth', 3600, 600, true], ['sun', 60, 600, true]])
+})
+test('볼거리와 사건: 탐사선의 사건은 궤적을 받은 뒤에 켜지고 옛 시대에서 눌러도 그 장면으로 가며, 볼거리의 주소에는 쓸 수 있는 값만 있다', () => {
+  const s = open('?past=2000&focus=earth', `press('[data-el=jump]'); press('[data-mission=newhorizons][data-k="2"]'); await frames(5)
+    return { ...now(), off: window.off, open: $('dialog.jump').open, ms: state.timeMs, links: [...document.querySelectorAll('.jump a')].map(a => a.search) }`,
+    onFetch('tracks.bin', `await frames(15); window.off = document.querySelectorAll('[data-mission]:disabled').length`))
+  const { events } = PROBES.find(b => b.id === 'newhorizons')
+  assert.deepEqual([s.off, s.open, s.focus, s.playing, s.ms], [PROBES.flatMap(b => b.events).length, false, 'newhorizons', false, events[2].ms])
+  for (const link of s.links) {
+    const { focus, cam, t = '2026-01-01', ...rest } = Object.fromEntries(new URLSearchParams(link))
+    const ok = { view: /^surface$/, rate: /^\d+$/, play: /^0$/, size: /^1$/, dist: /^1$/, band: /^171$/ }
+    assert.ok(BODY[focus] && /^\d+,-?[0-8]?\d,[\d.]+$/.test(cam) && Date.parse(t) && Object.entries(rest).every(([k, v]) => ok[k]?.test(v)), link)
+  }
 })
 test('빠르게 재생하거나 날아가도 카메라가 다른 천체 속에 들지 않고, 화면이 홱 돌지 않는다', () => {
   const s = open('?rate=0', `const { camera, bodies, controls: { object: rig } } = view, H = 3600e3, R = id => bodies.get(id).spin.scale.x, at = id => bodies.get(id).group.position, out = []
@@ -164,6 +200,14 @@ test('다음 플레어를 잇달아 골라도 카메라는 고른 플레어를 �
       return view.camera.position.angleTo(to) * 180 / Math.PI`, FLY)
     assert.ok(off < 0.5, `${query}: ${off}°`)
   }
+})
+test('나비 그림의 점을 누르면 그 플레어로 간다', () => {
+  const s = open('?focus=sun&t=2010-01-01T00:00Z', `const { timeline } = await import('/src/butterfly.js'), { chart } = window.__sim.flares, canvas = $('.wings canvas'), box = canvas.getBoundingClientRect()
+    const top = chart.spots.reduce((a, b) => b.flux > a.flux ? b : a), at = { clientX: box.left + timeline(chart, box.width)(top.ms), clientY: box.top + 80 - 62 * top.lat / 45 }
+    canvas.dispatchEvent(new PointerEvent('pointermove', at)); const text = $('[data-el=wingsText]').textContent; canvas.dispatchEvent(new MouseEvent('click', at)); await new Promise(r => setTimeout(r, 300))
+    const late = state.timeMs - top.ms; Object.defineProperty(window, 'devicePixelRatio', { value: 2 }); await new Promise(r => setTimeout(r, 300)) // 배율이 다른 모니터로 옮기면 다시 그린다
+    return { late, sharp: canvas.width / canvas.clientWidth, rate: state.rate, band: state.sunBand, text, first: $('[data-el=flares] b').textContent }`)
+  assert.ok(s.late >= 0 && s.late < 12e4 && s.sharp === 2 && s.rate === 60 && s.band === '171' && s.text.startsWith(s.first), JSON.stringify(s))
 })
 test('가로로 든 작은 전화기: 알림이 떠도 사라져도 열린 서랍의 내용은 제자리에 있다', () => {
   const s = open('?focus=earth&t=2099-12-31T00:00Z&rate=0', `const body = $('.list .body'), at = () => Math.round($('[data-body=mars]').getBoundingClientRect().top), out = [], until = async on => { while (!!notice() !== on) await frames(1) }
@@ -368,6 +412,16 @@ test('탄생 모드: 다른 결과를 고르면 달라지는 장부터 재생하
   assert.deepEqual(out.map(o => o.slice(0, 5)), [[null, '?run=2', '1', '구름이 무너지다', true], ['1', '?run=2', '1', '부딪쳐 자라는 땅', true], ['2', '?run=3', '2', '부딪쳐 자라는 땅', true], ['12', '?run=1', '12', '부딪쳐 자라는 땅', true],
     ['13', '?run=2', '1', '구름이 무너지다', true], ['x', '?run=2', '1', '구름이 무너지다', true], ['3', '?run=4', '3', '원반과 거대 행성', false]])
   assert.equal(new Set(out.map(o => o[5])).size, 4)
+})
+test('탄생 모드: 결과를 한눈에 보는 창은 자료를 못 받으면 알리고 다시 받으며, 실제와 결과의 가로축이 같고, 어느 결과를 보든 1번 줄은 1번이다', () => {
+  const s = open('birth.html?run=7', `const wait = async ok => { for (let i = 0; i < 100 && !ok(); i++) await new Promise(r => setTimeout(r, 50)) }, runs = $('[data-el=runs]')
+    press('[data-el=all]'); await wait(() => runs.textContent.includes('못')); const failed = runs.textContent; runs.closest('dialog').close()
+    press('[data-el=all]'); await wait(() => runs.querySelector('li')); const box = q => { const { left, width } = $(q).getBoundingClientRect(); return [left, width] }
+    const { playing } = state; document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }))
+    return { failed, rows: runs.querySelectorAll('a').length, now: runs.querySelector('[aria-current]').getAttribute('href'), first: runs.querySelector('a').ariaLabel, axes: [box('.runs p .orbit'), box('.runs li .orbit')], tall: Math.max(...[...document.querySelectorAll('.orbit small')].map(e => e.offsetHeight)), same: playing === state.playing }`,
+    `const real = fetch; let bad = true; window.fetch = async (u, o) => { if (bad && String(u.url ?? u).includes('run12.json')) { bad = false; throw new Error('시험') } return real(u, o) }`, true, '390x844')
+  assert.ok(s.tall < 20 && s.failed.includes('받지 못했습니다') && s.rows === 12 && s.now === '?run=7' && s.first.includes('0.565 AU') && s.same, JSON.stringify(s))
+  assert.deepEqual(s.axes[0], s.axes[1])
 })
 test('탄생 모드: 태양에 떨어지는 천체는 태양에 닿고, 늦게 합쳐지는 천체는 거꾸로 돌지 않고 상대를 만난다', () => {
   // 그린 공의 자리를 읽는다. 행성은 살아 있는 안쪽 천체가 뒤쪽에 차례로 든다

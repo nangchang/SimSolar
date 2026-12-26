@@ -1,12 +1,12 @@
 // 탄생 모드의 조작 화면. 장 고르기, 설명과 근거의 종류, 지금 값, 시간 막대.
 import { addSpace } from '../keys.js'
 import { NOW, SUN_BORN } from './model.js'
-import { SOURCES, STORY } from './text.js'
+import { SOURCES, STORY, allHtml } from './text.js'
 import { NARROW, ageText, claimHtml, drawPlay, num, rowsHtml, sinceText, ticksHtml } from './words.js'
 
 const fromNow = t => { const left = (NOW - t) / 100; return left < .005 ? '지금' : `지금부터 약 ${num(left, 3)}억 년 전` }
 
-export function createUI({ root, state, line, head, run, seek }) {
+export function createUI({ root, state, line, head, run, seek, allRuns }) {
   const chapters = line.parts.filter(p => p.name), runs = head.made.tries.rocky[0], ui = document.createElement('div')
   ui.className = 'ui birth'
   if (run > 1) document.title = `태양계의 탄생 ${run}/${runs}` // 좁은 화면에서 목록을 접어도 몇 번 결과인지 보이게 제목에도 적는다
@@ -14,6 +14,7 @@ export function createUI({ root, state, line, head, run, seek }) {
 <div class="cols">
   <div class="side"><details class="panel list"><summary><h2>${document.title}</h2></summary><nav class="body" aria-label="장 고르기"><a class="go" href="./">← 지금의 태양계</a>
     <a class="go" href="?run=${run % runs + 1}">다른 결과 보기 (${run}/${runs})</a>
+    <button type="button" class="go" data-el="all">${runs}가지 결과 한눈에 보기</button>
     <ol>${chapters.map((p, k) => `<li><button type="button" data-chapter="${k}">${k + 1}. ${p.name}</button></li>`).join('')}</ol>
     <p class="hint">안쪽 행성은 처음 자리를 바꿔 ${runs}번 계산했습니다. 지금은 ${run}번 결과입니다${run === 1 ? '(실제와 가장 닮은 것)' : ''}.</p></nav></details></div>
   <div class="side"><details class="panel info"><summary><h2 data-el="name"></h2></summary><div class="body">
@@ -27,9 +28,13 @@ export function createUI({ root, state, line, head, run, seek }) {
   <label class="speed">빠르기 <select data-el="speed"><option value=".5">0.5배</option><option value="1" selected>1배</option><option value="2">2배</option><option value="4">4배</option></select></label>
   <button type="button" class="plain" data-el="credits">근거</button>
 </section>
-<dialog aria-labelledby="sources-title" closedby="any"><form method="dialog"><h2 id="sources-title">근거와 만든 방법</h2><button>닫기</button></form>${SOURCES(head)}</dialog>`
+<dialog aria-labelledby="sources-title" closedby="any"><form method="dialog"><h2 id="sources-title">근거와 만든 방법</h2><button>닫기</button></form>${SOURCES(head)}</dialog>
+<dialog aria-labelledby="all-title" closedby="any"><form method="dialog"><h2 id="all-title">${runs}가지 결과의 안쪽 행성</h2><button>닫기</button></form>
+  <p>원의 자리는 태양까지의 거리이고, 넓이는 무게입니다. 줄을 누르면 그 결과를 ‘${chapters.find(p => p.id === 'rocks').name}’ 장부터 봅니다.</p>
+  <div data-el="runs"></div>
+  <p class="hint">처음 자리만 바꿔 ${runs}번 계산했습니다. 1번은 그 가운데 지금의 태양계와 가장 닮은 것을 골라 앞에 둔 것입니다. 맞춘 조건은 행성의 수와 간격, 무게, 궤도의 모양이 지금과 닮았는지 보는 여섯 가지 가운데 맞은 수입니다. ${runs}번으로는 이런 태양계가 생길 확률을 말할 수 없습니다. 거대 행성의 움직임은 모든 결과가 같습니다.</p></dialog>`
   root.replaceChildren(ui)
-  const all = sel => [...ui.querySelectorAll(sel)], el = Object.fromEntries(all('[data-el]').map(e => [e.dataset.el, e])), dialog = ui.querySelector('dialog')
+  const all = sel => [...ui.querySelectorAll(sel)], el = Object.fromEntries(all('[data-el]').map(e => [e.dataset.el, e])), [sources, compare] = all('dialog')
   const narrow = matchMedia(NARROW)
   const layout = () => { for (const p of all('details')) p.open = !narrow.matches, p.name = narrow.matches ? 'sheet' : '' }
   layout()
@@ -39,13 +44,20 @@ export function createUI({ root, state, line, head, run, seek }) {
   el.play.onclick = toggle
   el.place.oninput = () => { state.playing = false; seek(el.place.value / 10000) }
   el.speed.onchange = () => { state.speed = +el.speed.value }
-  el.credits.onclick = () => dialog.showModal()
+  el.credits.onclick = () => sources.showModal()
+  el.all.onclick = async () => {
+    compare.showModal()
+    if (el.runs.querySelector('li')) return
+    el.runs.textContent = '결과를 받는 중입니다.'
+    try { el.runs.innerHTML = allHtml((await allRuns()).map(({ final, made }) => ({ final, close: made.rocky.close })), run) }
+    catch (e) { console.error('다른 결과', e); el.runs.textContent = '결과를 받지 못했습니다. 창을 닫고 다시 눌러 보세요.' }
+  }
   for (const b of all('[data-chapter]')) b.onclick = () => {
     seek(chapters[b.dataset.chapter].s0 + 1e-6)
     state.playing = true
     if (narrow.matches) b.closest('details').open = false
   }
-  addSpace(toggle, () => dialog.open)
+  addSpace(toggle, () => sources.open || compare.open)
 
   let drawn = -Infinity, at = null, chapter = null, playing = null
   const rows = f => rowsHtml([

@@ -132,7 +132,15 @@ export function buildFlares({ data, regions, epochMs }) {
     if (f?.peakMs === seen && Math.abs(ms - seen) < HOUR) return next(seen, dir, minFlux)
     return f ? finish(f, f.peakMs) : null
   }
-  return { active, next }
+  // 나비 그림(butterfly.js)에 쓸 것. years: 해마다 기록된 건수, spots: 그 가운데 위치가 기록된 것. show(i): i 번째 기록
+  const years = {}, spots = []
+  for (let i = 0; i < n; i++) {
+    const ms = at(peakMin[i]), y = new Date(ms).getUTCFullYear()
+    years[y] = (years[y] ?? 0) + 1
+    if (lat[i] != null) spots.push({ i, ms, lat: lat[i], flux: flux[i] })
+  }
+  const show = i => finish(recorded(i), at(peakMin[i]))
+  return { active, next, show, chart: { years, spots } }
 }
 
 export async function loadFlares(baseUrl) {

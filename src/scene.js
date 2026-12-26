@@ -644,18 +644,23 @@ export function createScene({ canvas, state, onPick }) {
     renderer.render(scene, camera)
   }
 
-  // 천체로 간다. dir(화면 좌표의 방향)과 radii(중심까지의 거리, 반지름의 배수)를 주면 그쪽에서 본다. 돌려주는 것은 loadModel 의 결과다.
-  function lookAt(id, dir, radii) {
-    asked = dir ? it => dir.clone().setLength(it.r * radii / narrow()) : frameBody
+  // 천체로 간다. dir(화면 좌표의 방향)과 radii(중심까지의 거리, 반지름의 배수)를 주면 그쪽에서 본다. onBody: dir 가 천체 고정 좌표다. 돌려주는 것은 loadModel 의 결과다.
+  function lookAt(id, dir, radii, onBody) {
+    asked = dir ? it => dir.clone().setLength(it.r * radii / narrow()).applyQuaternion(onBody ? it.spin.quaternion : IDENTITY) : frameBody
     state.set({ focusId: id, view: state.view === 'roam' ? 'free' : state.view })
     return loadModel(id)
+  }
+  // 지금 구도 [경도, 위도, 거리]. 앞의 둘은 도이고 자유 시점은 황도, 표면 시점은 천체 고정 좌표다. latLonToVec 과 lookAt 으로 되돌린다. 날아가는 중이면 도착할 자리다.
+  function shot() {
+    const { x, y, z } = rig.position, r = rig.position.length()
+    return [Math.atan2(-z, x) * 180 / Math.PI, Math.asin(y / r) * 180 / Math.PI, r * narrow() / item[focus].r]
   }
   // 태양계 전체가 보이는 자리로 간다.
   function overview() {
     asked = frameSystem
     state.set({ focusId: 'sun', view: 'free' }) // 표면 시점이면 태양계가 태양의 자전을 따라 돈다
   }
-  return { renderer, scene, camera, controls, bodies, update, pick, lookAt, overview, loadModel, ready, get flying() { return !!fly }, get moving() { return pilot.moving }, get anchor() { return anchor } }
+  return { renderer, scene, camera, controls, bodies, update, pick, lookAt, shot, overview, loadModel, ready, get flying() { return !!fly }, get moving() { return pilot.moving }, get anchor() { return anchor } }
 }
 
 function radialTexture(stops) {

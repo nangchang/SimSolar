@@ -1,6 +1,8 @@
 import { BODIES, BODY, GONE, MIN_MS, MAX_MS, PROBES, blockers } from './bodies.js'
 import { NARROW, ageText, badge, claimHtml, drawPlay, rowsHtml, sinceText, ticksHtml } from './birth/words.js'
 import { orbitOf } from './ephemeris.js'
+import { drawButterfly, pick, timeline } from './butterfly.js'
+import { flareLabel } from './flares.js'
 import { addSpace } from './keys.js'
 import { IMPACT, isPast, line, myr, toMs } from './past/clock.js'
 import { bornAt, exists } from './past/history.js'
@@ -182,6 +184,18 @@ const bodyItem = b => {
 }
 const bodyList = list => `<ul>${list.map(bodyItem).join('')}</ul>`
 const ERAS = line.parts.filter(p => p.name)
+// 볼거리: [근거, 이름, 무엇이 보이나, 때, 주소]. 화면에 그 일이 보이는 것만 담는다. 주소를 고치면 화면을 열어 확인할 것. 대적점과 지구의 낮 쪽은 날짜에 따라 옮겨 가므로 때를 적는다.
+const SIGHTS = [
+  ['모형', '한반도를 지나는 개기일식', '달의 본그림자가 평양과 원산 쪽을 지납니다. 재생하면 태평양으로 건너갑니다.', '2035년 9월 2일', '?focus=earth&t=2035-09-02T00:46Z&size=1&rate=600&play=0&cam=120,15,3'],
+  ['모형', '지구 그림자에 잠긴 달', '한국에서도 보인 개기월식입니다. 붉은색은 잘 보이게 고른 색입니다.', '2025년 9월 8일', '?focus=moon&t=2025-09-07T18:11:41Z&size=1&rate=600&play=0&cam=165,1,5'],
+  ['모형', '목성에 함께 지는 세 위성의 그림자', '이오, 유로파, 칼리스토의 그림자입니다.', '2015년 1월 24일', '?focus=jupiter&t=2015-01-24T06:00Z&size=1&rate=600&play=0&cam=315,2,4.2'],
+  ['모형', '목성의 대적점을 도는 구름', '관측한 풍속으로 계산한 흐름입니다.', '', '?focus=jupiter&t=2026-01-01T00:00Z&view=surface&rate=21600&cam=35,-18,2.4'],
+  ['모형', '토성 북극의 육각형 구름', '관측한 풍속으로 계산한 흐름입니다.', '', '?focus=saturn&view=surface&rate=21600&cam=0,80,2.6'],
+  ['측정', 'X8.9급 태양 플레어', '시각과 세기와 위치는 GOES 기록이고, 모양은 만든 것입니다.', '2024년 10월 3일', '?focus=sun&t=2024-10-03T12:13Z&band=171&rate=60&cam=49,-20,3.4'],
+  ['측정', '실제 크기와 거리로 본 지구와 달', '둘은 지구 지름의 서른 배쯤 떨어져 있습니다.', '', '?focus=earth&t=2025-03-10T00:00Z&size=1&dist=1&rate=43200&cam=320,35,170'],
+  ['측정', '마주 보고 도는 명왕성과 카론', '둘 다 6.4일에 한 바퀴씩 돌아 늘 같은 면을 마주 봅니다.', '', '?focus=pluto&size=1&dist=1&rate=43200&cam=130,15,50'],
+]
+const MISSIONS = PROBES.flatMap(b => b.events.map((e, k) => ({ id: b.id, k, name: `${b.name} ${e.name}`, ms: k ? e.ms : b.launchMs }))).sort((a, b) => a.ms - b.ms)
 const timesText = k => k < 1.05 ? '' : `실제의 ${num(k, k < 10 ? 1 : 0)}배`
 const HTML = `
 <div class="cols">
@@ -198,6 +212,7 @@ const HTML = `
       <div class="checks"><label><input type="checkbox" data-el="orbits">궤도선</label><label><input type="checkbox" data-el="labels">이름표</label>
         <label><input type="checkbox" data-el="surface" aria-describedby="surface-hint">표면 시점</label></div>
       <p class="hint" id="surface-hint">카메라가 천체와 함께 돌아 자전이 멈춘 것처럼 보이고, 밤인 쪽도 밝게 비춥니다.<span data-el="flowHint"> 구름의 흐름은 시간 속도가 6시간/초 이상일 때 잘 보입니다.</span></p>
+      <button type="button" data-el="share">이 장면의 주소 복사</button>
     </div></details>
   </div>
   <div class="side">
@@ -228,6 +243,8 @@ const HTML = `
         <h3>플레어</h3>
         <div class="pair"><button type="button" data-flare="-1" data-min="${X}">← 이전 X급</button><button type="button" data-flare="1" data-min="${X}">다음 X급 →</button></div>
         <div class="pair minor"><button type="button" data-flare="-1" data-min="${M}">← 이전 M급 이상</button><button type="button" data-flare="1" data-min="${M}">다음 M급 이상 →</button></div>
+        <div class="wings" data-el="wings" hidden><canvas role="img" aria-label="플레어가 난 위도를 1995년부터 2026년까지 그린 그림. 11년쯤마다 위도 20도 남짓에서 시작해 적도 쪽으로 내려온다."></canvas><i data-el="wingsNow"></i></div>
+        <p class="hint" data-el="wingsText"></p>
         <h4>지금 보이는 플레어 <span data-el="flareCount"></span></h4>
         <ul class="flares" data-el="flares"></ul>
         <p class="hint">등급은 NOAA가 위성끼리 맞춘 새 값이라 당시 발표와 다를 수 있습니다.</p>
@@ -240,7 +257,7 @@ const HTML = `
 <div class="eras">
   <select data-el="era" aria-label="시대 고르기">${ERAS.map((p, k) => `<option value="${k}">${p.name}</option>`).join('')}<option value="now">지금의 태양계</option></select>
   <div class="track">${ticksHtml(ERAS)}<input type="range" min="0" max="10000" step="10" data-el="ages" aria-label="46억 년의 시간"></div>
-  <button type="button" data-el="jump">주요 사건</button>
+  <button type="button" data-el="jump">볼거리와 사건</button>
   <span class="sure" data-el="sure"></span>
 </div>
 <div class="bar">
@@ -254,9 +271,13 @@ const HTML = `
 </section>
 <p class="notice" role="status" data-el="notice"></p>
 <dialog aria-labelledby="credits-title" closedby="any"><form method="dialog"><h2 id="credits-title">자료 출처</h2><button>닫기</button></form>${CREDITS}</dialog>
-<dialog class="jump" aria-labelledby="jump-title" closedby="any"><form method="dialog"><h2 id="jump-title">주요 사건으로 가기</h2><button>닫기</button></form>
+<dialog class="jump" aria-labelledby="jump-title" closedby="any"><form method="dialog"><h2 id="jump-title">볼거리와 주요 사건</h2><button>닫기</button></form>
+  <ul class="events">${SIGHTS.map(([kind, name, what, when, url]) => `<li><a href="${url}"><span>${badge(kind)}${name}<br><small>${what}</small></span><small>${when}</small></a></li>`).join('')}</ul>
+  <h3>옛 시대</h3>
   <ul class="events">${EVENTS.map((e, k) => `<li><button type="button" data-past="${k}"><span>${badge(e.kind)}${e.name}</span><small>${agoText(e.t)}</small></button></li>`).join('')}</ul>
-  <p class="hint">1900년 뒤의 사건은 탐사선이나 ‘지금의 태양계’에서 태양을 고르면 정보 창에 나옵니다.</p></dialog>`
+  <h3>탐사선</h3>
+  <ul class="events">${MISSIONS.map(({ id, k, name, ms }) => `<li><button type="button" data-mission="${id}" data-k="${k}" disabled><span>${name}</span><small>${day.format(ms)}</small></button></li>`).join('')}</ul>
+  <p class="hint">탐사선의 날짜는 현지 시각(${ZONE}) 기준입니다. 일식과 월식은 지구나 달, 다른 플레어는 태양을 고르면 정보 창에서 찾아갈 수 있습니다.</p></dialog>`
 
 export function createUI({ root, state, actions }) {
   const ui = document.createElement('div')
@@ -362,13 +383,17 @@ export function createUI({ root, state, actions }) {
     const s = el.ages.value / el.ages.max
     actions.scrub(s < 1 ? toMs(line.timeAt(s)) : Date.now())
   }
+  el.share.onclick = () => actions.copyLink()
   el.credits.onclick = () => credits.showModal()
   el.jump.onclick = () => jump.showModal()
-  for (const b of all('[data-past]')) b.onclick = () => {
+  const jumpTo = go => () => {
     jump.close()
     if (narrow.matches) for (const p of panels) p.open = false
-    actions.pastEvent(EVENTS[b.dataset.past])
+    go()
   }
+  for (const b of all('[data-past]')) b.onclick = jumpTo(() => actions.pastEvent(EVENTS[b.dataset.past]))
+  const missions = all('[data-mission]')
+  for (const b of missions) b.onclick = jumpTo(() => actions.probeEvent(b.dataset.mission, +b.dataset.k))
 
   // 날짜 칸: 치는 동안 0002년이나 보던 탐사선이 없는 해 같은 중간값이 들어온다. 쓸 수 있는 값만 바로 쓰고, 나머지는 typedMs 에 두었다가 칸을 떠날 때 쓴다.
   el.date.min = localValue(MIN_MS)
@@ -389,6 +414,26 @@ export function createUI({ root, state, actions }) {
   function distance(row, out, km) {
     row.hidden = !km
     if (km) out.textContent = `${kmText.format(km)} km · ${auText.format(km / AU_KM)} AU`
+  }
+  let chart = null, wingsWidth = 0
+  const wings = el.wings.querySelector('canvas'), WINGS = '약 11년마다 위도 20° 남짓에서 시작해 적도 쪽으로 내려옵니다. 밝고 큰 점일수록 센 플레어입니다. M급 이상의 점을 누르면 그 플레어로 갑니다.'
+  const spotAt = e => pick(chart, e.offsetX, e.offsetY, wingsWidth)
+  el.wingsText.textContent = WINGS
+  wings.onpointermove = e => {
+    const s = spotAt(e)
+    wings.style.cursor = s ? 'pointer' : ''
+    el.wingsText.textContent = s ? `${flareLabel(s.flux)} · ${day.format(s.ms)} · ${s.lat < 0 ? '남위' : '북위'} ${num(Math.abs(s.lat), 0)}°` : WINGS
+  }
+  wings.onpointerleave = () => { el.wingsText.textContent = WINGS }
+  wings.onclick = e => { const s = spotAt(e); if (s) closeSheet(e), actions.pickFlare(s.i) }
+  function drawWings(ms) {
+    el.wings.hidden = el.wingsText.hidden = !chart
+    if (!chart) return
+    const width = el.wings.clientWidth // 접힌 패널에서는 0
+    if (width && (width !== wingsWidth || wings.width !== Math.round(width * devicePixelRatio))) drawButterfly(wings, chart, wingsWidth = width)
+    const x = timeline(chart, wingsWidth)(ms)
+    el.wingsNow.hidden = x === null
+    el.wingsNow.style.left = `${x}px`
   }
   function drawFlares(flares, note = '') { // note: 기록을 아직 못 읽은 까닭
     const key = note + flares.map(f => f.startMs + f.label).join()
@@ -437,9 +482,10 @@ export function createUI({ root, state, actions }) {
       const now = performance.now()
       if (now - lastDraw < 100) return
       lastDraw = now
-      const { info, span, flares, flareNote, failedBands, probesFailed, flowStill, sizeTimes } = extra()
+      const { info, span, flares, chart: spots, flareNote, failedBands, probesFailed, probesHere, flowStill, sizeTimes } = extra()
       range = span
       for (const b of probeButtons) b.disabled = probesFailed
+      for (const b of missions) b.disabled = !probesHere // 궤적을 받기 전에는 갈 수 없다
       if (drawPast(ms, sizeTimes)) return cover()
       const date = localValue(ms)
       if (date !== shownDate && document.activeElement !== el.date) el.date.value = shownDate = date
@@ -459,7 +505,7 @@ export function createUI({ root, state, actions }) {
       el.frozen.textContent = STILL[flowStill] ?? ''
       el.flowNote.hidden = flowStill === 'failed'
       for (const r of all('[name=band]')) r.disabled = !!failedBands?.has(r.value)
-      if (state.focusId === 'sun') drawFlares(flares, flareNote)
+      if (state.focusId === 'sun') chart = spots, drawFlares(flares, flareNote), drawWings(ms)
       cover()
     },
     notify(text) { // 화면 위쪽에 잠깐 띄우는 한 줄

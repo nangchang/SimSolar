@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { buildFlares, flareLabel, flareLevel, mapAges } from '../src/flares.js'
 import { sunL0 } from '../src/ephemeris.js'
+import { pick, timeline } from '../src/butterfly.js'
 
 const MIN = 60000, HOUR = 60 * MIN, DAY = 24 * HOUR
 const firstMs = Date.UTC(2001, 0, 1), lastMs = Date.UTC(2001, 0, 11)
@@ -22,6 +23,16 @@ const data = {
 const regions = [0, 90, 180, 270].map((lon, i) => ({ lat: i % 2 ? 15 : -12, lon, flux: 1 + i }))
 const F = buildFlares({ data, regions, epochMs: Date.UTC(2025, 2, 16) }), at = m => firstMs + m * MIN
 const angle = (a, b) => Math.abs((a - b + 540) % 360 - 180)
+test('나비 그림: 건수는 모든 기록이고 점은 위치가 기록된 것만이며, 누른 자리의 M급 이상을 고른다', () => {
+  assert.deepEqual(F.chart.years, { 2001: 6 })
+  assert.deepEqual(F.chart.spots.map(s => s.i), [0, 1, 3, 5])
+  const x = timeline(F.chart, 400), y = lat => 80 - 62 * lat / 45
+  assert.equal(x(firstMs - 1), null)
+  assert.equal(pick(F.chart, x(at(200)) + 3, y(-15) - 3, 400).i, 1)
+  assert.equal(pick(F.chart, x(at(10)), y(10), 400), null) // C급
+  const f = F.show(1)
+  assert.deepEqual([f.peakMs, f.lat, f.hasLocation, f.label], [at(200), -15, true, 'X3.0'])
+})
 
 test('등급은 버림으로 적는다', () => {
   assert.deepEqual([8.688e-4, 1.464e-3, 1e-4, 9.99e-5, 4.025e-5, 2.9e-5, 1e-6].map(flareLabel), ['X8.6', 'X14.6', 'X1.0', 'M9.9', 'M4.0', 'M2.9', 'C1.0'])

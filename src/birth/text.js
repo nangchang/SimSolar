@@ -15,6 +15,19 @@ function compare({ final, left = [], moon }) {
   return `<table><thead><tr><th scope="col">계산 결과</th><th scope="col">실제</th></tr></thead><tbody>${pairs.map(([o, r]) => `<tr><td>${cell(o)}</td><td>${cell(r)}</td></tr>`).join('')}</tbody></table>`
 }
 
+// 모든 결과의 안쪽 행성을 한 줄씩. list[k]: { final, close }는 k + 1 번 결과, now: 지금 보는 번호. 원의 넓이가 무게다
+export function allHtml(list, now) {
+  const WIDTH = 2.6, at = au => `left:${(au / WIDTH * 100).toFixed(1)}%`
+  const dots = (planets, words) => `<span class="orbit">${planets.map(([au, mass]) => `<i style="${at(au)};width:${(22 * Math.sqrt(mass)).toFixed(1)}px"></i>`).join('')}${words}</span>`
+  const row = ({ final, close }, k) => {
+    const planets = final.filter(([, mass]) => mass < 10) // 거대 행성은 모든 결과가 같다
+    return `<li><a href="?run=${k + 1}"${k + 1 === now ? ' aria-current="true"' : ''} aria-label="${k + 1}번 결과. ${planets.map(([au, mass]) => `${num(au, 3)} AU에 지구의 ${num(mass)}배`).join(', ')}. 여섯 조건 가운데 ${close}개를 맞춤"><b>${k + 1}번</b>${dots(planets, '')}<small>${close}/6</small></a></li>`
+  }
+  return `<div class="runs"><p><b class="real">실제</b>${dots(REAL.slice(0, 4).map(r => r.slice(1)), REAL.slice(0, 4).map(([name, au]) => `<small style="${at(au)}">${name}</small>`).join(''))}<small>맞춘 조건</small></p>
+<ol>${list.map(row).join('')}</ol>
+<p class="scale"><b></b><span class="orbit">${[0, .5, 1, 1.5, 2, 2.5].map(au => `<small style="${at(au)}">${au}</small>`).join('')}</span><small>AU</small></p></div>`
+}
+
 // 없어진 천체들의 문장. 없으면 빈 글
 const some = (bodies, what) => bodies.length ? `원시 행성 ${bodies.length > 1 ? `${bodies.length}개는` : '하나는'} 첫 고체가 굳은 뒤 ${bodies.map(b => b.end.t).sort((a, b) => a - b).map(span).join('과 ')}에 ${what}. ` : ''
 

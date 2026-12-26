@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { ageText, sinceText } from '../src/birth/words.js'
 import { moonDistance } from '../src/birth/moon.js'
 import { chaptersOf } from '../src/birth/story.js'
-import { SOURCES, STORY, span } from '../src/birth/text.js'
+import { SOURCES, STORY, allHtml, span } from '../src/birth/text.js'
 import { combine, decode, giantRoles, place } from '../src/birth/orbits.js'
 import { GAS_GONE, NOW, SUN_BORN, accretion, approach, diskMass, gapOf, giantMass, holeRadius, radiusOf, snowLine, sunAt } from '../src/birth/model.js'
 
@@ -139,6 +139,12 @@ test('거대 행성의 이름은 결과를 보고 붙인다: 누가 튕겨 나�
   assert.deepEqual(run(5.1, 10.3, 22.1, null, 21.2), [0, 1, 4, 2, 3])
 })
 
+test('한눈에 보기: 결과마다 한 줄이고, 1번에 섞인 거대 행성은 빼며, 지금 보는 번호를 가리킨다', () => {
+  const list = [1, 2, 3].map(run => JSON.parse(readFileSync(new URL(`../public/birth/${run > 1 ? `run${run}` : 'system'}.json`, import.meta.url)))).map(({ final, made }) => ({ final, close: made.rocky.close }))
+  const rows = allHtml(list, 2).match(/<li>.*?<\/li>/g)
+  assert.deepEqual(rows.map(r => [r.match(/<i /g).length, /aria-current/.test(r), r.match(/\d\/6/)[0]]), [[3, false, '4/6'], [3, true, '2/6'], [2, false, '0/6']])
+  assert.match(rows[0], /1번 결과\. 0\.565 AU에 지구의 0\.43배, 0\.889 AU에 지구의 1\.5배, 1\.6 AU에 지구의 0\.11배\. 여섯 조건 가운데 4개/)
+})
 test('비교표: 안쪽은 가까운 것끼리 짝짓고, 멀면 짝짓지 않는다', () => {
   const giants = [[5.1, 317.8], [9, 95.2], [19, 14.5], [30, 17.1]]
   const table = (inner, more) => [...STORY.now({ final: [...inner, ...giants], ...more })[0][1].matchAll(/<tr><td>(.*?)<\/td><td>(.*?)<\/td>/g)].map(m => [m[1].split(' ')[1] ?? '없음', m[2].split(' ')[0]])

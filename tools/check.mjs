@@ -89,8 +89,10 @@ test('사건을 떠나면 손대지 않은 설정은 되돌린다', () => {
   const s = open('?t=2010-06-01T00:00Z', `const out = [], look = () => out.push([state.focusId, state.rate, state.sizeScale, state.playing]), event = k => press('[data-event="' + k + '"]')
     press('[data-body=juno]'); await frames(3); event(5); look(); press('[data-body=juno]'); look(); press('[data-body=earth]'); look()
     press('[data-body=juno]'); await frames(3); event(3); state.set({ rate: 60, playing: true }); press('[data-el=overview]'); look()
+    state.set({ rate: 3600 }); press('[data-body=jupiter]'); press('[data-el=surface]'); look(); press('[data-mission=juno][data-k="2"]'); look(); press('[data-body=saturn]'); look(); press('[data-body=earth]'); look() // 표면 시점이 구름을 보이려고 올린 속도는 원래 속도가 아니다
     return out`)
-  assert.deepEqual(s, [['juno', 1, 100, false], ['juno', 1, 100, false], ['earth', 3600, 600, true], ['sun', 60, 600, true]])
+  assert.deepEqual(s, [['juno', 1, 100, false], ['juno', 1, 100, false], ['earth', 3600, 600, true], ['sun', 60, 600, true],
+    ['jupiter', 21600, 600, true], ['juno', 10, 100, false], ['saturn', 21600, 600, true], ['earth', 3600, 600, true]])
 })
 test('볼거리와 사건: 탐사선의 사건은 궤적을 받은 뒤에 켜지고 옛 시대에서 눌러도 그 장면으로 가며, 볼거리의 주소에는 쓸 수 있는 값만 있다', () => {
   const s = open('?past=2000&focus=earth', `press('[data-el=jump]'); press('[data-mission=newhorizons][data-k="2"]'); await frames(5)

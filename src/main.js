@@ -80,10 +80,10 @@ function stopWaiting() {
 // 시각을 옮기고 시간을 멈춘 장면을 연다. 날아가는 동안 장면이 지나가지 않게 멈춘다. change(지금 설정): 함께 바꿀 설정, go: 카메라를 보낸다
 function openScene(id, ms, change, go) {
   leaveScene()
-  const was = { rate: state.rate, sizeScale: state.sizeScale, playing: state.playing }, now = { ...change(was), playing: false }
   actions.setTime(ms)
+  go() // 되돌릴 설정을 적기 전에 옮긴다. 목성과 토성의 표면 시점이 올려 둔 속도(boostRate)는 떠나야 제 값으로 돌아온다
+  const was = { rate: state.rate, sizeScale: state.sizeScale, playing: state.playing }, now = { ...change(was), playing: false }
   state.set(now)
-  go()
   scene = { id, was, now }
 }
 // 사건으로 가며 바꾼 설정. 다른 천체로 떠날 때까지 손대지 않은 것은 되돌린다.

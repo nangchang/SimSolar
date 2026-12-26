@@ -1,4 +1,4 @@
-// npm test 로는 볼 수 없는 동작을 브라우저에서 확인한다: 탐사선의 초점, 기다림, 실패, 사건 단추, 날짜 칸, 카메라, 자유 비행, 옛 시대, 태양계의 탄생. 40초쯤 걸린다.
+// npm test 로는 볼 수 없는 동작을 브라우저에서 확인한다: 탐사선의 초점, 기다림, 실패, 사건 단추, 날짜 칸, 카메라, 자유 비행, 식과 위성의 그림자, 옛 시대, 태양계의 탄생. 40초쯤 걸린다.
 // 사용: 개발 서버를 켜 두고 node tools/check.mjs [주소]
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -193,6 +193,56 @@ test('사건 단추: 시간을 멈추고, 함께 볼 천체가 패널에 가리�
     return out`, STILL) // 날아가지 않고 바로 도착한다
   list.forEach(([id, , , name], i) => assert.ok(seen[i][0] > 5 && !seen[i][1] && seen[i][2] === 100 && seen[i][3].includes('재생을 누르면') && (id === 'cassini' && name === '대기 진입' || seen[i][4] > 3), `${id} ${name}: ${seen[i]}`))
   t.diagnostic(`화면에서 차지하는 넓이: ${Math.min(...seen.map(s => s[0])).toFixed(1)}~${Math.max(...seen.map(s => s[0])).toFixed(1)}%`)
+})
+// 그림자를 껐다 켜서 견준다. dark(): 화면의 화소마다 그림자 때문에 줄어든 밝기의 몫(0~1, 어두운 바탕은 -1). pair(): 켠 화면과 끈 화면
+const SHADE = `const { renderer, scene, camera, bodies } = view, gl = renderer.getContext(), W = gl.drawingBufferWidth, H = gl.drawingBufferHeight
+  const { Vector3 } = await import('/node_modules/.vite/deps/three.js'), { latLonToVec } = await import('/src/geo.js'), by = id => renderer.properties.get(bodies.get(id).mesh.material).uniforms.uShBy.value
+  const read = () => { renderer.render(scene, camera); const a = new Uint8Array(4 * W * H); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, a); return a }
+  const pair = id => { __sim.draw(); const on = read(), keep = by(id).map(b => b.w); by(id).forEach(b => { b.w = 0 }); const off = read(); by(id).forEach((b, k) => { b.w = keep[k] }); return [on, off] }
+  const dark = (id, [on, off] = pair(id)) => Float32Array.from({ length: W * H }, (_, i) => { const a = on[4 * i + 1], b = off[4 * i + 1]; return b > 40 ? 1 - a / b : -1 })
+  const settle = async (id, dir) => { view.lookAt(id, dir, dir && 5); __sim.draw(); await frames(3) }`
+test('일식: 본그림자가 NASA 가 적은 곳을 덮고, 고른 조명에서도 보이며, 지구 반대편에는 나오지 않는다', () => {
+  const s = open('?focus=earth&t=2024-04-08T18:17:18Z&rate=0&size=1&dist=1', `${SHADE}; const out = [], { spin } = bodies.get('earth')
+    for (const look of ['free', 'surface']) { state.set({ view: look }); __sim.draw()
+      for (const side of [1, -1]) { const spot = latLonToVec(25 + 17.2 / 60, -(104 + 8.3 / 60)).multiplyScalar(side); await settle('earth', spot.clone().applyQuaternion(spin.quaternion))
+        const d = dark('earth'), p = spot.clone().multiplyScalar(spin.scale.x).applyQuaternion(spin.quaternion).project(camera), all = [...d.keys()].filter(i => d[i] > .9), mean = f => all.reduce((a, i) => a + f(i), 0) / all.length
+        out.push([look, side, all.length, mean(i => i % W + .5) - (p.x + 1) * W / 2, mean(i => Math.floor(i / W) + .5) - (p.y + 1) * H / 2, d.reduce((m, v) => m + (v > .05), 0), d.reduce((m, v) => m + (v > .5), 0)]) } }
+    return out`, STILL)
+  for (const [look, side, n, dx, dy, wide, half] of s) side > 0 ? assert.ok(n > 5 && n < 400 && Math.hypot(dx, dy) < 2 && wide > 5000 && half > 1500, JSON.stringify(s)) : assert.ok(n === 0 && wide < 50, JSON.stringify(s)) // 1px 는 약 37km
+})
+test('위성의 그림자: 목성에 세 개가 함께 지고, 목성 뒤로 간 위성과 지구 그림자에 든 달이 제 몫만큼 어두워지며, 식이 없을 때와 옛 시대에는 없다', () => {
+  const s = open('?focus=jupiter&t=2015-01-24T06:00Z&rate=0', `${SHADE}; const out = {}, { toMs } = await import('/src/past/clock.js'), sunward = id => bodies.get('sun').group.position.clone().sub(bodies.get(id).group.position)
+    const spots = d => { let n = 0; const left = new Set([...d.keys()].filter(i => d[i] > .5)); for (const i of left) { n++; const go = [i]; left.delete(i); while (go.length) { const k = go.pop(); for (const j of [k - 1, k + 1, k - W, k + W, k - W - 1, k - W + 1, k + W - 1, k + W + 1]) if (left.delete(j)) go.push(j) } } return n }
+    const share = d => d.reduce((m, v) => m + (v > .5), 0) / d.reduce((m, v) => m + (v > -1), 0), see = async (id, t) => { state.timeMs = Date.parse(t); __sim.draw(); await settle(id, sunward(id)); return dark(id) }
+    out.three = spots(await see('jupiter', '2015-01-24T06:00Z')); out.none = share(await see('jupiter', '2015-01-24T12:00Z'))
+    const { shadeKm, positionKm } = await import('/src/ephemeris.js'), behind = t => { const m = shadeKm('io', 'jupiter', t), s = positionKm('io', t), r = Math.hypot(...s), a = -m.reduce((q, x, i) => q + x * s[i] / r, 0); return a > 0 && Math.hypot(...m.map((x, i) => x + a * s[i] / r)) < 6e4 }
+    let t = Date.parse('2026-03-01T00:00Z'); while (!behind(t)) t += 6e5; const iso = x => new Date(x).toISOString(); out.io = share(await see('io', iso(t))); out.lit = share(await see('io', iso(t + 6 * 36e5)))
+    out.half = share(await see('callisto', '2022-08-27T14:40Z')) // 납작한 목성의 그림자 끝에 걸린다. 목성을 구로 보면 다 가린다
+    out.moon = [share(await see('moon', '2025-03-14T06:59Z')), share(await see('moon', '2025-03-14T00:00Z')), share(await see('moon', '2025-03-14T05:00Z'))]
+    await see('moon', '2025-03-14T06:59Z'); const mid = 4 * (W * (H >> 1) + (W >> 1)); out.red = [...pair('moon')[0].slice(mid, mid + 3)]
+    out.plain = []; for (const id of ['moon', 'earth', 'europa', 'jupiter']) { state.timeMs = Date.parse('2026-06-22T00:00Z'); __sim.draw(); await settle(id, sunward(id).applyAxisAngle(new Vector3(0, 1, 0), 1.6)); const [a, b] = pair(id); out.plain.push(a.reduce((m, v, i) => m + (Math.abs(v - b[i]) > 2), 0)) } // 식이 없으면 명암 경계까지 그림자를 끈 것과 같다
+    out.on = by('earth')[0].w; state.timeMs = toMs(4000); await settle('earth'); __sim.draw(); out.past = by('earth')[0].w; state.timeMs = Date.parse('2024-04-08T18:17Z'); __sim.draw(); out.back = by('earth')[0].w
+    return out`, STILL)
+  assert.deepEqual([s.three, s.none, s.lit, s.moon[1], s.past], [3, 0, 0, 0, 0], JSON.stringify(s))
+  assert.ok(s.io > .95 && s.moon[0] > .98 && s.back > 0.2, JSON.stringify(s))
+  assert.ok(s.half > .3 && s.half < .7 && s.moon[2] > .18 && s.moon[2] < .2 && s.red[0] > 2 * s.red[1] && s.red[1] > s.red[2], JSON.stringify(s)) // 지구의 대기를 빼면 .17
+  assert.deepEqual(s.plain, [0, 0, 0, 0])
+})
+test('일식과 월식 단추: 최대인 때로 가서 멈추고, 그림자 쪽에서 실제 크기로 보이며, 떠나면 되돌린다', () => {
+  const s = open('?focus=earth&t=2024-10-10T00:00Z&rate=3600', `const out = [], look = () => out.push([state.focusId, new Date(state.timeMs).toISOString().slice(0, 13), state.playing, state.rate, state.sizeScale, notice()]), go = async (kind, dir) => { press('[data-eclipse=' + kind + '][data-dir="' + dir + '"]'); await frames(3); look() }
+    const { shadowSpot } = await import('/src/eclipses.js'), seen = [], angle = () => { const [x, y, z] = shadowSpot(state.timeMs), e = view.camera.position; return 57.3 * Math.acos((e.x * x + e.y * z - e.z * y) / e.length()) }
+    await go('solar', 1); seen.push(angle()); await go('solar', 1); seen.push(angle()); await go('solar', -1); await go('lunar', -1); await go('lunar', 1); press('[data-body=mars]'); await frames(3); look()
+    return { out, seen, hidden: $('[data-el=eclipses]').hidden }`, STILL)
+  const T = 600, note = '이 최대인 때입니다.'
+  assert.deepEqual(s.out.map(o => o.slice(0, 5)), [['earth', '2025-03-29T10', false, T, 1], ['earth', '2025-09-21T19', false, T, 1], ['earth', '2025-03-29T10', false, T, 1], ['moon', '2025-03-14T06', false, T, 1], ['moon', '2025-09-07T18', false, T, 1], ['mars', '2025-09-07T18', true, 3600, 600]], JSON.stringify(s))
+  assert.ok(s.out[0][5] === `부분일식${note} 천체를 실제 크기로 바꿨습니다. 재생을 누르면 그림자가 움직입니다.` && s.out[3][5].startsWith(`개기월식${note}`) && s.hidden && s.seen.every(a => a < 35), JSON.stringify(s))
+})
+test('일식과 월식을 보다가 옛 시대로 가도 크기 배율이 돌아온다', () => {
+  const s = open('?focus=earth&t=2024-10-10T00:00Z', `const out = [], { EVENTS } = await import('/src/past/text.js'), { line } = await import('/src/past/clock.js'), moon = line.parts.find(p => p.id === 'moon')
+    for (const kind of ['solar', 'lunar']) for (const go of [() => __sim.actions.era(moon), ...EVENTS.filter(e => e.focus === 'earth' || e.focus === 'moon').map(e => () => __sim.actions.pastEvent(e))]) {
+      __sim.actions.setTime(Date.parse('2024-10-10T00:00Z')); __sim.actions.nextEclipse(kind, 1); await frames(2); const near = state.sizeScale; go(); await frames(2); out.push(near + '>' + state.sizeScale) }
+    return [out.length > 3, [...new Set(out)]]`, STILL)
+  assert.deepEqual(s, [true, ['1>600']])
 })
 test('옛 시대: 재생으로 1900년을 앞뒤로 지나고, 시대를 고르거나 아직 없는 천체를 고르면 그때로 간다', () => {
   const s = open('?focus=earth&t=1900-01-01T00:00:03Z&rate=-86400', `const out = {}, until = async ok => { for (let i = 0; i < 400 && !ok(); i++) await frames(1); await frames(8); return ok() }, old = () => state.timeMs < Date.UTC(1900, 0, 1)

@@ -17,7 +17,7 @@
 - **천체 고정 좌표(spin)**: +y 북극, +x 경도 0°(본초자오선), −z 동경 90°. 단위는 적도 반지름 1. 경도는 항상 동경(+). 태양의 경도는 카링턴 경도다. 하우메아는 세 축이 달라 +x가 긴 축, z가 중간 축이다. 탐사선은 +y가 주 안테나(파커는 방열판)이고 단위는 100km다.
 - 정밀도: 위치는 JS의 배정도로 계산하고, 초점 천체의 위치를 뺀 값만 three.js에 넣는다. 셰이더에서 월드 좌표를 쓰지 않는다.
 - 렌더러는 `logarithmicDepthBuffer: true`. `ShaderMaterial`을 직접 쓰면 `logdepthbuf_*` 조각을 넣는다.
-- 위치는 기하학적 위치다(광행시간 보정 없음).
+- 위치는 기하학적 위치다(광행시간 보정 없음). 예외는 그림자를 드리우는 천체의 자리(`shadeKm`)뿐이다. 달에서 지구까지 빛이 오는 1.3초를 빼면 일식의 그림자가 약 35km 어긋난다.
 
 ## 텍스처 규약
 
@@ -87,27 +87,29 @@
 - 커진 천체 속으로 탐사선이 들어가지 않게 바깥으로 민다. 천체 곁에서는 거리 압축을 되돌려 위성과 같은 식으로 놓고, 멀어질수록 줄여 껍질의 경계에서 0이 되게 한다. 행성의 껍질은 겹치지 않아 한 번에 한 행성만 민다.
 - 배율이 크면 행성 곁의 궤도가 한 원으로 눌리고, 예전에 행성을 지나온 길도 그 자리에서 갈고리처럼 휜다. 그래서 사건 단추는 배율을 100 이하로 낮추고, 10을 넘으면 정보 창에 그렇게 적는다(10 이하에서는 휜 것이 눈에 띄지 않는다).
 - 옛 시대에는 이웃 행성과의 한계를 그 시각의 궤도로 다시 구한다. 1900년에 지금의 값과 같아진다.
+- 위성과 모행성의 그림자는 배율을 쓰지 않고 실제 km와 반지름으로 구한다(`scene.js`의 `drawShade`). 화면에서는 위성의 거리가 행성의 크기에 비해 눌려 있어, 그 자리로 구하면 그림자의 축이 행성 중심으로 끌려간다. 그림자가 다른 곳에 지고, 없어야 할 때도 생긴다(2024년에 달 그림자의 축이 지구에 닿는 것이 2번에서 13번이 된다). 대신 크기 배율이 1보다 크면 가리는 천체와 그림자가 한 줄로 보이지 않고, 정보 창에 그렇게 적는다. 일식과 월식 단추는 배율을 1로 바꾼다.
 - 알려진 한계: 목성의 껍질이 세레스 궤도까지 덮어, 세레스 바로 곁을 지나는 탐사선을 넣으면 자리가 어긋난다. 지금의 8대는 해당하지 않는다.
 
 ## 모듈
 
 | 파일 | 내보내는 것 |
 |---|---|
-| `src/bodies.js` | `BODIES`(왜소행성은 `kind: 'dwarf'`) · `PROBES` 탐사선 표(`kind: 'probe'`, 모형, 질량, 사건, 대표 장면). 자료가 있는 기간에만 위치가 있어 따로 둔다 · `GONE` 옛 시대에만 있던 천체(`kind: 'gone'`) · `BODY` 셋을 합친 것 · `RING_KM`, `MIN_MS`, `MAX_MS` |
+| `src/bodies.js` | `BODIES`(왜소행성은 `kind: 'dwarf'`) · `PROBES` 탐사선 표(`kind: 'probe'`, 모형, 질량, 사건, 대표 장면). 자료가 있는 기간에만 위치가 있어 따로 둔다 · `GONE` 옛 시대에만 있던 천체(`kind: 'gone'`) · `BODY` 셋을 합친 것 · `blockers(id)` 그 천체에 그림자를 드리울 수 있는 천체들. 명왕성과 카론은 방향이 1~2° 어긋나 뺀다 · `RING_KM`, `MIN_MS`, `MAX_MS` |
 | `src/geo.js` | `latLonToVec`, `createBodyGeometry` |
 | `src/patch.js` | `addPatch(material, key, fn)`: `MeshStandardMaterial` 셰이더를 함께 고치는 방법 |
 | `src/state.js` | `createState`, `DEFAULTS` · `hasFlow(id)` · `boostRate(state)` 표면 시점으로 목성·토성에 들어갈 때 속도를 6시간/초로 올리고 나올 때 되돌린다. `timeMs`와 `covered`(패널이 가린 자리)는 알림 없이 직접 고친다 |
-| `src/ephemeris.js` | `positionKm(id, ms)` 태양 중심 황도 J2000 `[x,y,z]` km · `relativeKm(id, ms)` 모천체 기준 · `orientation(id, ms)` spin→scene 쿼터니언 `[x,y,z,w]` · `orbitPathKm(id, ms, n)` 모천체 기준 한 공전 궤도 `Float64Array(3n)` · `subsolarLonLat(id, ms)` `[동경, 행성중심위도]` · `sunL0(ms)` 지구를 향한 카링턴 경도 · `velocityKms(id, ms)` 모천체 기준 속도 · `info(id, ms)` `{ distSunKm, distEarthKm, speedKms }`. 탐사선은 `speedKms`가 태양 기준이고 `near`(영향권 안의 행성 `{ id, distKm, speedKms }` 또는 `null`)가 더 있다. 탐사선의 `positionKm`, `orientation`, `info`는 자료를 받기 전이거나 기간 밖이면 `null`이다 · `memo(fn)` 천체마다 마지막 시각의 결과 하나를 기억하는 `(id, ms)` 함수 (three.js와 DOM을 쓰지 않는다) |
+| `src/ephemeris.js` | `positionKm(id, ms)` 태양 중심 황도 J2000 `[x,y,z]` km · `relativeKm(id, ms)` 모천체 기준 · `orientation(id, ms)` spin→scene 쿼터니언 `[x,y,z,w]` · `shadeKm(id, by, ms)` `id`에 닿는 햇빛을 `by`가 가린 자리(`id` 중심 기준) · `AIR_KM` 월식에서 지구 반지름에 더하는 대기의 두께 · `orbitPathKm(id, ms, n)` 모천체 기준 한 공전 궤도 `Float64Array(3n)` · `subsolarLonLat(id, ms)` `[동경, 행성중심위도]` · `sunL0(ms)` 지구를 향한 카링턴 경도 · `velocityKms(id, ms)` 모천체 기준 속도 · `info(id, ms)` `{ distSunKm, distEarthKm, speedKms }`. 탐사선은 `speedKms`가 태양 기준이고 `near`(영향권 안의 행성 `{ id, distKm, speedKms }` 또는 `null`)가 더 있다. 탐사선의 `positionKm`, `orientation`, `info`는 자료를 받기 전이거나 기간 밖이면 `null`이다 · `memo(fn)` 천체마다 마지막 시각의 결과 하나를 기억하는 `(id, ms)` 함수 (three.js와 DOM을 쓰지 않는다) |
 | `src/dwarfs.js` | `DWARF_TRACKS`. 만들어진 파일이라 손으로 고치지 않는다 |
 | `src/track.js` | `trackAt(times, states, first, count, tt)` → `[x, y, z, vx, vy, vz]` 또는 기간 밖이면 `null` · `unpackGrid`, `unpackTracks` |
 | `src/probes.js` | `loadProbes(baseUrl)` · `probeSpan(id)` `{ startMs, endMs, forecastMs }` · `probeState(id, ms)` `{ pos, vel, near }`. 둘 다 자료가 없으면 `null` · 시험용 `useProbes` · 궤적선용 `probeHost`, `probeNodes`, `smooth`, `toMs` |
+| `src/eclipses.js` | `nextEclipse(kind, ms, dir, seen)` → `{ ms, name }` 또는 `null`. 이전·다음 일식(`solar`)과 월식(`lunar`)이 최대인 때 · `shadowSpot(ms)` 달 그림자의 축이 지구에 닿는 방향 |
 | `src/scale.js` | `scaledRadii(opts, ms)` → `{ id: 적도 반지름 km }` · `scaledPositionKm(id, ms, opts)` 태양 중심 · `scaleRelative(id, vecKm, opts, ms)` 궤도선용. `opts = { sizeScale, distPower }` · `scaleProbe(p, rel, opts)` 탐사선 밀어내기. `scaledPositionKm`도 탐사선이 기간 밖이면 `null` · `keepSunView(d, a, b)` 배율을 바꾼 뒤 태양을 보는 거리 |
 | `src/trail.js` | `createTrail()` → `(id, ms, opts)` → `{ count, points, alpha }` 또는 `null`. 초점을 둔 탐사선이 지나온 길과 갈 길 |
 | `src/craft.js` | `createCraft({ renderer, scene, camera, baseUrl })` → `async (이름)` → 탐사선 모형. 못 받으면 다음에 고를 때 다시 받는다 |
 | `src/flight.js` | 카메라가 날아가는 길. `flightAt`, `turnTo`, `unwrap` · `gaze`, `carry` 같은 천체 둘레를 돌 때 천체를 가운데에 두는 자세 · `clearLift(…)` 다른 천체를 비켜 갈 각도 · `dodge(eye, bodies, flying)` 다가오는 천체를 비켜선 눈의 자리 · `hidden(eye, bodies)` 앞이 가렸는가 · `beside(…)` 곁의 행성이 뒤에 함께 보이게 탐사선을 볼 방향 |
 | `src/roam.js` | 자유 비행의 조작. `createPilot({ canvas, state, radPerPx })` → `{ moving, start(quat), step(rig, gap, dt) }` · `anchorOf(list, now)` 함께 움직일 천체 · `stride(gap, speed, dt)` 갈 거리 |
 | `src/scene.js` | `createScene({ canvas, state, onPick })` → `{ renderer, scene, camera, controls, bodies, update(ms), pick(x, y), lookAt(id, dir, dist), overview(), loadModel(id), ready, flying, moving, anchor }`. `flying`은 카메라가 천체에서 천체로 날아가는 중인지, `moving`은 자유 비행의 키를 누르고 있는지다. `anchor`는 자유 비행에서 다음 프레임에 초점으로 삼을 천체이고, `main.js`가 그리기 전에 `state.focusId`에 넣는다. `onPick(id)`은 화면에서 천체를 골랐을 때 부른다. `loadModel`은 탐사선 모형을 받아 붙였는지를 `true`/`false`로 주고, `lookAt`도 그 결과를 돌려준다. `bodies`: `Map(id → { group, spin, mesh })`, 탐사선은 없다. `group`은 위치만, `spin`은 자전과 크기(적도 반지름 1), `mesh`는 표면. `ready`는 실패해도 거절하지 않고 모두 받았는지를 `true`/`false`로 준다(`flow.js`, `sun.js`도 같다) |
-| `src/shading.js` | 지구의 밤과 바다, 구름, 토성과 고리의 그림자, 대기 테두리, 탐사선 모형과 궤적선의 셰이더 |
+| `src/shading.js` | 지구의 밤과 바다, 구름, 토성과 고리의 그림자, 위성과 모행성의 그림자(`patchShade`), 대기 테두리, 탐사선 모형과 궤적선의 셰이더 |
 | `src/upload.js` | `loadImage(url, strips)`, `open(src)`, `upload(renderer, tex, image, stale)`: 큰 그림을 워커에서 띠로 잘라, 화면이 멈추지 않게 나누어 올린다 |
 | `src/flow.js` | `createFlow({ id, mesh, renderer, baseUrl })` → `{ ready, update(ms, rate), failing() }`. 메시 재질에 `addPatch`로 붙는다. `ready`는 텍스처 한도가 작아 흐름을 쓸 수 없으면 `null`이다. `update`는 지금 그림이 다 갖춰졌는지를, `failing`은 그 프레임을 받지 못해 다시 받는 중인지를 돌려준다. `rate`가 무한대면(보고 있지 않은 행성) 멈춘 그림 한 장만 남기고 프레임을 놓는다. 시험용: `frameAt`, `lonShift`, `flowWeight`, `framesToLoad` |
 | `src/flares.js` | `loadFlares(baseUrl)` → `{ active(ms), next(ms, dir, minFlux, seen) }`. 원소: `{ startMs, peakMs, endMs, label, flux, lat, lon(카링턴), hasLocation, source: 'GOES' \| '통계', level(0~1) }`. `next`는 위치 기록이 없는 플레어도 시간순으로 준다. `seen`(방금 찾아간 플레어의 최대 시각)을 주면 재생하면서 이전·다음을 눌러도 같은 플레어에 갇히지 않는다 · `mapAges(ms, epochMs)` 태양 지도를 차등 회전으로 얼마나 밀어 읽을지 · `flareLabel`, `flareLevel`, `buildFlares` |
@@ -163,6 +165,7 @@
 
 - 대기: 관측 풍속을 배경으로 하는 2차원 흐름이다. 특정 날짜의 실제 구름 모양이 아니다. 목성은 위도 약 69°보다 높은 곳의 풍속 자료가 없어 0으로 줄여 간다. 토성 육각형 안의 구름 무늬는 텍스처 한 장(`8k_saturn.jpg`)에서 왔고, 실제 관측인지 제작자가 그린 것인지 확인하지 못했다. 구름은 같은 바탕 그림을 돌려 가며 다시 심는다(목성은 하루마다 105°, 토성은 18시간마다 326°, 육각형 안은 79°). 그래서 자세히 보면 비슷한 무늬가 다른 경도에 또 나온다. 눈에 띄는 것은 `paint.py`의 `lone` 목록에서 지웠다.
 - 태양: 표면과 고리는 2025년 3월(카링턴 회전 2295) 관측 지도에서 만들었다. 다른 날짜에도 같은 지도를 쓴다. 표면 무늬의 차등 회전은 10일마다 되감는다(`mapAges`). 몇 년씩 쌓으면 무늬가 실처럼 늘어난다. 플레어의 시각, 세기, 위치는 1995-01-03~2026-12-13에는 GOES 기록이고 그 밖에는 통계로 만든다. 기록에 위치가 없는 플레어는 임의의 자리에 그리고 화면에 그렇게 적는다.
+- 일식, 월식, 위성의 그림자: 화소마다 해의 원반이 가려진 넓이만큼 햇빛을 줄인다. 가리는 천체는 구로 보고, 납작한 목성은 극 쪽으로 늘여 구로 만든 뒤 잰다. 조명이 고른 표면 시점에서도 낮 쪽에만 그림자를 남긴다. 옛 시대에는 그리지 않는다. 월식 때 달에 남는 붉은빛은 보기용이다(실제로는 훨씬 어둡고 월식마다 다르다). 목성 위성끼리의 식, 토성 위성(그리지 않는다)의 그림자, 해의 가장자리가 어두운 것은 넣지 않았다. 곳에 따라 개기로도 금환으로도 보이는 혼성일식은 최대인 곳의 종류로 적는다. 견준 값은 [reference/README.md](reference/README.md) 20번에 있다.
 - 왜소행성: 하우메아·마케마케·에리스의 무늬는 상상도다. 마케마케의 자전축, 하우메아의 회전 방향, 에리스의 적도면은 가정이다. 하우메아의 자전 위상은 먼 날짜일수록 틀린다. 하우메아의 고리와 카론을 뺀 위성은 그리지 않는다. 근거는 [reference/README.md](reference/README.md) 15번에 있다.
 - 탐사선: `forecast` 뒤의 궤적은 예측이나 계획이다. 보이저 1호의 1981년 이전, 2호의 1989-08-29 이전은 JPL이 대략이라고 밝힌 궤적이다. 자세는 기록이 아니라 안테나가 지구를(파커는 방열판이 태양을) 보게 세운 것이다. 카시니는 하위헌스가 떨어진 뒤에도 붙은 모습 그대로다.
 - 옛 시대: 논문의 가설과 계산에서 고른 몇 점을 재생 시간에 대한 매끄러운 곡선으로 이었다. 중력을 풀지 않으므로 행성끼리 끌어당기지 않는다. 궤도 위의 자리는 아무도 모르는 값이라, 보기 좋은 빠르기로 돌리되 1900년에 실제 자리에 오게 했다. 궤도와 자전축의 방향은 1900년의 것이고, 이심률과 기울기가 수만 년마다 오르내리는 것은 그리지 않는다. 1900년에는 자리, 자세, 크기, 궤도선이 모두 이어진다(`test/past.test.js`).

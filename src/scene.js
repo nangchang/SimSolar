@@ -1,8 +1,8 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { BODIES, BODY, GONE, MIN_MS, PROBES } from './bodies.js'
+import { BODIES, BODY, GONE, MIN_MS, PROBES, blockers } from './bodies.js'
 import { createCraft } from './craft.js'
-import { orbitOf, orbitPathKm, orientation } from './ephemeris.js'
+import { AIR_KM, orbitOf, orbitPathKm, orientation, positionKm, shadeKm } from './ephemeris.js'
 import { beside, carry, clearLift, dodge, flightAt, gaze, hidden, turnTo, unwrap } from './flight.js'
 import { createBodyGeometry } from './geo.js'
 import { addKeys } from './keys.js'
@@ -13,7 +13,7 @@ import { createStage } from './past/stage.js'
 import { probeState } from './probes.js'
 import { anchorOf, createPilot } from './roam.js'
 import { keepSunView, scaledPositionKm, scaledRadii, scaleRelative } from './scale.js'
-import { createAtmosphere, createRing, patchClouds, patchEarth, patchMatte, patchSaturn, patchTrail } from './shading.js'
+import { createAtmosphere, createRing, createShade, patchClouds, patchEarth, patchMatte, patchSaturn, patchShade, patchTrail } from './shading.js'
 import { createTrail } from './trail.js'
 import { STRIP, loadImage, upload } from './upload.js'
 
@@ -75,7 +75,7 @@ export function createScene({ canvas, state, onPick }) {
   }
 
   // ---- 천체 ----
-  const bodies = new Map(), items = [], shapes = {} // shapes: 극과 적도의 비가 같은 천체는 형상 하나를 함께 쓴다(하나에 2MB)
+  const even = { value: 0 }, bodies = new Map(), items = [], shapes = {} // shapes: 극과 적도의 비가 같은 천체는 형상 하나를 함께 쓴다(하나에 2MB)
   for (const b of [...BODIES, ...GONE]) {
     const { id } = b, ratio = b.radiusKm[1] / b.radiusKm[0], geometry = shapes[ratio] ??= createBodyGeometry(ratio)
     const material = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 })
@@ -95,6 +95,7 @@ export function createScene({ canvas, state, onPick }) {
       slot(id, id, [c >> 16, c >> 8 & 255, c & 255, 255], t => { material.map = t }, { srgb: true })
     }
     if (id !== 'sun' && id !== 'earth') patchMatte(material)
+    if (blockers(id).length) patchShade(material, item.shade = createShade(even))
     if (NORMAL_MAPS.includes(id)) slot(id, id + '_normal', [128, 128, 255, 255], t => { material.normalMap = t })
   }
   const solid = [...items] // 다른 것을 가리는 천체. 탐사선은 점이나 다름없어 뺀다.
@@ -105,7 +106,7 @@ export function createScene({ canvas, state, onPick }) {
     scene.add(group.add(spin))
     items.push({ id: b.id, b, group, spin, sun: null, pos: [0, 0, 0], here: false, near: null, r: 1, screen: {} })
   }
-  const item = Object.fromEntries(items.map(i => [i.id, i])), even = { value: 0 }
+  const item = Object.fromEntries(items.map(i => [i.id, i]))
 
   const earth = bodies.get('earth'), earthMaterial = earth.mesh.material
   slot('earth', 'earth_spec', [0, 0, 0, 255], t => { earthMaterial.roughnessMap = t }, { gray: true })
@@ -116,10 +117,12 @@ export function createScene({ canvas, state, onPick }) {
   slot('earth', 'earth_clouds', [0, 0, 0, 255], t => { clouds.material.alphaMap = t }, { gray: true })
   patchClouds(clouds.material)
   patchMatte(clouds.material)
+  patchShade(clouds.material, item.earth.shade)
+  item.moon.shade.uShGlow.value.setRGB(0.11, 0.028, 0.01) // 지구의 대기를 스치며 꺾여 들어온 붉은빛. 실제로는 훨씬 어둡고, 눈이 익은 뒤의 모습처럼 고른 색이다
   clouds.scale.setScalar(1.004)
   clouds.renderOrder = 1
   const air = { value: 1 }, rings = { value: 1 } // 옛 시대에 대기와 고리가 있는 정도
-  earth.spin.add(clouds, createAtmosphere(earth.mesh.geometry, { sun: item.earth.sun, even, air }))
+  earth.spin.add(clouds, createAtmosphere(earth.mesh.geometry, { sun: item.earth.sun, even, air }, item.earth.shade))
 
   const saturn = bodies.get('saturn'), ringMap = { value: null }
   slot('saturn', 'ring', [0, 0, 0, 0], t => { ringMap.value = t }, { srgb: true })
@@ -541,6 +544,19 @@ export function createScene({ canvas, state, onPick }) {
       e => { console.error('탐사선 모형을 읽지 못했습니다:', e); it.model = null; return false })
   }
 
+  // ---- 위성과 모행성의 그림자. 화면의 자리는 배율 때문에 해와의 줄이 어긋나므로 실제 자리로 구한다. 옛 시대에는 그리지 않는다. ----
+  function drawShade(it, ms) {
+    if (it.shaded === ms) return
+    it.shaded = ms
+    const { uShSun, uShBy, uShFlat } = it.shade, R = it.b.radiusKm[0], turn = it.spin.quaternion.clone().invert()
+    const put = (out, km, r) => { const p = v.set(...toScene(km)).multiplyScalar(UNIT_KM / R).applyQuaternion(turn); out.set(p.x, p.y, p.z, r / R) }
+    if (isPast(ms)) return uShBy.value[0].setW(0)
+    put(uShSun.value, positionKm(it.id, ms).map(x => -x), BODY.sun.radiusKm[0])
+    blockers(it.id).forEach((id, k) => put(uShBy.value[k], shadeKm(it.id, id, ms), BODY[id].radiusKm[0] + (id === 'earth' ? AIR_KM : 0)))
+    const { parent } = it.b, [eq, pole] = BODY[parent].radiusKm
+    if (parent !== 'sun') v.copy(UP).applyQuaternion(item[parent].spin.quaternion).applyQuaternion(turn), uShFlat.value.set(v.x, v.y, v.z, eq / pole - 1)
+  }
+
   // ---- 옛 시대(src/past/): 처음 들어갈 때 구름과 원반을 만들고, 천체의 겉모습을 그때의 것으로 덮는다. 1900년 뒤에는 모두 원래대로다. ----
   const GIANTS = ['jupiter', 'saturn', 'lost', 'uranus', 'neptune'], sunColor = new THREE.Color(BODY.sun.color)
   let stage = null
@@ -622,6 +638,7 @@ export function createScene({ canvas, state, onPick }) {
 
     project()
     drawMarks()
+    for (const it of items) if (it.shade && it.spin.visible) drawShade(it, ms)
     for (const it of items) if (it.line?.visible) drawOrbit(it, ms, opts)
     drawTrail(item[focus], ms, opts)
     renderer.render(scene, camera)

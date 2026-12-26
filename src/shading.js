@@ -28,6 +28,55 @@ function patchLocal(material, key, uniforms, header, edit) {
   })
 }
 
+// 위성과 모행성이 드리우는 그림자. 화면의 배율과 상관없이 실제 자리와 크기로 구한다(값은 scene.js 의 drawShade 가 넣는다). 길이의 단위는 그림자를 받는 천체의 적도 반지름이다.
+export const createShade = even => ({
+  uShEven: even, // 고른 조명(표면 시점)이면 1
+  uShSun: { value: new THREE.Vector4() }, // 태양의 자리와 반지름
+  uShBy: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, // 가리는 천체의 자리와 반지름. 반지름 0 은 없음(Vector4 의 기본값은 1 이다)
+  uShFlat: { value: new THREE.Vector4() }, // 납작한 모행성이 가릴 때: 그 북극의 방향과, 구가 되게 늘일 몫
+  uShGlow: { value: new THREE.Color(0) }, // 다 가려도 남는 빛의 색(월식)
+})
+// p 에 닿는 햇빛의 몫. 밤 쪽도 밝은 고른 조명에서는 낮 쪽만 어둡게 한다. 그림자가 천체를 뚫고 반대편에도 나오지 않게.
+const SHADE_GLSL = /* glsl */`
+uniform vec4 uShSun, uShBy[4], uShFlat;
+uniform vec3 uShGlow;
+uniform float uShEven;
+vec3 shRound(vec3 v) { return v + uShFlat.w * dot(v, uShFlat.xyz) * uShFlat.xyz; }
+// 반지름 w 인 해의 원반을, 중심이 q 떨어진 반지름 r 의 원이 가린 넓이의 몫
+float shCover(float q, float r, float w) {
+  if (q >= r + w) return 0.0;
+  if (q <= abs(r - w)) return min(1.0, r * r / (w * w));
+  float b = clamp(r > 8.0 * w ? (q - r) / w : (q * q + w * w - r * r) / (2.0 * q * w), -1.0, 1.0), seen = acos(b) - b * sqrt(1.0 - b * b);
+  if (r > 8.0 * w) return seen / PI; // 해보다 훨씬 큰 가장자리는 곧은 선이다. 아래 식에 넣으면 acos 의 오차가 r²/w² 배로 커진다
+  float a = clamp((q * q + r * r - w * w) / (2.0 * q * r), -1.0, 1.0);
+  return (seen + r * r / (w * w) * (acos(a) - a * sqrt(1.0 - a * a))) / PI;
+}
+vec3 shLight(vec3 p) {
+  vec3 sun = uShSun.xyz - p;
+  float far = length(sun), light = 1.0, day = mix(1.0, smoothstep(0.0, 0.05, dot(normalize(p), sun / far)), uShEven);
+  vec3 s = normalize(shRound(sun / far));
+  for (int i = 0; i < 4; i++) {
+    float r = uShBy[i].w;
+    if (r == 0.0) break;
+    vec3 m = shRound(uShBy[i].xyz - p);
+    // along: 가리는 천체까지의 거리(해의 반대쪽이면 음수), q: 그 중심과 해의 중심이 어긋난 거리, w: 그 거리에서 해가 덮는 반지름. acos 으로 각을 구하면 본그림자가 뭉개진다.
+    float along = dot(m, s), q = length(cross(m, s)), w = uShSun.w / far * along;
+    if (along > 0.0) light -= shCover(q, r, w);
+  }
+  return mix(vec3(1.0), mix(uShGlow, vec3(1.0), max(light, 0.0)), day);
+}
+`
+// 고른 조명은 빛이 해에서 오지 않으므로 그림자를 주변광에도 곱한다
+export function patchShade(material, shade) {
+  addPatch(material, 'scene-shade', shader => {
+    Object.assign(shader.uniforms, shade)
+    shader.vertexShader = 'varying vec3 vShPos;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvShPos = position;')
+    shader.fragmentShader = 'varying vec3 vShPos;\n' + shader.fragmentShader.replace('#include <common>', '#include <common>\n' + SHADE_GLSL).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      vec3 shade = shLight(vShPos);
+      reflectedLight.directDiffuse *= shade; reflectedLight.directSpecular *= shade; reflectedLight.indirectDiffuse *= mix(vec3(1.0), shade, uShEven);`)
+  })
+}
+
 // 먼지와 구름에는 광택이 없다. 거칠기 1이어도 남는 프레넬 반사가 초승달 모양일 때 가장자리를 하얗게 만들므로 지운다.
 export function patchMatte(material) {
   addPatch(material, 'scene-matte', shader => {
@@ -145,18 +194,18 @@ void main() {
 }
 
 const SHELL = 1.025
-export function createAtmosphere(geometry, u) {
+export function createAtmosphere(geometry, u, shade) {
   const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
-    uniforms: { uScSun: u.sun, uScEven: u.even, uScAir: u.air },
+    uniforms: { uScSun: u.sun, uScEven: u.even, uScAir: u.air, ...shade },
     transparent: true, depthWrite: false, vertexShader: VERTEX,
-    fragmentShader: FRAGMENT_HEAD + /* glsl */`
+    fragmentShader: FRAGMENT_HEAD + SHADE_GLSL + /* glsl */`
 uniform float uScAir; // 대기가 있는 정도. 옛 시대에만 1보다 작다
 void main() {
   // 시선이 지구 중심에서 가장 가까워지는 거리(지구 반지름 단위). 1보다 크면 지평선 바깥이다.
   float mu = dot(normalize(vScNormal), normalize(vScView)), b = ${f(SHELL)} * sqrt(max(0.0, 1.0 - mu * mu));
   float haze = b < 1.0 ? 1.0 - exp(-0.05 / (sqrt(1.0 - b * b) + 0.03)) : 0.81 * exp(-(b - 1.0) / 0.006) * smoothstep(${f(SHELL)}, 1.01, b);
   float day = mix(smoothstep(-0.15, 0.3, dot(normalize(vScPos), uScSun)), 1.0, uScEven);
-  gl_FragColor = vec4(0.22, 0.5, 1.0, haze * day * uScAir);
+  gl_FragColor = vec4(0.22, 0.5, 1.0, haze * day * uScAir * shLight(vScPos).g);
 ` + FRAGMENT_TAIL,
   }))
   mesh.scale.setScalar(SHELL)

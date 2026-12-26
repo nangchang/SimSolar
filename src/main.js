@@ -1,7 +1,8 @@
-import { Quaternion } from 'three'
+import { Quaternion, Vector3 } from 'three'
 import { BODY, MIN_MS, MAX_MS, PROBES } from './bodies.js'
 import { boostRate, createState, DEFAULTS } from './state.js'
-import { info, orientation, pace } from './ephemeris.js'
+import { info, orientation, pace, positionKm } from './ephemeris.js'
+import { nextEclipse, shadowSpot } from './eclipses.js'
 import { latLonToVec } from './geo.js'
 import { IMPACT, START_MS, advance, isPast, line, myr, secondsAt, toMs } from './past/clock.js'
 import { bornAt, exists, sizeAt } from './past/history.js'
@@ -72,6 +73,15 @@ function stopWaiting() {
   ui?.notify('') // 앞의 장면에서 띄운 알림이 다음 장면에 남지 않게
 }
 
+// 시각을 옮기고 시간을 멈춘 장면을 연다. 날아가는 동안 장면이 지나가지 않게 멈춘다. change(지금 설정): 함께 바꿀 설정, go: 카메라를 보낸다
+function openScene(id, ms, change, go) {
+  leaveScene()
+  const was = { rate: state.rate, sizeScale: state.sizeScale, playing: state.playing }, now = { ...change(was), playing: false }
+  actions.setTime(ms)
+  state.set(now)
+  go()
+  scene = { id, was, now }
+}
 // 사건으로 가며 바꾼 설정. 다른 천체로 떠날 때까지 손대지 않은 것은 되돌린다.
 let scene = null
 function leaveScene(to) {
@@ -86,7 +96,7 @@ function visit(id) {
   leaveScene(id)
   view.lookAt(id).then(ok => { if (!ok && state.focusId === id) ui?.notify('탐사선 모형을 읽지 못해 점으로 보여 줍니다.') })
 }
-let seenFlare = NaN // 마지막으로 찾아간 플레어의 최대 시각
+let seen = NaN // 마지막으로 찾아간 플레어나 식의 최대 시각
 // 지금 시각에 있는 천체인가(탐사선은 따로 본다)
 const there = (id, ms) => isPast(ms) ? exists(id, myr(ms)) : BODY[id].kind !== 'gone'
 const MOON_FROM = line.parts.find(p => p.id === 'moon').from
@@ -112,16 +122,9 @@ const actions = {
     actions.probeEvent(id, b.show, `${spanText(b, span)} ${b.events[b.show].name} 장면으로 옮겼습니다.`)
   },
   // 탐사선의 k 번째 사건으로 간다. 기본 배율 600 에서는 토성과 목성 곁의 궤도가 고리 둘레의 한 원으로 눌려서 배율도 낮춘다.
-  // 날아가는 동안 장면이 지나가지 않게 시간은 멈춘다.
   probeEvent: (id, k, why) => {
     const { ms, near } = BODY[id].events[k], { sizeScale, playing } = state
-    leaveScene()
-    const was = { rate: state.rate, sizeScale: state.sizeScale, playing: state.playing }
-    const now = { rate: eventRate(was.rate, pace(id, near, ms)), sizeScale: Math.min(was.sizeScale, 100), playing: false }
-    actions.setTime(ms)
-    state.set(now)
-    visit(id)
-    scene = { id, was, now }
+    openScene(id, ms, was => ({ rate: eventRate(was.rate, pace(id, near, ms)), sizeScale: Math.min(was.sizeScale, 100) }), () => visit(id))
     ui?.notify([why, sizeScale > 100 && '천체 크기를 100배로 낮췄습니다.', playing && '재생을 누르면 천천히 움직입니다.'].filter(Boolean).join(' '))
   },
   overview: () => { stopWaiting(); leaveScene('sun'); view.overview() },
@@ -134,7 +137,7 @@ const actions = {
     canvas.classList.toggle('pressed', byPointer) // 초점 테두리는 키보드로 켰을 때만(keys.js)
     ui?.notify('자유 비행: W·A·S·D로 움직이고, 끌어서 둘러보고, 휠로 빠르기를 바꿉니다.')
   },
-  setTime: ms => { state.timeMs = clamp(ms); seenFlare = NaN },
+  setTime: ms => { state.timeMs = clamp(ms); seen = NaN },
   scrub: ms => { // 시간 막대를 끈다. 사건 장면을 떠나며 재생을 되살리지 않게 한다.
     if (scene) delete scene.now.playing
     state.set({ playing: false })
@@ -142,6 +145,7 @@ const actions = {
   },
   // 옛 시대의 한 장을 처음부터 본다. 달을 만든 충돌부터는 볼 것이 지구에 있다.
   era: part => {
+    leaveScene() // 지구나 달로 가도 식을 보며 바꾼 크기는 되돌린다
     if (part.id === 'moon') toImpact()
     else if (part.from >= MOON_FROM) visit('earth')
     else actions.overview()
@@ -150,6 +154,7 @@ const actions = {
   },
   // 옛 시대의 사건(src/past/text.js 의 EVENTS) 무렵으로 가서 앞으로 재생한다
   pastEvent: ({ t, name, focus, lead = 1 }) => {
+    leaveScene()
     if (t === IMPACT) toImpact()
     else if (focus === 'sun') actions.overview()
     else visit(focus)
@@ -157,12 +162,23 @@ const actions = {
     state.set({ rate: Math.abs(state.rate), playing: true })
     ui?.notify(`${agoText(t)}: ${name}`)
   },
+  // 이전·다음 일식('solar')이나 월식('lunar')이 최대인 때로 간다. 크게 그린 달은 지구 곁으로 당겨져 그림자와 한 줄로 보이지 않으므로 실제 크기로 바꾼다.
+  nextEclipse: (kind, dir) => {
+    const e = nextEclipse(kind, state.timeMs, dir, seen), { sizeScale, playing } = state
+    if (!e) return ui?.notify('1900~2100년 안에는 더 없습니다.')
+    const id = kind === 'solar' ? 'earth' : 'moon', sun = positionKm(id, e.ms).map(x => -x), far = Math.hypot(...sun)
+    const [x, y, z] = kind === 'solar' ? shadowSpot(e.ms).map((x, i) => x + 0.5 * sun[i] / far) : sun // 그림자가 가장자리에 걸려도 낮 쪽이 함께 보이게 해 쪽으로 조금 돌아서 본다
+    stopWaiting()
+    openScene(id, e.ms, was => ({ rate: Math.sign(was.rate) * 600, sizeScale: 1 }), () => view.lookAt(id, new Vector3(x, z, -y), 5))
+    seen = e.ms
+    ui?.notify([`${e.name}이 최대인 때입니다.`, sizeScale > 1 && '천체를 실제 크기로 바꿨습니다.', playing && '재생을 누르면 그림자가 움직입니다.'].filter(Boolean).join(' '))
+  },
   nextFlare: (dir, minFlux) => {
-    const f = flares.next(state.timeMs, dir, minFlux, seenFlare)
+    const f = flares.next(state.timeMs, dir, minFlux, seen)
     if (!f) return ui?.notify('더 찾을 플레어가 없습니다.')
     stopWaiting()
     leaveScene('sun')
-    state.timeMs = seenFlare = f.peakMs
+    state.timeMs = seen = f.peakMs
     state.set({ // 가시광에서는 플레어가 거의 보이지 않고, 1분/초보다 빠르면 카메라가 도착하기 전에 어두워진다
       rate: Math.sign(state.rate) * Math.min(Math.abs(state.rate), 60),
       sunBand: state.sunBand === 'visible' ? ['171', '193', '304'].find(b => !sun.failed.has(b)) ?? 'visible' : state.sunBand,

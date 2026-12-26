@@ -68,6 +68,15 @@ export function positionKm(id, ms) {
   return r && parent ? r.map((x, i) => x + relative(parent, ms)[i]) : r
 }
 
+// 햇빛을 가리는 천체 by 의 자리. id 의 중심 기준 황도 J2000 km. 지금 id 에 닿는 빛이 by 곁을 지나던 때(달은 1.3초 전)의 것이다.
+// 그 사이 둘 다 태양을 돌아 움직이므로, 지금 자리를 쓰면 지구에서 그림자가 약 35km 어긋난다.
+const LIGHT_KMS = 299792.458
+export const AIR_KM = 88 // 지구의 대기도 햇빛을 막아 월식의 그림자를 키운다. Astronomy Engine 과 같은 값
+export function shadeKm(id, by, ms) {
+  const p = positionKm(id, ms), d = Math.hypot(...sub(positionKm(by, ms), p))
+  return sub(positionKm(by, ms - d / LIGHT_KMS * 1000), p)
+}
+
 // 처음과 끝이 만나고 floor(n/2)번째 점이 정확히 ms 의 위치인 한 공전.
 // 섭동 때문에 한 바퀴 뒤에 제자리로 오지 않으므로 그 차이를 ms 에서 먼 쪽일수록 많이 나눠 메운다.
 export function orbitPathKm(id, ms, n) {

@@ -1,4 +1,4 @@
-import { BODIES, BODY, GONE, MIN_MS, MAX_MS, PROBES } from './bodies.js'
+import { BODIES, BODY, GONE, MIN_MS, MAX_MS, PROBES, blockers } from './bodies.js'
 import { NARROW, ageText, badge, claimHtml, drawPlay, rowsHtml, sinceText, ticksHtml } from './birth/words.js'
 import { orbitOf } from './ephemeris.js'
 import { addSpace } from './keys.js'
@@ -73,6 +73,7 @@ export const usable = (ms, span) => ms === clampMs(ms) && !(span && spanSide(spa
 const UNSEEN = '남쪽 약 4분의 1은 아직 관측되지 않아 한 가지 색으로 칠했습니다.'
 const IMAGINED = '가까이에서 찍은 사진이 없어 표면 무늬는 상상으로 그린 것입니다.'
 const NOTES = {
+  moon: ['월식 때의 붉은색은 잘 보이도록 고른 색이며, 실제로는 훨씬 어둡습니다.'],
   earth: ['구름은 고정된 그림이며, 이 날짜의 구름이 아닙니다.'],
   pluto: [UNSEEN], charon: [UNSEEN],
   haumea: [`${IMAGINED} 고리는 그리지 않았습니다.`, '회전 방향은 가정한 것입니다. 어느 쪽이 보이는지는 2009년 관측에서 이어 계산해서 먼 날짜일수록 틀립니다.'],
@@ -87,6 +88,7 @@ export function notes({ id, kind, roughUntilMs }, ms, sizeScale, span) {
     ms < roughUntilMs && '이 구간은 JPL이 ‘대략’이라고 밝힌 궤적입니다.',
     kind === 'probe' && sizeScale > 10 && '천체를 크게 그려 그 곁을 지나는 궤적이 눌리거나 휘어 보입니다. 크기 배율을 낮추면 제 모양이 나옵니다.',
     kind === 'probe' && `${id === 'parker' ? '방열판이 태양을' : '안테나가 지구를'} 보도록 세운 것이며, 실제 자세 기록이 아닙니다.`,
+    sizeScale > 1 && blockers(id).length && '일식과 위성의 그림자는 실제 크기와 거리로 계산한 자리에 그립니다. 천체를 크게 그린 동안에는 가리는 천체와 그림자가 한 줄로 보이지 않습니다.',
     ...NOTES[id] ?? [],
   ].filter(Boolean)
 }
@@ -212,6 +214,10 @@ const HTML = `
       <dl data-el="near"></dl>
       <div data-el="events"><h3>주요 사건</h3><ul class="events" data-el="eventList"></ul>
         <p class="hint">날짜는 현지 시각(${ZONE}) 기준입니다. ‘발사’는 발사 15분~1시간 뒤, 궤적 자료가 시작하는 때로 갑니다.</p></div>
+      <div data-el="eclipses"><h3>일식과 월식</h3>
+        <div class="pair"><button type="button" data-eclipse="solar" data-dir="-1">← 이전 일식</button><button type="button" data-eclipse="solar" data-dir="1">다음 일식 →</button></div>
+        <div class="pair"><button type="button" data-eclipse="lunar" data-dir="-1">← 이전 월식</button><button type="button" data-eclipse="lunar" data-dir="1">다음 월식 →</button></div>
+        <p class="hint">달이 지구의 반그림자만 지나는 월식은 거의 티가 나지 않아 건너뜁니다.</p></div>
       <div data-el="notes"></div>
       <div data-el="gas"><p class="note" data-el="flowNote">구름은 관측한 풍속으로 계산한 시뮬레이션이며, 이 날짜의 실제 구름 모습이 아닙니다.</p>
         <p class="note" data-el="frozen"></p></div>
@@ -303,6 +309,7 @@ export function createUI({ root, state, actions }) {
       // 자료는 발사하고 조금 뒤부터라, 첫 사건의 날짜는 위의 "발사한 날"과 어긋나지 않게 실제 발사 시각으로 적는다
       el.eventList.innerHTML = probe ? b.events.map((e, k) => `<li><button type="button" data-event="${k}">${e.name} <small>${day.format(k ? e.ms : b.launchMs)}</small></button></li>`).join('') : ''
       el.sun.hidden = s.focusId !== 'sun'
+      el.eclipses.hidden = s.focusId !== 'earth' && s.focusId !== 'moon'
       el.gas.hidden = el.flowHint.hidden = !hasFlow(s.focusId)
       lastDraw = -Infinity
     }
@@ -336,6 +343,7 @@ export function createUI({ root, state, actions }) {
   el.roam.onclick = e => { closeSheet(e); actions.roam(e.detail > 0) }
   for (const r of all('[name=band]')) r.onchange = () => state.set({ sunBand: r.value })
   for (const b of all('[data-flare]')) b.onclick = e => { closeSheet(e); actions.nextFlare(+b.dataset.flare, +b.dataset.min) }
+  for (const b of all('[data-eclipse]')) b.onclick = e => { closeSheet(e); actions.nextEclipse(b.dataset.eclipse, +b.dataset.dir) }
   for (const b of all('[data-preset]')) b.onclick = () => { const [sizeScale, distPower] = b.dataset.preset.split(',').map(Number); state.set({ sizeScale, distPower }) }
   el.size.oninput = () => state.set({ sizeScale: stepToSize(+el.size.value) })
   el.dist.oninput = () => state.set({ distPower: (100 - el.dist.value) / 100 })

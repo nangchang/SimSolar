@@ -58,6 +58,9 @@ export const GONE = [
   { id: 'theia', name: '테이아', kind: 'gone', parent: 'earth', radiusKm: [3610, 3610], color: '#9a7c66', mass: 0.776 },
 ]
 export const BODY = Object.fromEntries([...BODIES, ...PROBES, ...GONE].map(b => [b.id, b]))
+// 햇빛을 가려 그림자를 드리울 수 있는 천체: 모행성, 또는 위성들. 카론은 방향이 1~2° 어긋나 식의 때를 맞출 수 없어 뺀다.
+// shortcut: 위성끼리 가리는 것은 넣지 않는다, 목성 위성의 상호 식을 보일 때 더한다
+export const blockers = id => id === 'sun' || id === 'pluto' || id === 'charon' ? [] : BODIES.filter(b => b.parent === id || b.id !== 'sun' && b.id === BODY[id].parent).map(b => b.id)
 // 토성 고리: 텍스처 왼쪽 끝과 오른쪽 끝의 반지름(km). reference/README.md 2번.
 export const RING_KM = [69200, 141000]
 export const MIN_MS = Date.UTC(1900, 0, 1), MAX_MS = Date.UTC(2100, 0, 1)

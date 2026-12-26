@@ -58,5 +58,6 @@ test('안내문: 해당할 때만 나온다', () => {
   assert.ok([1979, 2026].every(y => has(v(Date.UTC(y, 2, 5), 100), '휘어') && !has(v(Date.UTC(y, 2, 5), 10), '휘어'))) // 행성을 떠난 뒤에도 지나온 길에 남는다
   assert.ok(has(notes(BODY.parker, 0, 1, null), '방열판이 태양을') && has(notes(BODY.cassini, 0, 1, CASSINI), '하위헌스') && !has(notes(BODY.cassini, MAX_MS, 1, CASSINI), '예측'))
   assert.ok(has(notes(BODY.pluto, 0, 600), '4분의 1') && has(notes(BODY.haumea, 0, 1), '고리는') && has(notes(BODY.eris, 0, 1), '위성을 포함한') && has(notes(BODY.makemake, 0, 1), '불확실'))
+  assert.ok(['earth', 'moon', 'jupiter', 'io'].every(id => has(notes(BODY[id], 0, 600), '한 줄로') && !has(notes(BODY[id], 0, 1), '한 줄로')) && has(notes(BODY.moon, 0, 1), '붉은색')) // 실제 크기에서는 그림자가 제자리에 보인다
   assert.deepEqual([notes(BODY.mars, 0, 600), notes(BODY.sun, 0, 600), notes(BODY.ceres, 0, 600)], [[], [], []])
 })

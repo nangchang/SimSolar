@@ -556,3 +556,16 @@ Horizons의 탐사선 자료는 여러 궤적을 이어 붙인 것이라 이음�
 - 타이탄과 트리톤, 다른 원시 행성들. 본 화면에 없거나, 수와 자리를 알 수 없다.
 - 테이아가 충돌 전에 태양을 돌던 궤도, 24억 년 전의 얼음 지구, 옛 대기의 유기물 안개, 다른 별이 스쳐 간 일.
 - 자전의 실제 빠르기. 달에 맞춰 느려진 하루의 길이는 그리지 않고, 축은 모두 1900년의 것이다.
+
+## 20. 일식과 월식의 검증 값: `test/eclipses.test.js`
+
+화면의 식은 Astronomy Engine과 `src/ephemeris.js`로 계산한다. 아래 값은 시험에서 견줄 때만 쓰고, 파일로 받아 두지 않았다. 2026-12-26에 읽었다.
+
+| 무엇 | 출처 | 앱과의 차이 |
+|---|---|---|
+| 본그림자의 중심(2024-04-08, 2035-09-02의 여섯 시각) | NASA 경로표 [2024](https://eclipse.gsfc.nasa.gov/SEpath/SEpath2001/SE2024Apr08Tpath.html), [2035](https://eclipse.gsfc.nasa.gov/SEpath/SEpath2001/SE2035Sep02Tpath.html). 시각은 UT | 1.5~2.6km |
+| 일식의 때와 종류 | NASA 목록 [1901~2000](https://eclipse.gsfc.nasa.gov/SEcat5/SE1901-2000.html), [2001~2100](https://eclipse.gsfc.nasa.gov/SEcat5/SE2001-2100.html). 시각은 TD(지구시)라 UTC로 바꾸어 견준다 | 다섯 번 모두 5초 안, 종류 일치 |
+| 월식의 때와 길이 | NASA 목록 [1901~2000](https://eclipse.gsfc.nasa.gov/LEcat5/LE1901-2000.html), [2001~2100](https://eclipse.gsfc.nasa.gov/LEcat5/LE2001-2100.html). 시각은 TD | 길이 차이 1.6~2.3분(앱이 길다). 반영월식 한 번은 둘 다 0 |
+| 2015-01-24 목성에 세 위성의 그림자가 함께 진 때 | [Sky & Telescope](https://www.skyandtelescope.com/observing/dont-miss-jupiters-shadow-trifecta/) 06:28~06:52 UT, [Universe Today](https://www.universetoday.com/articles/rare-triple-transit-therell-be-3-moon-shadows-on-jupiter-on-january-24th-2015) 06:26~06:54 UT. 앞의 것은 원문이 열리지 않아 검색 결과의 요약으로만 확인했다. 시험은 가운데 값을 쓴다 | 시작 0.1분, 끝 1.1분. 지구까지 빛이 오는 36분을 더해 견주었다 |
+
+월식 때 달의 붉은색(`scene.js`)은 출처가 없는 **고른 값**이다.

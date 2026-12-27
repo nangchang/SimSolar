@@ -248,3 +248,10 @@ dialog form { position: sticky; top: 0; display: flex; justify-content: space-be
   .reel { grid-column: 2 / 4 }
   .speed { grid-area: 2 / 2 }
 }
+
+/* 실시간 목성(jupiter.html) */
+.live .seg { grid-template-columns: 1fr 1fr }
+.live .pair { margin-top: 12px }
+.live .go { padding: 5px 10px; border-radius: 6px; background: var(--fill); text-align: center; text-decoration: none }
+.live .slider { margin-top: 10px }
+.passed { min-width: 150px }

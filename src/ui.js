@@ -202,7 +202,7 @@ const HTML = `
   <div class="side"><details class="panel list"><summary><h2>천체</h2></summary>
     <nav class="body" aria-label="천체 고르기"><button type="button" data-el="overview">태양계 전체 보기</button><button type="button" data-el="roam" aria-describedby="roam-hint">자유 비행</button>
       <p class="hint" id="roam-hint" data-el="roamHint">W·A·S·D로 움직이고 E·Q로 오르내립니다. 끌면 둘러보고, 휠로 빠르기(<span data-el="roamText"></span>)를 바꿉니다. 천체를 누르면 그 천체로 가며 끝납니다.</p>
-      <a class="go" href="birth.html">태양계의 탄생 보기</a>${bodyList(BODIES.filter(b => !b.kind && (!b.parent || b.parent === 'sun')))}
+      <a class="go" href="birth.html">태양계의 탄생 보기</a><a class="go" href="jupiter.html">실시간 목성: 소용돌이 만들기</a>${bodyList(BODIES.filter(b => !b.kind && (!b.parent || b.parent === 'sun')))}
       <h3>왜소행성</h3>${bodyList(BODIES.filter(b => b.kind === 'dwarf'))}<h3>탐사선</h3>${bodyList(PROBES)}<h3>가설 속 천체</h3>${bodyList(GONE)}</nav></details>
     <details class="panel view"><summary><h2>보기 설정</h2></summary><div class="body">
       <div class="pair"><button type="button" data-preset="1,1">실제 비율</button><button type="button" data-preset="600,0.5">보기 좋게</button></div>

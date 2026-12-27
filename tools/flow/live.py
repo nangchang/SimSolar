@@ -8,11 +8,15 @@ import numpy as np
 from config import PLANETS, ROOT
 from dynamics import Elliptic, _advect, background, drift_rad_s, eddy_rates, nudge, run, vortex_list
 
-NX, DT_H, STEPS, UNIT = 1024, 1, 24, 1e-5  # 격자가 render.py 의 절반이라 한 걸음도 두 배로 둔다. UNIT: 와도의 단위(1/s)
+NX, DT_H, STEPS, UNIT = 2048, .5, 48, 1e-5  # 격자와 걸음은 render.py 와 같다. UNIT: 와도의 단위(1/s)
+# 녹화한 흐름(config.py)보다 작은 소용돌이를 더 넣는다. 가까이 다가가 볼 수 있어서다. 적도 가까이는 실제로 잔잔해 뺀다
+SMALL = [dict(lon=(-180, 180), lat=lat, count=120, radius_km=(220, 420), amp=4e-5) for lat in ((8, 75), (-75, -8))]
 
 
 def main(work, out=ROOT + 'public/live/'):
-    c = {**PLANETS['jupiter'], 'dt_h': DT_H}
+    c, f = PLANETS['jupiter'], PLANETS['jupiter']['forcing']
+    f = {**f, 'regions': f['regions'] + SMALL}
+    c = {**c, 'dt_h': DT_H, 'forcing': f}
     g, q = run(c, NX, f'{work}/psi_live.npy', days=.5)
     U, Qb, F = background(c, g)
     el, ub = Elliptic(c, g, F), (U / g.r - drift_rad_s(c)) / g.dlon
@@ -21,7 +25,6 @@ def main(work, out=ROOT + 'public/live/'):
 
     t = np.clip((90 - np.abs(g.deg)) / 5 - .2, 0, 1)
     rows = np.stack([ub, Qb / UNIT, UNIT / (2 * g.dlat * g.dlon * g.M * g.r), t * t * (3 - 2 * t), el.lo, el.up, F, 1 / g.r ** 2], 1)
-    f = c['forcing']
     band = np.cumsum(np.interp(g.deg, *np.array(f['lat_amp']).T) * np.cos(g.lat))
     head = dict(nx=g.nx, ny=g.ny, dtHours=DT_H, unit=UNIT, radiiKm=[r / 1e3 for r in c['radii']], dragDays=c['drag_days'],
         vortices=[dict(lon=lo, lat=v['lat'], aKm=v['a_km'] * k, bKm=v['b_km'] * k, q=v['q'] / UNIT, tauHours=v['tau_h']) for v in c['vortices'] for lo, k in vortex_list(v)],

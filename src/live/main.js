@@ -67,6 +67,7 @@ async function start() {
     if (state.playing) {
       part += dt * state.rate / head.dtHours
       for (let n = 0; part >= 1 && n < 3; n++, part--) clouds.step()
+      clouds.work(part) // 한 걸음을 여러 프레임에 나눠 만들어 화면이 끊기지 않게 한다
       part = Math.min(part, 1) // 기기가 못 따라가면 시간이 천천히 흐른다
     }
     if (state.playing || now < awake || now - drawn > 250) { // 멈춰 두면 거의 그리지 않는다

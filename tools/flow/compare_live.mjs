@@ -3,14 +3,15 @@ import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-const [dir, base = 'http://localhost:5173/'] = process.argv.slice(2), STEPS = 24
+const [dir, base = 'http://localhost:5173/'] = process.argv.slice(2), STEPS = 48
 const { nx, ny } = JSON.parse(readFileSync(join(import.meta.dirname, '../../public/live/jupiter.json')))
 const js = `(() => {
   const { renderer, fluid } = __live, n = ${nx * ny}
   fluid.reset()
-  const read = (t, scale) => { const a = new Float32Array(2 * n), o = new Float32Array(n); renderer.readRenderTargetPixels(t, 0, 0, ${nx}, ${ny}, a); for (let i = 0; i < n; i++) o[i] = a[2 * i] * scale
+  const read = (t, twin) => { // twin: 유선함수는 두 위도를 한 줄에 묶어 두었다
+    const a = new Float32Array(2 * n), o = new Float32Array(n); renderer.readRenderTargetPixels(t, 0, 0, ${nx}, twin ? ${ny / 2} : ${ny}, a); for (let i = 0; i < n; i++) { const j = Math.floor(i / ${nx}); o[i] = twin ? a[2 * ((j >> 1) * ${nx} + i % ${nx}) + j % 2] : a[2 * i] }
     let s = ''; const b = new Uint8Array(o.buffer); for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768)); return btoa(s) }
-  const both = () => [read(fluid.state[0], 1), read(fluid.psi[0], 1)], out = both()
+  const both = () => [read(fluid.state[0]), read(fluid.psi[0], true)], out = both()
   for (let k = 0; k < ${STEPS}; k++) fluid.step([], true)
   return [...out, ...both()]
 })()`

@@ -26,16 +26,16 @@ export async function createClouds(renderer, fluid, head) {
   const fetchNext = frame => load(frame, spare ?? undefined).then(t => { next = t; spare = null }, e => console.error(`구름 그림 ${frame}`, e)) // 못 받으면 그 자리의 앞 그림을 한 번 더 쓴다
   let loading = fetchNext(birthAt(DAY).frame)
 
-  const u = { uCells: { value: new THREE.Vector2(head.nx, head.ny) }, uImage: { value: images }, uTrace: { value: [] }, uAge: { value: new THREE.Vector3() }, uVel: { value: fluid.vel.texture }, uState: { value: null }, uPart: { value: 0 } }
+  const u = { uCells: { value: new THREE.Vector2(head.nx, head.ny) }, uImage: { value: images }, uTrace: { value: [] }, uAge: { value: new THREE.Vector3() }, uVel: { value: null }, uState: { value: null }, uPart: { value: new THREE.Vector2() } }
   const material = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 })
   patchMatte(material)
   addPatch(material, 'live', shader => {
     Object.assign(shader.uniforms, u)
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vLiveUv; varying vec3 vLivePos;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLiveUv = uv; vLivePos = position;')
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vLiveUv;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLiveUv = uv;')
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', /* glsl */`#include <common>
-varying vec2 vLiveUv; varying vec3 vLivePos;
+varying vec2 vLiveUv;
 uniform sampler2D uImage[${GENS}], uTrace[${GENS}], uVel, uState;
-uniform vec2 uCells; uniform vec3 uAge; uniform float uPart;
+uniform vec2 uCells; uniform vec3 uAge; uniform vec2 uPart; // 흘러온 거리와 와도를 마지막으로 옮긴 뒤 지난 걸음
 vec2 cell(sampler2D t, vec2 p) { // 32비트 텍스처는 하드웨어 보간이 안 되는 기기가 있다
   ivec2 n = ivec2(uCells), i = ivec2(floor(p)); vec2 f = p - vec2(i);
   int x = (i.x + 4 * n.x) % n.x, r = (x + 1) % n.x, y = clamp(i.y, 0, n.y - 1), v = clamp(i.y + 1, 0, n.y - 1);
@@ -46,41 +46,49 @@ float liveNoise(vec3 p) {
   vec3 i = floor(p), f = p - i; f = f * f * (3.0 - 2.0 * f); vec2 e = vec2(0, 1);
   return mix(mix(mix(liveHash(i), liveHash(i + e.yxx), f.x), mix(liveHash(i + e.xyx), liveHash(i + e.yyx), f.x), f.y), mix(mix(liveHash(i + e.xxy), liveHash(i + e.yxy), f.x), mix(liveHash(i + e.xyy), liveHash(i + e.yyy), f.x), f.y), f.z);
 }
-vec4 live(sampler2D image, sampler2D trace, vec2 p, vec2 back, float age, float seed) {
+vec4 live(sampler2D image, sampler2D trace, vec2 back, float age, float seed) {
   vec2 at = (back + cell(trace, back) + .5) / uCells;
   float lon = at.x * 2. * PI, c = cos((at.y - .5) * PI), s = sin(PI * age);
+  // 그림 한 화소가 110km 라 가까이서는 퍼진다. 같은 그림에서 띠의 경계가 거의 없는 북위 40~65°의 잔무늬를 8배 촘촘하게 읽어 얹는다(보기용). 멀리서는 두 밉이 같아져 저절로 사라진다
+  vec2 fine = vec2(at.x * 12., .722 + .139 * abs(mod(at.y * 8. / .139, 2.) - 1.));
+  float more = dot(texture2D(image, fine).rgb - textureLod(image, fine, 5.).rgb, vec3(1. / 3.)) * smoothstep(.1, .35, c); // 극에서는 경도가 좁아져 결이 바큇살이 되므로 뺀다
   // 세대는 얼룩마다 다른 때에 바뀐다. 얼룩도 구름과 함께 흐른다
-  return vec4(texture2D(image, at).rgb, 1.) * s * s * exp(5. * liveNoise(vec3(c * cos(lon), c * sin(lon), at.y * PI) * 9. + seed));
+  return vec4(texture2D(image, at).rgb * (1. + 2.5 * more), 1.) * s * s * exp(5. * liveNoise(vec3(c * cos(lon), c * sin(lon), at.y * PI) * 9. + seed));
 }`).replace('#include <map_fragment>', /* glsl */`
   // 걸음 사이에서는 지금의 속도로 uPart 걸음만큼 더 흘려 매끄럽게 잇는다
-  vec2 p = vLiveUv * uCells - .5, back = p - uPart * texture2D(uVel, vLiveUv).xy;
-  vec4 sum = ${Array.from({ length: GENS }, (_, k) => `live(uImage[${k}], uTrace[${k}], p, back, uAge[${k}], ${k * 37}.)`).join(' + ')};
+  vec2 p = vLiveUv * uCells - .5, v = texture2D(uVel, vLiveUv).xy, back = p - uPart.x * v;
+  vec4 sum = ${Array.from({ length: GENS }, (_, k) => `live(uImage[${k}], uTrace[${k}], back, uAge[${k}], ${k * 37}.)`).join(' + ')};
   diffuseColor.rgb = sum.rgb / max(sum.a, 1e-6);
-  float white = smoothstep(.05, .7, cell(uState, back).y);
+  float white = smoothstep(.05, .7, cell(uState, p - uPart.y * v).y);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.9, .86, .78) * (.35 + 1.15 * diffuseColor.g), .7 * white);`)
   })
   const mesh = new THREE.Mesh(createBodyGeometry(head.radiiKm[1] / head.radiiKm[0]), material)
 
   let hours = 0
+  const born = () => birthAt(Math.floor(hours)), fresh = () => born() ? [born().slot] : [] // 이번 한 시간에 태어나는 세대
   return {
     mesh, get loading() { return loading },
     step() {
-      const born = birthAt(hours)
-      if (born && next && hours) { // 처음 세대는 이미 0번 그림을 쓰고 있다
-        const old = images[born.slot]
-        images[born.slot] = next
-        next = null
-        if (!images.includes(old)) spare = old
+      const b = born()
+      if (b && fluid.steps % fluid.hour === fluid.hour - 1) { // 흘러온 거리가 새로 시작하는 걸음에 그림도 바꾼다
+        if (next && hours >= 1) { // 처음 세대는 이미 0번 그림을 쓰고 있다
+          const old = images[b.slot]
+          images[b.slot] = next
+          next = null
+          if (!images.includes(old)) spare = old
+        }
+        loading = loading.then(() => next || fetchNext(birthAt(hours + DAY - hours % DAY).frame))
       }
-      if (born) loading = loading.then(() => next || fetchNext(birthAt(hours + DAY - hours % DAY).frame))
-      fluid.step(born ? [born.slot] : [])
+      fluid.step(fresh())
       hours += head.dtHours
     },
+    work: share => fluid.work(share, fresh()), // 다음 걸음을 미리 만들어 둔다
     // part: 마지막 걸음에서 다음 걸음까지 온 몫(0~1)
     update(part) {
       u.uTrace.value = fluid.traces.map(t => t[0].texture)
       u.uState.value = fluid.state[0].texture
-      u.uPart.value = part
+      u.uVel.value = fluid.vel[0].texture
+      u.uPart.value.set(part + fluid.steps % fluid.hour, part)
       u.uAge.value.set(...images.map((_, k) => ageOf(k, hours + part * head.dtHours)))
     },
   }

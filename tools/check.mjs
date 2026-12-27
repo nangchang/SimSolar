@@ -451,10 +451,10 @@ test('실시간 목성: 흐르고, 누른 자리에 고른 방향의 소용돌�
     c.setPointerCapture = c.releasePointerCapture = () => {}
     const from = fluid.steps; await frames(90); const flows = fluid.steps > from, out = [look()]
     press('[data-el=play]'); await frames(2)
-    tap(700, 200, 760); out.push(look()); tap(1200, 60); out.push(look()); tap(700, 200); out.push(look())
+    tap(700, 200, 760); out.push(look()); tap(1200, 60); out.push(look()); tap(700, 200); out.push(look()); fluid.step(); out.push(look()) // 만들던 다음 걸음에도 들어간다
     press('[data-el=restart]'); press('[name=spin][value="-1"]'); out.push(look()); c.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); out.push(look())
     await frames(3); return { flows, out, passed: $('[data-el=passed]').textContent, notice: notice() }`)
-  assert.deepEqual(s, { flows: true, out: [[false, 0], [false, 0], [false, 0], [true, 1], [false, 0], [true, -1]], passed: '0시간', notice: '' })
+  assert.deepEqual(s, { flows: true, out: [[false, 0], [false, 0], [false, 0], [true, 1], [true, 1], [false, 0], [true, -1]], passed: '0시간', notice: '' })
 })
 test('실시간 목성: 계산할 수 없는 기기와 받지 못한 자료를 알린다', () => {
   const wait = `const wait = setInterval(() => { if (document.querySelector('[role=alert]')) { clearInterval(wait); window.__ready = true } }, 50)`

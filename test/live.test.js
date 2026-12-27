@@ -22,9 +22,9 @@ test('구름의 세대: 하루에 하나씩 태어나고, 그때 그 자리는 �
 test('새로 생기는 작은 소용돌이: 수와 자리와 크기가 자료의 범위 안이다', () => {
   let seed = 1
   const random = () => (seed = seed * 16807 % 2147483647) / 2147483647, { forcing } = head, all = Array.from({ length: 50 }, () => randomPatches(forcing, random)).flat()
-  assert.equal(all.length, 50 * (Math.round(forcing.count) + forcing.regions[0].count))
-  assert.ok(all.length / 50 < 256) // fluid.js 의 MAX_PATCHES
-  for (const p of all) assert.ok(Math.abs(p.lon) <= 180 && Math.abs(p.lat) < 90 && p.radiusKm >= 350 && p.radiusKm <= 900 && Number.isFinite(p.amp))
+  assert.equal(all.length, 50 * (Math.round(forcing.count) + forcing.regions.reduce((s, g) => s + g.count, 0)))
+  assert.ok(all.length / 50 < 512) // fluid.js 의 MAX_PATCHES
+  for (const p of all) assert.ok(Math.abs(p.lon) <= 180 && Math.abs(p.lat) < 90 && p.radiusKm >= 220 && p.radiusKm <= 900 && Number.isFinite(p.amp))
   assert.ok(Math.abs(all.reduce((s, p) => s + p.amp, 0) / all.length) < .1) // 도는 방향은 반반
 })
 test('출발 자료의 크기가 머리 자료와 맞는다', () => {

@@ -3,7 +3,7 @@
 import * as THREE from 'three'
 
 export const GENS = 3 // 구름 그림의 세대 수
-const MAX_PATCHES = 256
+const MAX_PATCHES = 512
 const RAD = Math.PI / 180
 
 const HEAD = /* glsl */`precision highp float; precision highp int; precision highp sampler2D;
@@ -26,9 +26,9 @@ ivec2 wrap(ivec2 i) { // 극을 넘으면 반대편 경도로 이어진다
 }
 `
 const DEPART = /* glsl */`
-uniform sampler2D uVel;
-vec2 vel(vec2 p) { return texture(uVel, (p + .5) / vec2(uN)).xy; }
-vec2 depart(vec2 at) { // 한 걸음 앞에 있던 자리. 중간 시각의 속도로 되짚는다
+uniform sampler2D uVel; uniform float uReach; // 한 번에 옮기는 걸음 수
+vec2 vel(vec2 p) { return uReach * texture(uVel, (p + .5) / vec2(uN)).xy; }
+vec2 depart(vec2 at) { // uReach 걸음 앞에 있던 자리. 중간 시각의 속도로 되짚는다
   vec2 d = vel(at);
   d = vel(at - .5 * d);
   return at - vel(at - .5 * d);
@@ -51,24 +51,40 @@ void main() {
 void main() { ivec2 i = ivec2(gl_FragCoord.xy); o = texelFetch(uState, i, 0).xy + texelFetch(uSplat, i, 0).xy; o.y = min(o.y, 1.); }` },
   keep: { uniforms: { uState: null, uHold: null }, glsl: /* glsl */`out vec2 o; uniform sampler2D uState, uHold;
 void main() { ivec2 i = ivec2(gl_FragCoord.xy); vec2 s = texelFetch(uState, i, 0).xy, h = texelFetch(uHold, i, 0).xy; o = vec2(s.x * h.x + h.y, s.y); }` },
-  // 경도 방향 푸리에 변환의 한 단(Stockham). uSpan: 이미 합친 길이, uSign: -1 정변환, 1 역변환
-  fft: { uniforms: { uIn: null, uSpan: 1, uSign: -1, uFirst: false, uGain: 1 }, glsl: /* glsl */`out vec2 o; uniform sampler2D uIn; uniform int uSpan; uniform float uSign, uGain; uniform bool uFirst;
-vec2 get(int x, int y) { vec4 v = texelFetch(uIn, ivec2(x, y), 0); return uFirst ? uSign < 0. ? vec2(v.x, 0.) : v.zw : v.xy; } // 첫 단은 상태의 와도(실수)나 삼중대각의 답(zw)을 읽는다
+  // 경도 방향 푸리에 변환의 한 단(Stockham). uRadix 개씩 합친다. uSpan: 이미 합친 길이, uSign: -1 정변환, 1 역변환
+  // 와도와 유선함수가 실수라 이웃한 두 위도를 복소수의 실수부와 허수부로 묶어 한 번에 변환한다. 음의 파수는 양의 파수의 켤레라 삼중대각은 절반(0~nx/2)만 푼다
+  fft: { uniforms: { uIn: null, uRadix: 8, uSpan: 1, uSign: -1, uFirst: false, uGain: 1 }, glsl: /* glsl */`out vec2 o; uniform sampler2D uIn; uniform int uRadix, uSpan; uniform float uSign, uGain; uniform bool uFirst;
+vec2 get(int x, int y) {
+  if (!uFirst) return texelFetch(uIn, ivec2(x, y), 0).xy;
+  if (uSign < 0.) return vec2(texelFetch(uIn, ivec2(x, 2 * y), 0).x, texelFetch(uIn, ivec2(x, 2 * y + 1), 0).x);
+  bool far = 2 * x > uN.x;
+  int m = far ? uN.x - x : x;
+  vec2 mirror = vec2(1., far ? -1. : 1.), a = texelFetch(uIn, ivec2(m, 2 * y), 0).zw * mirror, b = texelFetch(uIn, ivec2(m, 2 * y + 1), 0).zw * mirror;
+  return a + vec2(-b.y, b.x);
+}
 void main() {
   ivec2 i = ivec2(gl_FragCoord.xy);
-  int from = i.x / (2 * uSpan) * uSpan + i.x % uSpan;
-  float turn = uSign * PI * float(i.x % (2 * uSpan)) / float(uSpan);
-  vec2 a = get(from, i.y), b = get(from + uN.x / 2, i.y), w = vec2(cos(turn), sin(turn));
-  o = uGain * (a + vec2(w.x * b.x - w.y * b.y, w.x * b.y + w.y * b.x));
+  int size = uRadix * uSpan, from = i.x / size * uSpan + i.x % uSpan;
+  float turn = uSign * 2. * PI * float(i.x % size) / float(size);
+  vec2 w = vec2(1., 0.), one = vec2(cos(turn), sin(turn));
+  o = vec2(0.);
+  for (int r = 0; r < uRadix; r++) {
+    vec2 a = get(from + r * (uN.x / uRadix), i.y);
+    o += vec2(w.x * a.x - w.y * a.y, w.x * a.y + w.y * a.x);
+    w = vec2(w.x * one.x - w.y * one.y, w.x * one.y + w.y * one.x);
+  }
+  o *= uGain;
 }` },
-  mean: { uniforms: { uIn: null }, glsl: 'out float o; uniform sampler2D uIn; void main() { o = texelFetch(uIn, ivec2(0, int(gl_FragCoord.y)), 0).x / float(uN.x); }' },
-  // 위도 방향 삼중대각을 순환 축약으로 푼다. x_j + A x_(j-s) + C x_(j+s) = D 를 (A, C, D) 로 들고 다니며 s 를 두 배씩 늘리면 이웃이 격자 밖으로 나간다
+  mean: { uniforms: { uIn: null }, glsl: 'out float o; uniform sampler2D uIn; void main() { int j = int(gl_FragCoord.y); o = texelFetch(uIn, ivec2(0, j / 2), 0)[j % 2] / float(uN.x); }' },
+  // 위도 방향 삼중대각을 순환 축약으로 푼다. x_j + A x_(j-s) + C x_(j+s) = D 를 (A, C, D) 로 들고 다니며 s 를 두 배씩 늘리면 이웃과 남남이 된다. ny/4 칸 밖의 영향은 1e-5 보다 작아 거기서 멈춘다
   tri0: { uniforms: { uIn: null }, glsl: /* glsl */`out vec4 o; uniform sampler2D uIn;
 void main() {
   ivec2 i = ivec2(gl_FragCoord.xy);
   vec4 t = row(i.y, 1);
-  float m = float(min(i.x, uN.x - i.x)), di = -(t.x + t.y + t.z) - m * m * t.w;
-  o = vec4(t.xy, m > 0. ? texelFetch(uIn, i, 0).xy : vec2(0.)) / di; // 동서 평균은 관측한 바람이 맡는다
+  float m = float(i.x), di = -(t.x + t.y + t.z) - m * m * t.w;
+  vec2 a = texelFetch(uIn, ivec2(i.x, i.y / 2), 0).xy, b = texelFetch(uIn, ivec2((uN.x - i.x) % uN.x, i.y / 2), 0).xy * vec2(1., -1.);
+  vec2 q = .5 * (i.y % 2 == 0 ? a + b : vec2(a.y - b.y, b.x - a.x)); // 묶은 두 위도를 가른다
+  o = vec4(t.xy, m > 0. ? q : vec2(0.)) / di; // 동서 평균은 관측한 바람이 맡는다
 }` },
   tri: { uniforms: { uIn: null, uSpan: 1 }, glsl: /* glsl */`out vec4 o; uniform sampler2D uIn; uniform int uSpan;
 void main() {
@@ -78,13 +94,13 @@ void main() {
 }` },
   // 반 걸음 뒤의 속도(평균류 포함)를 지금과 앞의 유선함수에서 내다본다
   vel: { uniforms: { uPsi: null, uOld: null, uStep: 1 }, glsl: /* glsl */`out vec2 o; uniform sampler2D uPsi, uOld; uniform float uStep;
-float psi(int x, int y) { y = clamp(y, 0, uN.y - 1); ivec2 i = ivec2((x + uN.x) % uN.x, y); return (1.5 * texelFetch(uPsi, i, 0).x - .5 * texelFetch(uOld, i, 0).x) * row(y, 0).w; }
+float psi(int x, int y) { y = clamp(y, 0, uN.y - 1); ivec2 i = ivec2((x + uN.x) % uN.x, y / 2); return (1.5 * texelFetch(uPsi, i, 0)[y % 2] - .5 * texelFetch(uOld, i, 0)[y % 2]) * row(y, 0).w; }
 void main() {
   ivec2 i = ivec2(gl_FragCoord.xy); vec4 t = row(i.y, 0);
   o = uStep * (vec2(t.x, 0.) + t.z * vec2(psi(i.x, i.y - 1) - psi(i.x, i.y + 1), psi(i.x + 1, i.y) - psi(i.x - 1, i.y)));
 }` },
   // 와도와 배경 와도의 합, 그리고 흰 구름의 양을 흐름을 따라 옮긴다
-  move: { uniforms: { uState: null, uMean: null, uVel: null, uDamp: new THREE.Vector2() }, glsl: CUBIC + DEPART + /* glsl */`out vec2 o; uniform sampler2D uState, uMean; uniform vec2 uDamp;
+  move: { uniforms: { uState: null, uMean: null, uVel: null, uReach: 1, uDamp: new THREE.Vector2() }, glsl: CUBIC + DEPART + /* glsl */`out vec2 o; uniform sampler2D uState, uMean; uniform vec2 uDamp;
 void main() {
   vec2 p = depart(gl_FragCoord.xy - .5), f = fract(p), s = vec2(0.);
   ivec2 c = ivec2(floor(p));
@@ -98,7 +114,7 @@ void main() {
   o = vec2(s.x, clamp(s.y, 0., 1.)) * uDamp;
 }` },
   // 세대마다: 그 세대가 태어난 뒤로 흘러온 거리(칸). 색 대신 이것을 옮기면 몇 번을 옮겨도 그림이 번지지 않는다
-  trace: { uniforms: { uTrace: null, uVel: null, uFresh: false }, glsl: CUBIC + DEPART + /* glsl */`out vec2 o; uniform sampler2D uTrace; uniform bool uFresh;
+  trace: { uniforms: { uTrace: null, uVel: null, uReach: 1, uFresh: false }, glsl: CUBIC + DEPART + /* glsl */`out vec2 o; uniform sampler2D uTrace; uniform bool uFresh;
 void main() {
   vec2 at = gl_FragCoord.xy - .5, p = depart(at), f = fract(p);
   ivec2 c = ivec2(floor(p));
@@ -136,13 +152,14 @@ export function randomPatches({ count, radiusKm, amp, lat, regions }, random = M
 export function createFluid(renderer, head, buffer) {
   const { nx, ny, dtHours } = head, dt = dtHours * 3600
   const data = (array, w, h, format, type) => { const t = new THREE.DataTexture(array, w, h, format, type); t.needsUpdate = true; return t }
-  const target = (format, type = THREE.FloatType, w = nx, filter = THREE.NearestFilter) => new THREE.WebGLRenderTarget(w, ny, { format, type, minFilter: filter, magFilter: filter, wrapS: filter === THREE.LinearFilter ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping, depthBuffer: false, generateMipmaps: false })
-  const pair = format => [target(format), target(format)]
+  const half = nx / 2 + 1, twin = ny / 2 // 삼중대각을 푸는 파수의 수, 두 위도를 묶은 줄의 수
+  const target = (format, type = THREE.FloatType, w = nx, filter = THREE.NearestFilter, h = ny) => new THREE.WebGLRenderTarget(w, h, { format, type, minFilter: filter, magFilter: filter, wrapS: filter === THREE.LinearFilter ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping, depthBuffer: false, generateMipmaps: false })
+  const pair = (format, h) => [0, 1].map(() => target(format, THREE.FloatType, nx, THREE.NearestFilter, h))
   const rows = data(new Float32Array(buffer, 0, 8 * ny), 2, ny, THREE.RGBAFormat, THREE.FloatType)
   const seed = data(new Uint16Array(buffer, 32 * ny, nx * ny), nx, ny, THREE.RedFormat, THREE.HalfFloatType)
   const { RGFormat: RG, RGBAFormat: RGBA, RedFormat: R, HalfFloatType: HALF } = THREE
-  const state = pair(RG), work = pair(RG), tri = pair(RGBA), psi = pair(RG), traces = Array.from({ length: GENS }, () => pair(RG))
-  const splat = target(RGBA, HALF), hold = target(RG), mean = target(R, THREE.FloatType, 1), vel = target(RG, HALF, nx, THREE.LinearFilter)
+  const state = [...pair(RG), target(RG)], work = pair(RG, twin), tri = [0, 1].map(() => target(RGBA, THREE.FloatType, half)), psi = pair(RG, twin), traces = Array.from({ length: GENS }, () => pair(RG))
+  const splat = target(RGBA, HALF), hold = target(RG), mean = [0, 1].map(() => target(R, THREE.FloatType, 1)), vel = [0, 1].map(() => target(RG, HALF, nx, THREE.LinearFilter))
 
   const common = { uN: { value: new THREE.Vector2(nx, ny) }, uRadii: { value: new THREE.Vector2(...head.radiiKm) }, uRows: { value: rows } }
   const camera = new THREE.Camera(), scene = new THREE.Scene(), full = new THREE.Mesh(new THREE.BufferGeometry())
@@ -168,55 +185,78 @@ export function createFluid(renderer, head, buffer) {
   geometry.setAttribute('aPatch', patchData).setAttribute('aDye', dyeData).setIndex([0, 1, 2, 2, 1, 3])
   const patches = new THREE.Mesh(geometry, shader(PATCH_VERT, PATCH_FRAG, {}, { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor })), patchScene = new THREE.Scene().add(patches)
   patches.frustumCulled = false
-  // 소용돌이 덩어리를 더한다. lon, lat: 도, amp: 와도(양수면 위에서 볼 때 시계 반대 방향), dye: 흰 구름의 양(0~1)
-  function add(list) {
-    list.slice(0, MAX_PATCHES).forEach((p, k) => { patchData.setXYZW(k, p.lon * RAD, p.lat * RAD, p.radiusKm, p.amp); dyeData.setX(k, p.dye ?? 0) })
+  // 소용돌이 덩어리를 k 번째 상태에 더한다
+  function put(list, k) {
+    list.slice(0, MAX_PATCHES).forEach((p, n) => { patchData.setXYZW(n, p.lon * RAD, p.lat * RAD, p.radiusKm, p.amp); dyeData.setX(n, p.dye ?? 0) })
     patchData.needsUpdate = dyeData.needsUpdate = true
     geometry.instanceCount = 2 * Math.min(list.length, MAX_PATCHES)
     draw(patchScene, splat)
-    pass('add', state[1], { uState: state[0], uSplat: splat })
-    state.reverse()
+    pass('add', state[2], { uState: state[k], uSplat: splat })
+    swap(state, k, 2)
   }
+  const swap = (list, a, b) => { [list[a], list[b]] = [list[b], list[a]] }
 
-  // 지금의 와도에서 다음 걸음에 쓸 속도를 구한다
-  function solve(first) {
-    pass('keep', state[1], { uState: state[0], uHold: hold })
-    state.reverse()
-    const fft = (from, sign, last) => {
-      for (let span = 1; span < nx; span *= 2) {
-        const end = 2 * span === nx, to = end && last ? last : work[1]
-        pass('fft', to, { uIn: from, uSpan: span, uSign: sign, uFirst: span === 1, uGain: end && sign > 0 ? 1 / nx : 1 })
-        if (to === work[1]) work.reverse()
-        from = to
-      }
+  function* fft(from, sign, last) {
+    for (let span = 1, left = nx; left > 1;) {
+      const radix = Math.min(8, left), end = left === radix, to = end && last ? last : work[1]
+      pass('fft', to, { uIn: from, uRadix: radix, uSpan: span, uSign: sign, uFirst: span === 1, uGain: end && sign > 0 ? 1 / nx : 1 })
+      if (to === work[1]) work.reverse()
+      from = to
+      span *= radix; left /= radix
+      yield
     }
-    fft(state[0], -1)
-    pass('mean', mean, { uIn: work[0] })
+  }
+  // k 번째 상태의 와도에서 그다음 걸음에 쓸 속도를 구해 vel[k] 에 둔다
+  function* solve(k, first) {
+    pass('keep', state[2], { uState: state[k], uHold: hold })
+    swap(state, k, 2)
+    yield
+    yield* fft(state[k], -1)
+    pass('mean', mean[k], { uIn: work[0] })
     pass('tri0', tri[0], { uIn: work[0] })
-    for (let span = 1; span < ny; span *= 2) pass('tri', tri[1], { uIn: tri[0], uSpan: span }), tri.reverse()
+    yield
+    for (let span = 1; span < ny / 4; span *= 2) { pass('tri', tri[1], { uIn: tri[0], uSpan: span }); tri.reverse(); yield }
     psi.reverse()
-    fft(tri[0], 1, psi[0])
-    pass('vel', vel, { uPsi: psi[0], uOld: psi[first ? 0 : 1], uStep: dt })
+    yield* fft(tri[0], 1, psi[0])
+    pass('vel', vel[k], { uPsi: psi[0], uOld: psi[first ? 0 : 1], uStep: dt })
+    yield
+  }
+  // 한 걸음. 0번은 화면에 보이는 지금, 1번은 만드는 중인 다음 것이다. 여러 프레임에 나눠 돌릴 수 있게 그릴 때마다 쉰다
+  function* advance(fresh, calm) {
+    if (fluid.steps % hour === hour - 1) for (const [k, t] of traces.entries()) { pass('trace', t[1], { uTrace: t[0], uVel: vel[0], uReach: hour, uFresh: fresh.includes(k) }); yield }
+    pass('move', state[1], { uState: state[0], uMean: mean[0], uVel: vel[0], uDamp: damp })
+    yield
+    if ((fluid.steps + 1) % every === 0 && !calm) put(randomPatches(head.forcing), 1)
+    yield* solve(1)
   }
 
   const damp = new THREE.Vector2(Math.exp(-dtHours / 24 / head.dragDays), Math.exp(-dtHours / 24 / 20)) // 흰 구름은 20일에 걸쳐 옅어진다(보기용)
-  const every = Math.round(head.forcing.everyHours / dtHours)
+  const every = Math.round(head.forcing.everyHours / dtHours), hour = Math.round(1 / dtHours) // 흘러온 거리는 한 시간에 한 번만 옮긴다
+  const drain = todo => { while (!todo.next().done); }
+  let todo = null, done = 0, total = 1 // 만드는 중인 걸음, 그 가운데 마친 단의 수, 한 걸음의 단 수
   const fluid = {
-    steps: 0, state, psi, vel, traces, add,
-    // 한 걸음. fresh: 새로 태어나는 세대의 번호, calm: 새 소용돌이를 넣지 않는다(검증용)
-    step(fresh = [], calm = false) {
-      traces.forEach((t, k) => { pass('trace', t[1], { uTrace: t[0], uVel: vel, uFresh: fresh.includes(k) }); t.reverse() })
-      pass('move', state[1], { uState: state[0], uMean: mean, uVel: vel, uDamp: damp })
-      state.reverse()
-      if (++fluid.steps % every === 0 && !calm) add(randomPatches(head.forcing))
-      solve()
+    steps: 0, hour, state, psi, vel, traces,
+    // 다음 걸음을 share(0~1)만큼 만들어 둔다. fresh: 새로 태어나는 세대의 번호, calm: 새 소용돌이를 넣지 않는다(검증용)
+    work(share, fresh = [], calm = false) {
+      todo ??= (done = 0, advance(fresh, calm))
+      while (done < share * total && !todo.next().done) done++
+    },
+    // 만들던 걸음을 마저 만들어 지금으로 삼는다
+    step(fresh, calm) {
+      fluid.work(Infinity, fresh, calm)
+      total = done; todo = null
+      if (fluid.steps++ % hour === hour - 1) for (const t of traces) t.reverse()
+      for (const list of [state, vel, mean]) swap(list, 0, 1)
+    },
+    // 소용돌이 덩어리를 더한다. lon, lat: 도, amp: 와도(양수면 위에서 볼 때 시계 반대 방향), dye: 흰 구름의 양(0~1)
+    add(list) {
+      if (todo) fluid.work(Infinity), put(list, 1) // 만들던 다음 걸음에도 넣는다
+      put(list, 0)
     },
     reset() {
-      fluid.steps = 0
+      if (todo) fluid.work(Infinity), todo = null
       pass('start', state[0], { uSeed: seed })
-      solve(true)
-      for (const t of traces) { renderer.setRenderTarget(t[0]); renderer.clearColor() }
-      renderer.setRenderTarget(null)
+      drain(solve(0, true))
     },
   }
   pass('hold', hold, { uSpot: head.vortices.map(v => new THREE.Vector4(v.lon * RAD, v.lat * RAD, v.aKm, v.bKm)), uPull: head.vortices.map(v => new THREE.Vector2(v.q, 1 - Math.exp(-dtHours / v.tauHours))) })

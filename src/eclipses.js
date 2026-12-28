@@ -2,11 +2,12 @@
 import { NextGlobalSolarEclipse, NextLunarEclipse, SearchGlobalSolarEclipse, SearchLunarEclipse } from 'astronomy-engine'
 import { BODY, MAX_MS, MIN_MS } from './bodies.js'
 import { positionKm, shadeKm, time } from './ephemeris.js'
+import { L } from './lang.js'
 
 const DAY = 864e5, MINUTE = 6e4, STEP = 200 * DAY
 const KINDS = {
-  solar: { search: SearchGlobalSolarEclipse, after: NextGlobalSolarEclipse, names: { total: '개기일식', annular: '금환일식', partial: '부분일식' } },
-  lunar: { search: SearchLunarEclipse, after: NextLunarEclipse, names: { total: '개기월식', partial: '부분월식' } }, // 반영월식은 눈에 거의 띄지 않아 뺀다
+  solar: { search: SearchGlobalSolarEclipse, after: NextGlobalSolarEclipse, names: { total: L('개기일식', 'Total solar eclipse'), annular: L('금환일식', 'Annular solar eclipse'), partial: L('부분일식', 'Partial solar eclipse') } },
+  lunar: { search: SearchLunarEclipse, after: NextLunarEclipse, names: { total: L('개기월식', 'Total lunar eclipse'), partial: L('부분월식', 'Partial lunar eclipse') } }, // 반영월식은 눈에 거의 띄지 않아 뺀다
 }
 // ms 에서 dir 쪽으로 가장 가까운 식 { ms: 식이 최대인 때, name }. 1900~2100년에 더 없으면 null. seen: 방금 찾아간 식의 때. 하루 안으로 흐른 뒤에 눌러도 거기 갇히지 않게 뺀다.
 export function nextEclipse(kind, ms, dir, seen = NaN) {

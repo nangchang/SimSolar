@@ -99,6 +99,7 @@ details.panel { min-height: 40px; overflow: auto; scrollbar-width: thin; scroll-
 .wings canvas { display: block; width: 100%; height: 214px }
 .wings i { position: absolute; top: 18px; height: 178px; width: 1px; background: linear-gradient(#fff 124px, transparent 124px 146px, #fff 146px); pointer-events: none } /* 두 그림 사이의 글은 가리지 않는다. 치수는 butterfly.js 와 같다 */
 .wings + .hint { min-height: 52px } /* 짚은 플레어의 이름으로 바뀌어도 아래가 움직이지 않게 */
+:lang(en) > body .wings + .hint { min-height: 70px }
 .flares li { display: grid; grid-template-columns: 52px 1fr; align-items: baseline; padding: 5px 0; border-top: 1px solid var(--line) }
 .flares .none { display: block }
 .flares b { color: var(--accent); font-size: 14px }
@@ -169,6 +170,7 @@ dialog form { position: sticky; top: 0; display: flex; justify-content: space-be
   .ui summary { position: static; justify-content: center; gap: 8px; min-height: 40px; padding: 4px 6px; background: none }
   .ui summary h2 { font-size: 13px; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis }
   .ui summary::after { flex: none }
+  :lang(en) > body .ui summary h2 { white-space: normal; text-align: center; text-wrap: balance } /* 영어 제목은 한 줄에 들어가지 않는다 */
   .ui details[open] > summary { color: var(--accent) }
   .cols .body { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); max-height: 44vh; max-height: min(44dvh, 100dvh - 340px); overflow: auto; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel) }
   .list .body::after { bottom: -12px; margin-bottom: -12px }
@@ -247,6 +249,7 @@ dialog form { position: sticky; top: 0; display: flex; justify-content: space-be
 @media (max-width: 639.98px), (max-width: 1000px) and (orientation: portrait) {
   .reel { grid-column: 2 / 4 }
   .speed { grid-area: 2 / 2 }
+  :lang(en) > body .reel p { flex-direction: column; gap: 0 } /* 한 줄에 들어가지 않는다 */
 }
 
 /* 실시간 목성과 토성(jupiter.html, saturn.html) */
@@ -256,4 +259,6 @@ dialog form { position: sticky; top: 0; display: flex; justify-content: space-be
 .live nav { margin-bottom: 10px }
 .live .go[aria-current] { background: var(--accent); color: var(--on-accent) }
 .live .slider { margin-top: 10px }
+.live [data-lang] { grid-column: 1 / -1 }
+:lang(en) > body .live { & .seg { grid-template-columns: auto auto } & .slider span { flex-wrap: wrap; row-gap: 0 } & .go { padding-inline: 4px } } /* 영어는 낱말이 길다 */
 .passed { min-width: 150px }

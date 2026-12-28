@@ -17,10 +17,10 @@ const onFetch = (name, js) => `const real = fetch; let first = true
 const FLY = 'matchMedia = () => ({ matches: false, addEventListener() {} })' // 움직임 줄이기를 켠 컴퓨터에서도 날아가게
 const STILL = `matchMedia = q => ({ matches: q.includes('reduced-motion'), addEventListener() {} })` // 날아가지 않고 바로 도착하게
 const KEEP = 'const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, o) { return get.call(this, k, { ...o, preserveDrawingBuffer: true }) }' // 그린 그림을 나중에 읽을 수 있게
-// 주소를 열고 js 의 결과를 받는다. before: 페이지가 시작하기 전에 할 일
+// 주소를 열고 js 의 결과를 받는다. before: 페이지가 시작하기 전에 할 일. 한국어 문구를 견주므로, 주소에 lang 이 없으면 컴퓨터의 언어와 상관없이 한국어로 연다
 function open(query, js, before = '', errors = false, size = '1280x720') {
   const { stdout, stderr } = spawnSync(process.execPath, [join(import.meta.dirname, 'shot.mjs'), BASE + query, join(tmpdir(), 'simsolar-check.png'), '--size', size,
-    '--eval', `(async () => { ${HELP}; ${js} })()`, '--before', before], { encoding: 'utf8' })
+    '--eval', `(async () => { ${HELP}; ${js} })()`, '--before', `localStorage.setItem('lang', 'ko'); ${before}`], { encoding: 'utf8' })
   assert.equal(!!stderr, errors, stderr || '콘솔 오류가 나야 한다')
   return JSON.parse(stdout)
 }
@@ -518,4 +518,15 @@ test('실시간 목성: 계산할 수 없는 기기와 받지 못한 자료를 �
   const wait = `const wait = setInterval(() => { if (document.querySelector('[role=alert]')) { clearInterval(wait); window.__ready = true } }, 50)`
   assert.match(open('jupiter.html', `return $('.notice').textContent`, `const real = WebGL2RenderingContext.prototype.getExtension; WebGL2RenderingContext.prototype.getExtension = function (n) { return n === 'EXT_color_buffer_float' ? null : real.call(this, n) }; ${wait}`, true), /실시간 계산을 할 수 없습니다/)
   assert.match(open('jupiter.html', `return $('.notice').textContent`, `fetch = async () => new Response('', { status: 404 }); ${wait}`, true), /읽지 못했습니다/)
+})
+test('영어: 네 화면에 한글이 남지 않고, 언어를 바꿔도 장면이 그대로다', () => {
+  const LEFT = `const left = root => [...root.querySelectorAll('*')].filter(e => !e.closest('[lang=ko],script,style')).flatMap(e => [...[...e.childNodes].filter(n => n.nodeType === 3).map(n => n.data), ...['title', 'aria-label', 'aria-valuetext'].map(k => e.getAttribute(k) ?? '')]).filter(t => /[가-힣]/.test(t)), found = new Set(), look = () => left(document).forEach(t => found.add(t))`
+  const s = open('?focus=mars&t=2010-06-01T00:00Z&size=40&play=0&lang=en', `${LEFT}; look()
+    for (const b of document.querySelectorAll('[data-body]:not(:disabled)')) { b.click(); await frames(8); look() }
+    for (const q of ['[data-past="6"]', '[data-ahead="6"]']) { press(q); await frames(8); look() }
+    press('[data-body=mars]'); __sim.actions.setTime(Date.UTC(2010, 5)); state.set({ sizeScale: 40, playing: false }); await frames(8)
+    const a = $('[data-lang]'); a.addEventListener('click', e => e.preventDefault()); a.click(); return { left: [...found], href: a.getAttribute('href'), lang: document.documentElement.lang }`, STILL)
+  const q = new URLSearchParams(s.href)
+  assert.deepEqual([s.left, s.lang, q.get('lang'), q.get('focus'), q.get('size'), q.get('t')], [[], 'en', 'ko', 'mars', '40', '2010-06-01T00:00:00.000Z'])
+  for (const page of ['birth.html?run=7&t=4000&lang=en', 'birth.html?t=60&lang=en', 'jupiter.html?play=0&lang=en', 'saturn.html?play=0&lang=en']) assert.deepEqual(open(page, `${LEFT}; await frames(8); look(); return [...found]`), [], page)
 })

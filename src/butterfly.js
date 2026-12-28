@@ -1,6 +1,8 @@
 // 플레어의 나비 그림: 가로는 때, 세로는 태양의 위도. 아래에는 해마다의 건수를 같은 가로축에 막대로 그린다.
 // 위치가 기록된 비율이 해마다 달라서(2016년까지 약 36%, 2018년부터 97% 이상) 점의 빽빽함은 건수가 아니다. 그래서 건수를 따로 둔다.
 // 세로 치수(px)는 style.css 의 .wings 와 같다. GUTTER: 위도를 적는 왼쪽 칸
+import { L, LANG } from './lang.js'
+
 const HEIGHT = 214, GUTTER = 28, LAT = { top: 18, height: 124, max: 45 }, BAR = { top: 164, height: 32 }, M = 1e-5, X = 1e-4 // 플레어 등급의 최소 세기(W/m²)
 const INK = '#b3bccb', GRID = 'rgb(255 255 255 / .12)', year = y => Date.UTC(y, 0)
 
@@ -22,8 +24,8 @@ export function drawButterfly(canvas, chart, width) {
   g.scale(ratio, ratio)
   g.font = '11px system-ui, sans-serif'
   g.fillStyle = INK
-  g.fillText('플레어가 난 위도(위치가 기록된 것만)', 0, 10)
-  g.fillText(`해마다 기록된 건수(C급 이상, 최대 ${most.toLocaleString('ko')})`, 0, BAR.top - 6)
+  g.fillText(L('플레어가 난 위도(위치가 기록된 것만)', 'Flare latitudes (recorded positions only)'), 0, 10)
+  g.fillText(L(`해마다 기록된 건수(C급 이상, 최대 ${most.toLocaleString(LANG)})`, `Flares per year (class C and up, max. ${most.toLocaleString(LANG)})`), 0, BAR.top - 6)
   for (const y of [2000, 2010, 2020]) {
     const x = place(year(y))
     g.fillStyle = GRID
@@ -39,7 +41,7 @@ export function drawButterfly(canvas, chart, width) {
     for (const { ms, lat, flux } of chart.spots) if (flux >= from) g.fillRect(place(ms) - size / 2, latY(lat) - size / 2, size, size)
   }
   g.fillStyle = INK
-  for (const [lat, text] of [[30, '북30'], [0, '적도'], [-30, '남30']]) g.fillText(text, 0, latY(lat) + 4)
+  for (const [lat, text] of [[30, L('북30', '30° N')], [0, L('적도', '0°')], [-30, L('남30', '30° S')]]) g.fillText(text, 0, latY(lat) + 4)
   g.fillStyle = 'rgb(179 188 203 / .55)'
   for (const [y, n] of years) {
     const x = place(year(+y)), h = n / most * BAR.height

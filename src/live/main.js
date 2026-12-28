@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { latLonToVec } from '../geo.js'
 import { addKeys } from '../keys.js'
+import { L } from '../lang.js'
 import { createRing } from '../shading.js'
 import { createClouds } from './clouds.js'
 import { createFluid } from './fluid.js'
@@ -17,9 +18,9 @@ const get = async (name, as) => { const r = await fetch(`${import.meta.env.BASE_
 async function start() {
   const canvas = document.getElementById('view')
   let renderer
-  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true }) } catch (e) { throw Object.assign(e, { notice: '이 브라우저에서 WebGL을 켤 수 없어 화면을 그리지 못합니다.' }) }
+  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true }) } catch (e) { throw Object.assign(e, { notice: L('이 브라우저에서 WebGL을 켤 수 없어 화면을 그리지 못합니다.', 'This browser cannot start WebGL, so the view cannot be drawn.') }) }
   // shortcut: 32비트 텍스처에 그리지 못하는 기기는 지원하지 않는다, 전화기에서 많이 막히면 16비트로 푸는 길을 만든다
-  if (!renderer.extensions.has('EXT_color_buffer_float') || renderer.capabilities.maxTextureSize < 4096) throw Object.assign(new Error('EXT_color_buffer_float'), { notice: '이 기기나 브라우저의 그래픽 기능으로는 실시간 계산을 할 수 없습니다.' })
+  if (!renderer.extensions.has('EXT_color_buffer_float') || renderer.capabilities.maxTextureSize < 4096) throw Object.assign(new Error('EXT_color_buffer_float'), { notice: L('이 기기나 브라우저의 그래픽 기능으로는 실시간 계산을 할 수 없습니다.', 'The graphics features of this device or browser cannot run the live simulation.') })
   renderer.toneMapping = THREE.NeutralToneMapping
   const [head, buffer] = await Promise.all([get(`${planet}.json`, 'json'), get(`${planet}.bin`, 'arrayBuffer')])
   const fluid = createFluid(renderer, head, buffer), clouds = await createClouds(renderer, fluid, head, planet)
@@ -100,6 +101,6 @@ start().catch(e => {
   const p = document.createElement('p')
   p.className = 'notice'
   p.setAttribute('role', 'alert')
-  p.textContent = e.notice ?? '계산 자료를 읽지 못했습니다. 새로 고쳐 주세요.'
+  p.textContent = e.notice ?? L('계산 자료를 읽지 못했습니다. 새로 고쳐 주세요.', 'The simulation data could not be loaded. Please reload the page.')
   document.getElementById('ui').replaceChildren(p)
 })

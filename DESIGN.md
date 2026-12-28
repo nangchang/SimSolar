@@ -42,13 +42,13 @@
 - 재생: `mix(frame[i](uv − f·d), frame[i+1](uv + (1−f)·d), f)`, `d = velocity(uv)`. 단순 섞기는 잔상이 남으므로 쓰지 않는다.
 - 용량: 목성 60MB 이하, 토성 30MB 이하.
 
-## 실시간 목성 자료 규약: `public/live/`
+## 실시간 화면 자료 규약: `public/live/`
 
-`tools/flow/live.py`가 만든다. 격자는 2048×1024(적도에서 한 칸 약 220km), 한 걸음은 30분이고 좌표는 목성의 흐름 좌표와 같다. 와도의 단위는 1e-5/s.
+`tools/flow/live.py`가 행성(`jupiter`, `saturn`)마다 만든다. 격자는 2048×1024(적도에서 한 칸이 목성 약 220km, 토성 약 185km), 한 걸음은 30분이고 좌표는 그 행성의 흐름 좌표와 같다. 와도의 단위는 1e-5/s.
 
-- `jupiter.json`: 격자, 걸음, 반지름, 감쇠, 붙들어 두는 소용돌이의 목록, 새로 넣는 작은 소용돌이의 통계.
-- `jupiter.bin`: 위도마다(남쪽부터) float32 여덟 개(평균류[칸/초], 배경 와도, 속도 계수, 극의 감쇠, 삼중대각의 아래·위, F, 1/r²), 이어서 출발 와도 float16 2048×1024(모두 4.2MB).
-- 구름 그림은 `public/flow/jupiter/`의 프레임을 하루(네 장) 간격으로 쓴다.
+- `<행성>.json`: 격자, 걸음, 반지름, 감쇠, 붙들어 두는 소용돌이의 목록, 새로 넣는 작은 소용돌이의 통계.
+- `<행성>.bin`: 위도마다(남쪽부터) float32 여덟 개(평균류[칸/초], 배경 와도, 속도 계수, 극의 감쇠, 삼중대각의 아래·위, F, 1/r²), 이어서 출발 와도 float16 2048×1024(모두 4.2MB). 토성(`hexagon: true`)은 끝에 float32로 위도마다의 유선함수, 그 동서 평균, 남북으로 미는 칸 수, 그리고 경도마다 육각형 변까지 거리의 편차가 붙는다(`dynamics.py`의 `hexagon_table`, `hexagon_shape`).
+- 구름 그림은 `public/flow/<행성>/`의 프레임을 하루(네 장) 간격으로 쓴다.
 
 ## 태양 자료 규약: `public/sun/`
 
@@ -148,12 +148,12 @@
 | `src/birth/words.js` | `num`, `yearsText`, `ageText`, `sinceText` 숫자와 때의 표기 · `KIND` 근거의 종류 · `badge`, `claimHtml`, `rowsHtml`, `ticksHtml`, `drawPlay` 두 조작 화면이 함께 쓰는 HTML 조각과 재생 단추 · `NARROW` 패널이 서랍이 되는 화면의 조건. `text.js`와 `ui.js`가 본 화면으로 딸려 가지 않게 아무것도 불러오지 않는다 |
 | `src/birth/text.js`, `ui.js`, `main.js` | 설명과 출처, 조작 화면, 전부 연결. 주소 매개변수 `t`(백만 년)를 주면 그 시각에 멈춘 채 열고, `run`(결과의 번호)만 주면 `rocks` 장부터 재생한다. 결과를 바꿀 때는 페이지를 다시 연다. `allHtml`은 모든 결과의 안쪽 행성을 한 줄씩 그린 것이고, 창을 처음 열 때 `run2.json`~`run12.json`을 받는다. `window.__birth` |
 
-실시간 목성(`jupiter.html`)도 다른 페이지다. 원칙 1의 예외로, 앞 상태에서 다음 상태를 이어 계산한다. 그래서 날짜와 이어지지 않고 앞으로만 흐른다. `src/style.css`, `src/keys.js`, `src/geo.js`, `src/patch.js`, `src/shading.js`의 `patchMatte`, `src/upload.js`, `src/birth/words.js`를 다른 화면과 함께 쓴다.
+실시간 목성(`jupiter.html`)과 토성(`saturn.html`)도 다른 페이지다. 스크립트는 같고 `<body data-planet>`으로 행성을 고른다. 페이지를 나눠 두면 행성을 바꿀 때 앞 행성의 GPU 메모리가 비워진다. 고른 조명이라 토성의 고리와 본체가 서로 드리우는 그림자는 없다. 원칙 1의 예외로, 앞 상태에서 다음 상태를 이어 계산한다. 그래서 날짜와 이어지지 않고 앞으로만 흐른다. `src/style.css`, `src/keys.js`, `src/geo.js`, `src/patch.js`, `src/shading.js`의 `patchMatte`와 `createRing`, `src/upload.js`, `src/birth/words.js`를 다른 화면과 함께 쓴다.
 
 | 파일 | 내보내는 것 |
 |---|---|
-| `src/live/fluid.js` | `createFluid(renderer, head, buffer)` → `{ step(fresh, calm), work(share, fresh), add(patches), reset(), state, psi, vel, traces, hour }`. `tools/flow/dynamics.py`의 계산을 셰이더로 옮긴 것이라 한쪽을 고치면 다른 쪽도 고치고 `compare_live.mjs`로 견준다. 경도는 푸리에 변환, 위도는 순환 축약으로 풀어 되풀이해 맞추는 과정이 없다. 와도가 실수라 이웃한 두 위도를 복소수 하나로 묶어 변환한다(`psi`도 그렇게 묶여 있다). `state`, `vel`의 0번은 화면에 보이는 지금, 1번은 만드는 중인 다음 걸음이고, `work(share)`가 한 걸음을 여러 프레임에 나눠 만든다. `traces`는 구름이 태어난 뒤로 흘러온 거리이고 한 시간(`hour` 걸음)에 한 번만 옮긴다 · `randomPatches(forcing, random)` |
-| `src/live/clouds.js` | `createClouds(renderer, fluid, head)` → `{ mesh, step(), work(share), update(part), loading }`. 세 세대의 그림을 `traces`로 읽어 섞는다. 색을 옮기지 않으므로 그림이 번지지 않는다. 그림 한 화소(110km)보다 가는 결은 같은 그림의 북위 40~65°를 8배 촘촘하게 읽어 얹은 보기용이다 · `ageOf(k, hours)`, `birthAt(hours)` |
+| `src/live/fluid.js` | `createFluid(renderer, head, buffer)` → `{ step(fresh, calm), work(share, fresh), add(patches), reset(), state, psi, vel, traces, hour }`. `tools/flow/dynamics.py`의 계산을 셰이더로 옮긴 것이라 한쪽을 고치면 다른 쪽도 고치고 `compare_live.mjs`로 견준다. 경도는 푸리에 변환, 위도는 순환 축약으로 풀어 되풀이해 맞추는 과정이 없다. 와도가 실수라 이웃한 두 위도를 복소수 하나로 묶어 변환한다(`psi`도 그렇게 묶여 있다). `state`, `vel`의 0번은 화면에 보이는 지금, 1번은 만드는 중인 다음 걸음이고, `work(share)`가 한 걸음을 여러 프레임에 나눠 만든다. `traces`는 구름이 태어난 뒤로 흘러온 거리이고 한 시간(`hour` 걸음)에 한 번만 옮긴다 토성의 육각형은 멈춰 있는 배경(유선함수와 배경 와도)으로 더한다 · `hexagonField(head, buffer)`, `randomPatches(forcing, random)` |
+| `src/live/clouds.js` | `createClouds(renderer, fluid, head, planet)` → `{ mesh, step(), work(share), update(part), loading }`. 세 세대의 그림을 `traces`로 읽어 섞는다. 색을 옮기지 않으므로 그림이 번지지 않는다. 그림 한 화소(110km)보다 가는 결은 같은 그림에서 띠의 경계가 적은 위도(`GRAIN`)를 8배 촘촘하게 읽어 얹은 보기용이다 · `ageOf(k, hours)`, `birthAt(hours)` |
 | `src/live/ui.js`, `main.js` | 조작 화면, 전부 연결. `play=0`이면 멈춘 채 연다. 32비트 텍스처에 그리지 못하는 기기에서는 안내만 띄운다 |
 
 ## 받기와 그리기

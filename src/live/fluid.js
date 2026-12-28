@@ -1,4 +1,4 @@
-// 목성의 구름층을 실시간으로 푼다. tools/flow/dynamics.py 의 계산(1.5층 준지균 와도)을 그대로 셰이더로 옮긴 것이고, 상수와 출발 상태는 tools/flow/live.py 가 만든다.
+// 목성과 토성의 구름층을 실시간으로 푼다. tools/flow/dynamics.py 의 계산(1.5층 준지균 와도)을 그대로 셰이더로 옮긴 것이고, 상수와 출발 상태는 tools/flow/live.py 가 만든다.
 // 격자는 남쪽 행부터, 가운데가 경도 0°. 와도의 단위는 1e-5/s, 속도는 한 걸음에 가는 칸 수다.
 import * as THREE from 'three'
 
@@ -12,6 +12,19 @@ uniform ivec2 uN; // 격자
 uniform vec2 uRadii; // 적도와 극 반지름(km)
 uniform sampler2D uRows; // 0열: 평균류, 배경 와도, 속도 계수, 극의 감쇠 / 1열: 삼중대각의 아래, 위, F, 1/r²
 vec4 row(int j, int k) { return texelFetch(uRows, ivec2(k, j), 0); }
+// 멈춰 있는 배경: 토성 육각형의 유선함수, 그리고 배경 와도. 육각형이 없으면 배경 와도는 위도만의 함수다
+#ifdef HEXAGON
+uniform sampler2D uStill;
+float still(ivec2 i) { return texelFetch(uStill, i, 0).x; }
+float backdrop(vec2 p) {
+  float y = clamp(p.y, 0., float(uN.y) - 1.001); ivec2 i = ivec2(floor(vec2(p.x, y))); vec2 f = vec2(p.x, y) - vec2(i);
+  int a = (i.x + 2 * uN.x) % uN.x, b = (a + 1) % uN.x;
+  return mix(mix(texelFetch(uStill, ivec2(a, i.y), 0).y, texelFetch(uStill, ivec2(b, i.y), 0).y, f.x), mix(texelFetch(uStill, ivec2(a, i.y + 1), 0).y, texelFetch(uStill, ivec2(b, i.y + 1), 0).y, f.x), f.y);
+}
+#else
+float still(ivec2 i) { return 0.; }
+float backdrop(vec2 p) { float y = clamp(p.y, 0., float(uN.y) - 1.001); int j = int(y); return mix(row(j, 0).y, row(j + 1, 0).y, y - float(j)); }
+#endif
 vec2 metric(float lat) { // 자전축까지의 거리, 자오선 곡률 반지름(km). lat 은 행성표면위도
   float a = uRadii.x, b = uRadii.y, den = length(vec2(a * cos(lat), b * sin(lat)));
   return vec2(a * a / den * cos(lat), a * a * b * b / (den * den * den));
@@ -76,7 +89,7 @@ void main() {
   o *= uGain;
 }` },
   mean: { uniforms: { uIn: null }, glsl: 'out float o; uniform sampler2D uIn; void main() { int j = int(gl_FragCoord.y); o = texelFetch(uIn, ivec2(0, j / 2), 0)[j % 2] / float(uN.x); }' },
-  // 위도 방향 삼중대각을 순환 축약으로 푼다. x_j + A x_(j-s) + C x_(j+s) = D 를 (A, C, D) 로 들고 다니며 s 를 두 배씩 늘리면 이웃과 남남이 된다. ny/4 칸 밖의 영향은 1e-5 보다 작아 거기서 멈춘다
+  // 위도 방향 삼중대각을 순환 축약으로 푼다. x_j + A x_(j-s) + C x_(j+s) = D 를 (A, C, D) 로 들고 다니며 s 를 두 배씩 늘리면 이웃과 남남이 된다. ny/4 칸 밖의 영향은 목성에서 1e-5, 토성에서 5e-4 라 거기서 멈춘다(더 풀어도 compare_live.mjs 의 오차가 같다)
   tri0: { uniforms: { uIn: null }, glsl: /* glsl */`out vec4 o; uniform sampler2D uIn;
 void main() {
   ivec2 i = ivec2(gl_FragCoord.xy);
@@ -94,7 +107,7 @@ void main() {
 }` },
   // 반 걸음 뒤의 속도(평균류 포함)를 지금과 앞의 유선함수에서 내다본다
   vel: { uniforms: { uPsi: null, uOld: null, uStep: 1 }, glsl: /* glsl */`out vec2 o; uniform sampler2D uPsi, uOld; uniform float uStep;
-float psi(int x, int y) { y = clamp(y, 0, uN.y - 1); ivec2 i = ivec2((x + uN.x) % uN.x, y / 2); return (1.5 * texelFetch(uPsi, i, 0)[y % 2] - .5 * texelFetch(uOld, i, 0)[y % 2]) * row(y, 0).w; }
+float psi(int x, int y) { y = clamp(y, 0, uN.y - 1); x = (x + uN.x) % uN.x; ivec2 i = ivec2(x, y / 2); return (1.5 * texelFetch(uPsi, i, 0)[y % 2] - .5 * texelFetch(uOld, i, 0)[y % 2] + still(ivec2(x, y))) * row(y, 0).w; }
 void main() {
   ivec2 i = ivec2(gl_FragCoord.xy); vec4 t = row(i.y, 0);
   o = uStep * (vec2(t.x, 0.) + t.z * vec2(psi(i.x, i.y - 1) - psi(i.x, i.y + 1), psi(i.x + 1, i.y) - psi(i.x - 1, i.y)));
@@ -109,8 +122,7 @@ void main() {
     ivec2 i = wrap(c + ivec2(b, a) - 1);
     s += wx[b] * wy[a] * (texelFetch(uState, i, 0).xy - vec2(texelFetch(uMean, ivec2(0, i.y), 0).x, 0.));
   }
-  float y = clamp(p.y, 0., float(uN.y) - 1.001); int j = int(y);
-  s.x += mix(row(j, 0).y, row(j + 1, 0).y, y - float(j)) - row(int(gl_FragCoord.y), 0).y;
+  s.x += backdrop(p) - backdrop(gl_FragCoord.xy - .5);
   o = vec2(s.x, clamp(s.y, 0., 1.)) * uDamp;
 }` },
   // 세대마다: 그 세대가 태어난 뒤로 흘러온 거리(칸). 색 대신 이것을 옮기면 몇 번을 옮겨도 그림이 번지지 않는다
@@ -149,6 +161,17 @@ export function randomPatches({ count, radiusKm, amp, lat, regions }, random = M
   ]
 }
 
+// 칸마다 육각형의 유선함수(동서 평균을 뺀 것)와 배경 와도. dynamics.py 의 hexagon_lat 처럼 위도를 남북으로 민 자리의 표를 읽는다
+export function hexagonField({ nx, ny }, buffer) {
+  const rows = new Float32Array(buffer, 0, 8 * ny), all = new Float32Array(buffer, 32 * ny + 2 * nx * ny), [table, mean, shift] = [0, 1, 2].map(k => all.subarray(k * ny, k * ny + ny)), side = all.subarray(3 * ny), out = new Float32Array(2 * nx * ny)
+  for (let j = 0, n = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const y = Math.min(Math.max(j + shift[j] * side[i], 0), ny - 1.001), k = Math.floor(y), f = y - k
+    out[n++] = table[k] + f * (table[k + 1] - table[k]) - mean[j]
+    out[n++] = rows[8 * k + 1] + f * (rows[8 * k + 9] - rows[8 * k + 1])
+  }
+  return out
+}
+
 export function createFluid(renderer, head, buffer) {
   const { nx, ny, dtHours } = head, dt = dtHours * 3600
   const data = (array, w, h, format, type) => { const t = new THREE.DataTexture(array, w, h, format, type); t.needsUpdate = true; return t }
@@ -161,12 +184,12 @@ export function createFluid(renderer, head, buffer) {
   const state = [...pair(RG), target(RG)], work = pair(RG, twin), tri = [0, 1].map(() => target(RGBA, THREE.FloatType, half)), psi = pair(RG, twin), traces = Array.from({ length: GENS }, () => pair(RG))
   const splat = target(RGBA, HALF), hold = target(RG), mean = [0, 1].map(() => target(R, THREE.FloatType, 1)), vel = [0, 1].map(() => target(RG, HALF, nx, THREE.LinearFilter))
 
-  const common = { uN: { value: new THREE.Vector2(nx, ny) }, uRadii: { value: new THREE.Vector2(...head.radiiKm) }, uRows: { value: rows } }
+  const common = { uN: { value: new THREE.Vector2(nx, ny) }, uRadii: { value: new THREE.Vector2(...head.radiiKm) }, uRows: { value: rows }, ...head.hexagon && { uStill: { value: data(hexagonField(head, buffer), nx, ny, RG, THREE.FloatType) } } }
   const camera = new THREE.Camera(), scene = new THREE.Scene(), full = new THREE.Mesh(new THREE.BufferGeometry())
   full.geometry.setDrawRange(0, 3)
   full.frustumCulled = false
   scene.add(full)
-  const shader = (vertexShader, fragmentShader, uniforms, more) => new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: HEAD + vertexShader, fragmentShader: HEAD + fragmentShader, uniforms: { ...common, ...uniforms }, depthTest: false, depthWrite: false, ...more })
+  const shader = (vertexShader, fragmentShader, uniforms, { defines, ...more } = {}) => new THREE.RawShaderMaterial({ defines: { ...head.hexagon && { HEXAGON: '' }, ...defines }, glslVersion: THREE.GLSL3, vertexShader: HEAD + vertexShader, fragmentShader: HEAD + fragmentShader, uniforms: { ...common, ...uniforms }, depthTest: false, depthWrite: false, ...more })
   const materials = Object.fromEntries(Object.entries(PASSES).map(([name, { glsl, uniforms, count }]) =>
     [name, shader(FULL, glsl, Object.fromEntries(Object.entries(uniforms).map(([k, value]) => [k, { value }])), count && { defines: { COUNT: head.vortices.length } })]))
   function draw(scene, to) {

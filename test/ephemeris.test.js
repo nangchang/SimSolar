@@ -191,8 +191,8 @@ test('궤도선: 닫혀 있고, 가운데 점이 현재 위치이며, 실제 궤
     let turn = 0
     for (let k = 1; k < n; k++) turn += angle(at(k - 1), at(k))
     assert.ok(Math.abs(turn - 360) < 1, `${id} ${turn}`)
-    const P = (BODY[id].orbitDays ?? BODY[id].orbitYears * 365.25) * DAY, q = relativeKm(id, ms + P / 4 * (n / (n - 1))) // 1/4 바퀴 뒤
-    assert.ok(len(at(n * 3 / 4).map((x, i) => x - q[i])) < 0.03 * r, id)
+    const P = (BODY[id].orbitDays ?? BODY[id].orbitYears * 365.25) * DAY, part = ms + P / 4 < MAX_MS ? 1 / 4 : 1 / 8, q = relativeKm(id, ms + P * part * (n / (n - 1))) // 1/4 바퀴 뒤. 그때가 2100년을 넘는 왜소행성은 1/8 바퀴 뒤
+    assert.ok(len(at(n / 2 + n * part).map((x, i) => x - q[i])) < 0.03 * r, id)
   }
 })
 

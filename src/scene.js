@@ -1,14 +1,16 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { BODIES, BODY, GONE, MIN_MS, PROBES, blockers } from './bodies.js'
+import { BODIES, BODY, GONE, MAX_MS, MIN_MS, PROBES, blockers } from './bodies.js'
 import { createCraft } from './craft.js'
 import { AIR_KM, orbitOf, orbitPathKm, orientation, positionKm, shadeKm } from './ephemeris.js'
 import { beside, carry, clearLift, dodge, flightAt, gaze, hidden, turnTo, unwrap } from './flight.js'
 import { createBodyGeometry } from './geo.js'
 import { addKeys } from './keys.js'
-import { isPast, myr } from './past/clock.js'
-import { LEAVE, fadeAt, massAt, stageAU } from './past/history.js'
-import { createLook, extrasAt, sunAtT } from './past/look.js'
+import { eraOf } from './era.js'
+import { extrasAt as extrasAhead, faceAt as faceAhead, lightAt, starsAt, sunFace } from './future/look.js'
+import { createStage as createStageAhead } from './future/stage.js'
+import { LEAVE, massAt } from './past/history.js'
+import { createLook, extrasAt, faceAt, sunAtT } from './past/look.js'
 import { createStage } from './past/stage.js'
 import { probeState } from './probes.js'
 import { anchorOf, createPilot } from './roam.js'
@@ -25,7 +27,7 @@ const PATH = 256, LINE = 400 // 궤도 한 바퀴의 표본 수(2의 거듭제�
 const OFF = Float64Array.from({ length: LINE + 1 }, (_, j) => { const x = 2 * j / LINE - 1; return Math.sign(x) * Math.abs(x) ** 2.2 * PATH / 2 })
 const PULL = OFF.map(off => Math.cos(Math.PI * off / PATH) ** 2)
 const EDGE_KM = 6.7e10 // 450au. 그릴 것 가운데 태양에서 가장 먼 것은 2100년의 보이저 1호(431au)다
-const CLOUD_KM = 1.05e12, AU_KM = 149597870.7 // 7000au: 옛 시대의 구름
+const AU_KM = 149597870.7, FAR_KM = { past: 7000 * AU_KM, ahead: 4e5 * AU_KM } // 옛 시대의 구름, 먼 미래의 성운
 const DOT_PX = 5, TAP_PX = 12
 const WHEEL_ZOOM = 2.5
 const NORMAL_MAPS = ['earth', 'moon', 'mars', 'mercury']
@@ -181,10 +183,10 @@ export function createScene({ canvas, state, onPick }) {
   function drawOrbit(it, ms, opts) {
     if (it.drawn === ms && it.path) return // 멈춰 두고 카메라만 움직일 때. 배율이 바뀌면 path 가 비어 있다
     it.drawn = ms
-    const past = isPast(ms), step = past ? ms : Math.round(ms / it.quantum), n = PATH
+    const past = !!eraOf(ms), step = past ? ms : Math.round(ms / it.quantum), n = PATH
     if (it.step !== step) {
       it.step = step
-      it.raw = orbitPathKm(it.id, past ? ms : Math.max(step * it.quantum, MIN_MS), n + 1) // 처음과 끝이 같은 점이라 하나를 버린다. 1900년 앞을 가운데로 삼으면 옛 시대의 타원이 나온다
+      it.raw = orbitPathKm(it.id, past ? ms : Math.min(MAX_MS, Math.max(step * it.quantum, MIN_MS)), n + 1) // 처음과 끝이 같은 점이라 하나를 버린다. 1900~2100년의 밖을 가운데로 삼으면 그 시대의 타원이 나온다
       it.path = null
     }
     if (!it.path) {
@@ -550,7 +552,7 @@ export function createScene({ canvas, state, onPick }) {
     it.shaded = ms
     const { uShSun, uShBy, uShFlat } = it.shade, R = it.b.radiusKm[0], turn = it.spin.quaternion.clone().invert()
     const put = (out, km, r) => { const p = v.set(...toScene(km)).multiplyScalar(UNIT_KM / R).applyQuaternion(turn); out.set(p.x, p.y, p.z, r / R) }
-    if (isPast(ms)) return uShBy.value[0].setW(0)
+    if (eraOf(ms)) return uShBy.value[0].setW(0)
     put(uShSun.value, positionKm(it.id, ms).map(x => -x), BODY.sun.radiusKm[0])
     blockers(it.id).forEach((id, k) => put(uShBy.value[k], shadeKm(it.id, id, ms), BODY[id].radiusKm[0] + (id === 'earth' ? AIR_KM : 0)))
     const { parent } = it.b, [eq, pole] = BODY[parent].radiusKm
@@ -558,24 +560,32 @@ export function createScene({ canvas, state, onPick }) {
   }
 
   // ---- 옛 시대(src/past/): 처음 들어갈 때 구름과 원반을 만들고, 천체의 겉모습을 그때의 것으로 덮는다. 1900년 뒤에는 모두 원래대로다. ----
-  const GIANTS = ['jupiter', 'saturn', 'lost', 'uranus', 'neptune'], sunColor = new THREE.Color(BODY.sun.color)
-  let stage = null
-  function dress(t) { // t: 옛 시대가 아니면 null
-    for (const it of items) it.fade = t === null ? 1 : fadeAt(it.id, t), it.look?.(t)
-    item.lost.leaving = t > LEAVE
-    const x = extrasAt(t)
+  const GIANTS = ['jupiter', 'saturn', 'lost', 'uranus', 'neptune'], sunColor = new THREE.Color(BODY.sun.color), white = new THREE.Color('#fff')
+  const sunDot = items.indexOf(item.sun), stages = {} // stages: 옛 시대의 구름과 원반, 먼 미래의 바람과 성운. 처음 들어갈 때 만든다
+  let light = null // 먼 미래에 행성을 비추는 빛. 그 밖에는 null
+  function dress(era, t) { // 1900~2100년이면 둘 다 null
+    const past = era?.id === 'past', far = era?.id === 'ahead'
+    for (const it of items) it.fade = era ? era.fadeAt(it.id, t) : 1, it.look?.(past ? faceAt(it.id, t) : far && it.b.kind !== 'gone' ? faceAhead(it.id, t) : null), it.leaving = far && era.leaving(it.id, t)
+    if (past) item.lost.leaving = t > LEAVE
+    const x = far ? extrasAhead(t) : extrasAt(t), tint = far ? sunFace(t).tint : sunAtT(t).tint
+    light = far ? lightAt(t) : null
+    sunLight.color.copy(light?.tint ?? white)
+    stars.material.color.setScalar(0.7 * (far ? starsAt(t) : 1))
+    if (light) sunColor.clone().multiply(tint).toArray(dotColor.array, 4 * sunDot); else sunColor.toArray(dotColor.array, 4 * sunDot)
     clouds.material.opacity = x.clouds
     air.value = x.air
     rings.value = x.rings
     earthMaterial.emissiveIntensity = x.lights
-    glow.material.color.copy(sunColor).multiply(sunAtT(t).tint)
+    glow.material.color.copy(sunColor).multiply(tint)
   }
-  function drawStage(t, ms, opts, ratio) {
-    stage ??= createStage(scene, earth.group)
+  function drawStage(era, t, ms, opts, ratio) {
+    for (const k in stages) if (k !== era?.id) stages[k].hide()
+    if (!era) return
+    const common = { sun: item.sun.group.position, distPower: opts.distPower, px: ratio, view: height * ratio / 2 / TAN }
+    if (era.id === 'ahead') return (stages.ahead ??= createStageAhead(scene)).update(t, common)
     const mass = id => item[id].here ? massAt(id, t) * BODY[id].mass / BODY.earth.mass : 0
-    stage.update(t, {
-      sun: item.sun.group.position, giants: GIANTS.map(id => [orbitOf(id, ms).a / AU_KM, mass(id)]), distPower: opts.distPower,
-      unit: item.earth.r, times: item.earth.r * UNIT_KM / BODY.earth.radiusKm[0], px: ratio, view: height * ratio / 2 / TAN,
+    ;(stages.past ??= createStage(scene, earth.group)).update(t, {
+      ...common, giants: GIANTS.map(id => [orbitOf(id, ms).a / AU_KM, mass(id)]), unit: item.earth.r, times: item.earth.r * UNIT_KM / BODY.earth.radiusKm[0],
     })
   }
 
@@ -585,8 +595,8 @@ export function createScene({ canvas, state, onPick }) {
   function update(ms) {
     const resized = changed.has('resize') || !width
     if (resized) width = canvas.clientWidth || 1, height = canvas.clientHeight || 1
-    const past = isPast(ms), t = past ? myr(ms) : null, aged = ms !== drawnMs && (past || isPast(drawnMs)) // aged: 천체의 크기가 시각에 따라 바뀌었다
-    const most = past && stage?.gassy ? Math.max(1, Math.sqrt(2.5e6 / (width * height))) : 2 // 구름과 원반은 화소 수만큼 느려진다
+    const era = eraOf(ms), t = era ? era.t(ms) : null, aged = ms !== drawnMs && !!(era || drawnMs !== null && eraOf(drawnMs)) // aged: 천체의 크기가 시각에 따라 바뀌었다
+    const most = era && stages[era.id]?.gassy ? Math.max(1, Math.sqrt(2.5e6 / (width * height))) : 2 // 구름과 원반은 화소 수만큼 느려진다
     const ratio = Math.min(devicePixelRatio, most, maxDraw / Math.max(width, height)) // 한도를 넘으면 화면 일부만 그려진다
     if (resized || renderer.getPixelRatio() !== ratio) { // 다른 모니터로 옮기면 크기는 그대로고 배율만 바뀐다
       renderer.setPixelRatio(ratio)
@@ -597,17 +607,17 @@ export function createScene({ canvas, state, onPick }) {
     changed.clear()
 
     const old = radii && { radii, system: systemR }
-    if (rescaled || aged) radii = scaledRadii(opts, ms), edge = scaleRelative('eris', [past ? CLOUD_KM : EDGE_KM, 0, 0], opts)[0] / UNIT_KM
+    if (rescaled || aged) radii = scaledRadii(opts, ms), edge = scaleRelative('eris', [era ? FAR_KM[era.id] : EDGE_KM, 0, 0], opts)[0] / UNIT_KM
     for (const it of items) {
       const p = scaledPositionKm(it.id, ms, opts)
       it.here = !!p
       if (p) it.pos = toScene(p)
-      if (it.b.kind === 'probe') it.near = past ? null : probeState(it.id, ms)?.near?.id ?? null
+      if (it.b.kind === 'probe') it.near = era ? null : probeState(it.id, ms)?.near?.id ?? null
       it.r = radii[it.id] / UNIT_KM
       if (rescaled) it.path = null
     }
-    systemR = past ? scaleRelative('neptune', [stageAU(t) * AU_KM, 0, 0], opts)[0] / UNIT_KM : Math.hypot(...item.neptune.pos)
-    if (aged || drawnMs === null) dress(t)
+    systemR = era ? scaleRelative('neptune', [era.stageAU(t) * AU_KM, 0, 0], opts)[0] / UNIT_KM : Math.hypot(...item.neptune.pos)
+    if (aged || drawnMs === null) dress(era, t)
     drawnMs = ms
     const origin = item[state.focusId].pos
     for (const it of items) {
@@ -623,13 +633,12 @@ export function createScene({ canvas, state, onPick }) {
     moveCamera((rescaled || aged && state.view !== 'roam') && old && ((id, far) => id === 'sun'
       ? keepSunView(far, { r: old.radii.sun / UNIT_KM, system: old.system }, { r: item.sun.r, system: systemR })
       : far * (radii[id] / old.radii[id]) ** (rescaled ? 1 : 0.7)))
-    if (past) drawStage(t, ms, opts, ratio)
-    else stage?.hide()
+    drawStage(era, t, ms, opts, ratio)
 
     const surface = state.view === 'surface'
     even.value = surface ? 1 : 0
     sunLight.position.copy(item.sun.group.position)
-    sunLight.intensity = surface ? 0 : Math.PI
+    sunLight.intensity = surface ? 0 : Math.PI * (light?.dim ?? 1)
     ambient.intensity = Math.PI * (surface ? 0.6 : item[focus].b.kind === 'probe' ? 0.04 : 0.012) // 탐사선은 행성의 밤 쪽을 자주 지난다. 무엇을 지나는지는 알아보게 한다.
     headLight.intensity = surface ? 0.45 * Math.PI : 0
     headLight.position.copy(camera.position)

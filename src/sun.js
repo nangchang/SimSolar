@@ -3,7 +3,8 @@
 import * as THREE from 'three'
 import { latLonToVec } from './geo.js'
 import { mapAges } from './flares.js'
-import { isPast, myr } from './past/clock.js'
+import { eraOf } from './era.js'
+import { sunFace } from './future/look.js'
 import { sunAtT } from './past/look.js'
 import { loadImage } from './upload.js'
 
@@ -25,7 +26,8 @@ uniform int uBand;
 uniform vec2 uTone;
 uniform vec3 uAges;  // 앞 지도의 나이(일), 뒤 지도의 나이(일), 뒤 지도의 비중
 uniform vec3 uPhase; // 0~1 로 되감은 시각: 40분, 30분, 1일 주기
-uniform vec3 uTint;  // 옛 태양의 빛깔(지금에 대한 비)
+uniform vec3 uTint;  // 옛 시대와 먼 미래의 빛깔(지금에 대한 비)
+uniform vec3 uAged;  // 먼 미래: 큰 대류 무늬, 무늬가 사라진 정도, 대류가 끓는 자리
 uniform vec3 uCalm;  // 시간이 너무 빨리 흐르면 0 으로 줄어 깜빡임을 막는다: 쌀알무늬, 고리의 흐름, 고리의 밝기 변화
 struct Flare { vec3 c, t; vec4 shape; vec4 glow; }; // 중심, 중성선 방향 / 반길이, 띠 반간격, 고리 높이, 띠 폭 / 띠, 고리, 섬광 밝기, 자란 정도
 uniform Flare uFlares[${MAX_FLARES}];
@@ -125,8 +127,15 @@ void main() {
     float g = mix(map - around, sharpMap(aside, turn) - blurredMap(aside, turn, 6.0), smoothstep(0.65, 0.85, around));
     float grain = uCalm.x * (1.0 - smoothstep(0.25, 0.7, px * 480.0));
     float cells = grain > 0.0 ? mix(1.0, granules(p * 480.0), grain) : 1.0;
+    if (uAged.x + uAged.y > 0.0) {
+      // 적색거성의 대류는 덩이 몇 개가 표면을 다 덮을 만큼 크다(가까운 적색거성의 사진). 모양은 만들어 낸 것이다
+      vec3 b = vec3(0, uAged.z, 0), q = p * 2.6 + 0.9 * (vec3(noise(p * 3.1 + b), noise(p * 3.1 + b.yxz + 17.0), noise(p * 3.1 - b + 41.0)) - 0.5);
+      float big = 0.6 * noise(q + 0.6 * b.yxz) + 0.28 * noise(q * 2.3 - b) + 0.12 * noise(q * 5.1 + b);
+      g *= (1.0 - 0.75 * uAged.x) * (1.0 - uAged.y);
+      cells = mix(cells, 0.52 + 0.92 * smoothstep(0.22, 0.74, big), uAged.x);
+    }
     // 어두운 곳은 온도가 낮아 더 붉다.
-    col = vec3(1.0, 0.92, 0.68) * limb * pow(vec3((0.97 + 0.24 * g) * cells), vec3(0.6, 1.0, 1.5));
+    col = vec3(1.0, 0.92, 0.68) * mix(limb, vec3(limb.g), uAged.y) * pow(vec3((0.97 + 0.24 * g) * cells), vec3(0.6, 1.0, 1.5));
     col += vec3(1.0, 0.97, 0.92) * min(ribbons, 1.2) * 0.13; // 가시광 플레어는 가장 강한 것도 희미하다
     gl_FragColor = vec4(col * uTint, 1.0);
   } else {
@@ -289,7 +298,7 @@ export function createSun({ renderer, spin, mesh, state, flares, baseUrl }) {
   const slots = Array.from({ length: MAX_FLARES }, off)
   const shared = {
     uMap: { value: null }, uBand: { value: 0 }, uTone: { value: new THREE.Vector2() }, uAges: { value: new THREE.Vector3() },
-    uPhase: { value: new THREE.Vector3() }, uCalm: { value: new THREE.Vector3() }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uFlares: { value: slots }, uHeight: { value: 1 }, uLoopGlow: { value: 0 },
+    uPhase: { value: new THREE.Vector3() }, uCalm: { value: new THREE.Vector3() }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uAged: { value: new THREE.Vector3() }, uFlares: { value: slots }, uHeight: { value: 1 }, uLoopGlow: { value: 0 },
   }
   const viewport = new THREE.Vector4()
   const glowing = (geometry, vertexShader, fragmentShader, uniforms = {}) => {
@@ -363,7 +372,7 @@ export function createSun({ renderer, spin, mesh, state, flares, baseUrl }) {
   }
 
   function update(ms) {
-    const past = isPast(ms), wanted = past ? 'visible' : state.sunBand // 옛 시대에는 가시광뿐이다. 그때의 자외선 지도와 자기장은 아무도 모른다
+    const era = eraOf(ms), wanted = era ? 'visible' : state.sunBand // 옛 시대와 먼 미래에는 가시광뿐이다. 그때의 자외선 지도와 자기장은 아무도 모른다
     if (maps[wanted]) shown = wanted
     const map = maps[shown]
     mesh.material = map ? surface : plain
@@ -372,9 +381,10 @@ export function createSun({ renderer, spin, mesh, state, flares, baseUrl }) {
     const band = BANDS[shown], euv = band.id !== 0, rate = state.playing ? Math.abs(state.rate) : 0
     shared.uMap.value = map; shared.uBand.value = band.id; shared.uTone.value.fromArray(band.tone)
     shared.uLoopGlow.value = band.loops
-    const { tint } = sunAtT(past ? myr(ms) : null)
+    const face = era?.id === 'ahead' ? sunFace(era.t(ms)) : null, { tint } = face ?? sunAtT(era ? era.t(ms) : null)
+    shared.uAged.value.set(...face ? [face.giant, face.bare, face.boil] : [0, 0, 0])
     shared.uTint.value.set(...tint.toArray().map(c => c ** (1 / 2.2))) // 이 셰이더의 색은 화면용 값이다
-    if (past) { // 시각에 따라 움직이는 무늬와 플레어는 모두 멈춘다
+    if (era) { // 시각에 따라 움직이는 무늬와 플레어는 모두 멈춘다
       for (const u of [shared.uPhase, shared.uCalm, shared.uAges]) u.value.set(0, 0, 0)
       for (const slot of slots) slot.glow.set(0, 0, 0, 0)
       for (const l of loops) l.visible = false

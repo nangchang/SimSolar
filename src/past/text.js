@@ -1,13 +1,15 @@
 // 옛 시대의 설명. 값의 근거는 reference/README.md 19번에 있다.
 import { NOW } from '../birth/model.js'
-import { num, yearsText } from '../birth/words.js'
+import { ageText, num, sinceText, yearsText } from '../birth/words.js'
 import { BODY } from '../bodies.js'
 import { IMPACT, SHAKE, line } from './clock.js'
 import { LEAVE, massAt, sizeAt } from './history.js'
 
+export const momentText = t => line.partAt(line.placeOf(t)).id === 'moon' ? sinceText((t - IMPACT) * 8766e6) : ageText(t)
 export const agoText = t => `약 ${yearsText((NOW - t) * 1e6 + 126)} 전` // 1900년에서 지금까지 126년
 // 재생 1초에 흐르는 시간
-export function flowText(t, pace) {
+export const flowText = (t, pace) => flowOn(line, t, pace)
+export function flowOn(line, t, pace) {
   const s = line.placeOf(t), d = .1 / line.total, a = Math.max(0, s - d), b = Math.min(1, s + d)
   const years = (line.timeAt(b) - line.timeAt(a)) / (b - a) / line.total * pace * 1e6
   return `1초에 ${years < 1 ? `${num(years * 8766)}시간` : yearsText(Number(years.toPrecision(2)))}`

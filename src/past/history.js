@@ -5,6 +5,7 @@ import { place } from '../birth/orbits.js'
 import { approach, ease, giantMass, radiusOf, starMass, sunRadius } from '../birth/model.js'
 import { BODY } from '../bodies.js'
 import { IMPACT, SHAKE, TURN, line, secondsAt } from './clock.js'
+import { curve } from './curve.js'
 
 const AU = 149597870.7, D2R = Math.PI / 180, TAU = 2 * Math.PI, HOUR = 1 / 8766e6 // 백만 년
 export const G = 6.6743e4 // km³/s² ÷ 10²⁴ kg
@@ -61,31 +62,20 @@ export const stageAU = t => {
   return p[1] ** (1 - u) * q[1] ** u
 }
 
-// 줄 사이는 넘치거나 멈칫거리지 않는 곡선으로 잇는다(Fritsch·Carlson 의 단조 3차식). 가로축은 재생 시간이다.
+// 줄 사이는 curve.js 의 매끄러운 곡선으로 잇는다. 가로축은 재생 시간이다.
 function track(id, end) { // end: 1900년의 요소
-  const { path } = HISTORY[id], unit = BODY[id].parent === 'sun' ? AU : BODY[BODY[id].parent].radiusKm[0], n = path.length
-  const x = path.map(q => secondsAt(q[0]))
-  const y = path.map(([, a, e, i]) => [Math.log(a ? a * unit : end.a), e ?? end.e, i === undefined ? end.inc : i * D2R])
-  const slope = y.map((_, k) => [0, 1, 2].map(c => {
-    if (k === 0 || k === n - 1) return 0
-    const l = (y[k][c] - y[k - 1][c]) / (x[k] - x[k - 1]), r = (y[k + 1][c] - y[k][c]) / (x[k + 1] - x[k])
-    return l * r > 0 ? 2 * l * r / (l + r) : 0
-  }))
-  return { x, y, slope }
+  const { path } = HISTORY[id], unit = BODY[id].parent === 'sun' ? AU : BODY[BODY[id].parent].radiusKm[0]
+  return curve(path.map(q => secondsAt(q[0])), path.map(([, a, e, i]) => [Math.log(a ? a * unit : end.a), e ?? end.e, i === undefined ? end.inc : i * D2R]))
 }
 const tracks = {}
 export function orbitAt(id, s, end) { // s: 막대의 처음부터 잰 초 → { a(km), e, inc } 와 end 의 방향
-  const { x, y, slope } = tracks[id] ??= track(id, end), k = Math.max(0, x.findLastIndex(v => s >= v))
-  const [a, e, inc] = k === x.length - 1 || s <= x[0] ? y[k] : y[k].map((p, c) => {
-    const h = x[k + 1] - x[k], u = (s - x[k]) / h, v = 1 - u
-    return p * v * v * (1 + 2 * u) + y[k + 1][c] * u * u * (3 - 2 * u) + h * u * v * (slope[k][c] * v - slope[k + 1][c] * u)
-  })
+  const [a, e, inc] = (tracks[id] ??= track(id, end))(s)
   return { a: Math.exp(a), e, inc, node: end.node, peri: end.peri, mean: 0 }
 }
 
 // ---- 도는 자리: 1900년의 자리에서 거꾸로 각속도를 쌓은 표 ----
-const LAP = 3, STEP = 1 / 30 // 가장 빠른 각속도(라디안/초), 표의 간격(초)
-const MOONS = { moon: 1, io: 2.4, europa: 1.2, ganymede: .6, callisto: .26, charon: .8 } // 지금 거리에서 위성이 재생 1초에 도는 각. 갈릴레이 위성은 실제의 비를 따른다
+export const LAP = 3, STEP = 1 / 30 // 가장 빠른 각속도(라디안/초), 표의 간격(초)
+export const MOONS = { moon: 1, io: 2.4, europa: 1.2, ganymede: .6, callisto: .26, charon: .8 } // 지금 거리에서 위성이 재생 1초에 도는 각. 갈릴레이 위성은 실제의 비를 따른다
 const tables = {}
 let knots // 표의 매듭마다의 초. 모든 천체가 함께 쓴다
 function meanAt(id, s, end) {
@@ -105,7 +95,7 @@ function meanAt(id, s, end) {
   return (end.mean - q.sum[k + 1] - left + over) % TAU
 }
 const LOST = { a: 13 * AU, e: .5, inc: .4, node: .7, peri: 1.3, mean: 0 } // 끝이 지금에 닿지 않는 천체의 방향. 고른 값이다
-export const pastOrbit = (id, t, end) => { const s = secondsAt(t), o = orbitAt(id, s, end || LOST); o.mean = meanAt(id, s, end || LOST); return o }
+export const orbit = (id, t, end) => { const s = secondsAt(t), o = orbitAt(id, s, end || LOST); o.mean = meanAt(id, s, end || LOST); return o }
 export const toKm = p => [p[0], -p[2], p[1]] // place() 의 화면 좌표 → 황도 좌표
 export const LOCKED = new Set(Object.keys(MOONS))
 export const anomaly = o => { const [x, , z] = place({ ...o, inc: 0, node: 0, peri: 0 }, o.mean); return Math.atan2(-z, x) } // 근일점에서 잰 각
@@ -150,7 +140,7 @@ export function sizeAt(id, t) {
 // 튕겨 나가는 다섯째 행성: 마지막 6만 년은 그 자리에서 바깥으로 곧장 멀어지게 그린다
 export const LEAVE = SHAKE - .06
 export function leavingKm(t) {
-  const o = pastOrbit('lost', LEAVE), u = (t - LEAVE) / (SHAKE - LEAVE)
+  const o = orbit('lost', LEAVE), u = (t - LEAVE) / (SHAKE - LEAVE)
   return toKm(place(o, o.mean)).map(x => x * (1 + 50 * u * u))
 }
 // 테이아: 지구에서 본 자리. 탈출 속도로 45° 스치는 포물선이고, 닿은 뒤에는 묻힌다

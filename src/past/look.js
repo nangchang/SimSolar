@@ -73,7 +73,7 @@ if (uOld.x + uOld.y > 0.0) {
 // cover: 지금 사진을 덮는 정도, heat: 녹아서 빛나는 정도, ice: 얼음이 덮은 넓이, sea: 바다의 넓이(1 이면 땅이 5%, 1.2 면 0.5%), a·b: 땅의 두 색
 const HOUR = 1 / 8766e6, LATE = line.timeAt(1 - 1 / line.total) // 1900년까지 재생 1초가 남은 때
 const START = { cover: 1, heat: 0, ice: 0, sea: 0, a: '#4a4038', b: '#7a6a5c', water: '#0a2238' }
-const rows = (first, ...rest) => {
+export const rows = (first, ...rest) => {
   const out = [{ ...START, ...first }]
   for (const r of rest) out.push({ ...out.at(-1), ...r })
   for (const r of out) for (const k of ['a', 'b', 'water']) r[k] = new THREE.Color(r[k])
@@ -103,29 +103,30 @@ const LOOKS = {
 }
 const EXTRAS = [{ t: 0, clouds: 0, air: 0, rings: 0, lights: 0 }, { t: IMPACT + .001 }, { t: IMPACT + 1, clouds: .9, air: .9 }, { t: 2100 }, { t: 2200, clouds: 1, air: 1 }, { t: 4400 }, { t: 4410, rings: 1 }, { t: LATE }, { t: 4567.3, lights: 1 }]
   .reduce((out, r) => [...out, { ...out.at(-1), ...r }], [])
-function at(rows, t) {
+export function at(rows, t, clock = secondsAt) { // clock: 그 시대의 재생 초
   const k = rows.findIndex(r => t < r.t)
   if (k <= 0) return rows.at(k)
-  const p = rows[k - 1], q = rows[k], s = secondsAt(p.t), u = THREE.MathUtils.smoothstep(secondsAt(t), s, secondsAt(q.t)), out = {}
+  const p = rows[k - 1], q = rows[k], u = THREE.MathUtils.smoothstep(clock(t), clock(p.t), clock(q.t)), out = {}
   for (const key in p) out[key] = p[key].isColor ? p[key].clone().lerp(q[key], u) : p[key] + (q[key] - p[key]) * u
   return out
 }
+export const faceAt = (id, t) => at(LOOKS[id], t)
 export const extrasAt = t => t === null ? EXTRAS.at(-1) : at(EXTRAS, t)
 // 태양의 빛깔: 지금에 대한 비
 const white = blackbody(5772, new THREE.Color())
-export function sunAtT(t) {
-  const tint = new THREE.Color(1, 1, 1)
-  if (t !== null) { blackbody(sunAt(t).T, tint); tint.setRGB(tint.r / white.r, tint.g / white.g, tint.b / white.b) }
-  return { tint }
+export function tintOf(T) {
+  const c = blackbody(T, new THREE.Color())
+  return c.setRGB(c.r / white.r, c.g / white.g, c.b / white.b)
 }
-// 천체의 재질에 조각을 붙이고, 시각(옛 시대가 아니면 null)에 맞춰 값을 넣는 함수를 돌려준다
+export const sunAtT = t => ({ tint: t === null ? new THREE.Color(1, 1, 1) : tintOf(sunAt(t).T) })
+// 천체의 재질에 조각을 붙이고, 그때의 모습(표의 한 줄. 지금 그대로면 null)을 넣는 함수를 돌려준다
 export function createLook(id, material) {
   const u = { uOld: { value: new THREE.Vector4() }, uOldSea: { value: new THREE.Vector4() }, uOldA: { value: new THREE.Color(1, 1, 1) }, uOldB: { value: new THREE.Color() } }
   const giant = ['jupiter', 'saturn', 'neptune', 'lost'].includes(id) ? 1 : 0
   patchOld(material, u)
-  return t => {
-    if (t === null) return u.uOld.value.set(0, 0, 0, 0)
-    const { cover, heat, ice, sea, a, b, water } = at(LOOKS[id], t)
+  return face => {
+    if (!face) return u.uOld.value.set(0, 0, 0, 0)
+    const { cover, heat, ice, sea, a, b, water } = face
     u.uOld.value.set(cover, heat, giant, ice)
     u.uOldA.value.copy(a); u.uOldB.value.copy(b)
     u.uOldSea.value.set(water.r, water.g, water.b, sea)

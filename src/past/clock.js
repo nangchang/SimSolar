@@ -3,6 +3,7 @@
 import { NOW } from '../birth/model.js'
 import { createAdvance, createTimeline } from '../birth/timeline.js'
 import { MIN_MS } from '../bodies.js'
+import { L } from '../lang.js'
 
 const MYR = 1e6 * 365.25 * 864e5, HOUR = 1 / 24 / 365.25 / 1e6
 export const IMPACT = 60, SHAKE = 11.3 // 달을 만든 충돌, 거대 행성의 불안정(다섯째 행성을 잃은 때. 기체가 걷힌 5 에 계산의 6.3 을 더한 것)
@@ -12,16 +13,16 @@ export const isPast = ms => ms < MIN_MS
 
 // 장마다 흐르는 빠르기가 다르다. bend 는 timeline.js 에 있다(음수면 뒤로 갈수록 느리다). 이름이 없는 것은 앞 장에 이어진다.
 export const line = createTimeline([
-  { id: 'cloud', name: '구름이 무너지다', from: -.17, to: .1, seconds: 20 },
-  { id: 'disk', name: '원반과 거대 행성', from: .1, to: 5, seconds: 30, bend: 1.6 },
-  { id: 'chaos', name: '거대 행성이 흔들리다', from: 5, to: SHAKE - .3, seconds: 5 },
+  { id: 'cloud', name: L('구름이 무너지다', 'A cloud collapses'), from: -.17, to: .1, seconds: 20 },
+  { id: 'disk', name: L('원반과 거대 행성', 'The disk and the giants'), from: .1, to: 5, seconds: 30, bend: 1.6 },
+  { id: 'chaos', name: L('거대 행성이 흔들리다', 'The giants go unstable'), from: 5, to: SHAKE - .3, seconds: 5 },
   { id: 'chaos', from: SHAKE - .3, to: SHAKE + .1, seconds: 14 },
-  { id: 'rocks', name: '부딪쳐 자라는 땅', from: SHAKE + .1, to: IMPACT - 6 * HOUR, seconds: 20, bend: 1 },
-  { id: 'moon', name: '달을 만든 충돌', from: IMPACT - 6 * HOUR, to: IMPACT + 18 * HOUR, seconds: 11 },
+  { id: 'rocks', name: L('부딪쳐 자라는 땅', 'Rocky worlds grow'), from: SHAKE + .1, to: IMPACT - 6 * HOUR, seconds: 20, bend: 1 },
+  { id: 'moon', name: L('달을 만든 충돌', 'The Moon-forming impact'), from: IMPACT - 6 * HOUR, to: IMPACT + 18 * HOUR, seconds: 11 },
   { id: 'moon', from: IMPACT + 18 * HOUR, to: IMPACT + 1, seconds: 14, bend: 20 },
-  { id: 'settle', name: '식어 가는 행성', from: IMPACT + 1, to: 1100, seconds: 20, bend: 3 },
-  { id: 'air', name: '바다와 산소', from: 1100, to: 3840, seconds: 14 },
-  { id: 'life', name: '얼음과 생명', from: 3840, to: 3945, seconds: 7 },
+  { id: 'settle', name: L('식어 가는 행성', 'Cooling planets'), from: IMPACT + 1, to: 1100, seconds: 20, bend: 3 },
+  { id: 'air', name: L('바다와 산소', 'Oceans and oxygen'), from: 1100, to: 3840, seconds: 14 },
+  { id: 'life', name: L('얼음과 생명', 'Ice and life'), from: 3840, to: 3945, seconds: 7 },
   { id: 'life', from: 3945, to: NOW, seconds: 20, bend: -9 },
 ])
 export const START_MS = toMs(line.parts[0].from)

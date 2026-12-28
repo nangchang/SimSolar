@@ -1,5 +1,6 @@
 import { Quaternion, Vector3 } from 'three'
-import { BODY, MIN_MS, MAX_MS, PROBES } from './bodies.js'
+import { BODY, MIN_MS, MAX_MS, PROBES, nameIn } from './bodies.js'
+import { L } from './lang.js'
 import { boostRate, createState, DEFAULTS, FLOW_RATE } from './state.js'
 import { info, orientation, pace, positionKm } from './ephemeris.js'
 import { nextEclipse, shadowSpot } from './eclipses.js'
@@ -44,7 +45,7 @@ if (viewAsked) state.set({ view: viewAsked }) // 속도를 정해 주지 않은 
 
 let view
 try { view = createScene({ canvas: document.getElementById('view'), state, onPick: id => actions.focus(id) }) } catch (e) {
-  document.getElementById('ui').innerHTML = '<p class="notice" role="alert">이 브라우저에서 WebGL을 켤 수 없어 화면을 그리지 못합니다.</p>'
+  document.getElementById('ui').innerHTML = '<p class="notice" role="alert">' + L('이 브라우저에서 WebGL을 켤 수 없어 화면을 그리지 못합니다.', 'This browser cannot start WebGL, so the view cannot be drawn.') + '</p>'
   throw e
 }
 const sunBody = view.bodies.get('sun')
@@ -53,9 +54,9 @@ else if (camAsked) view.lookAt(given.focusId, ...camAsked)
 const sunFiles = import.meta.env.BASE_URL + 'sun/'
 // 기록은 2MB 라 기다리지 않고 빈 목록으로 시작해, 다 받으면 그 자리를 채운다
 const flares = { active: () => [], next: () => null }
-let flareNote = '기록을 받는 중입니다.'
+let flareNote = L('기록을 받는 중입니다.', 'Loading the flare records.')
 const flaresReady = loadFlares(sunFiles).then(f => { Object.assign(flares, f); flareNote = ''; return true },
-  e => { console.error('플레어 기록', e); flareNote = '플레어 기록을 읽지 못했습니다.'; return false })
+  e => { console.error('플레어 기록', e); flareNote = L('플레어 기록을 읽지 못했습니다.', 'The flare records could not be loaded.'); return false })
 const sun = createSun({ renderer: view.renderer, spin: sunBody.spin, mesh: sunBody.mesh, state, flares, baseUrl: sunFiles })
 const flows = Object.fromEntries(['jupiter', 'saturn'].map(id => [id, createFlow({ id, mesh: view.bodies.get(id).mesh, renderer: view.renderer })]))
 const flowFailed = {}
@@ -103,7 +104,7 @@ function leaveScene(to) {
 function visit(id) {
   stopWaiting()
   leaveScene(id)
-  view.lookAt(id).then(ok => { if (!ok && state.focusId === id) ui?.notify('탐사선 모형을 읽지 못해 점으로 보여 줍니다.') })
+  view.lookAt(id).then(ok => { if (!ok && state.focusId === id) ui?.notify(L('탐사선 모형을 읽지 못해 점으로 보여 줍니다.', 'The spacecraft model could not be loaded, so it is shown as a dot.')) })
 }
 let seen = NaN // 마지막으로 찾아간 플레어나 식의 최대 시각
 // 지금 시각에 있는 천체인가(탐사선은 따로 본다)
@@ -122,32 +123,36 @@ const actions = {
         state.timeMs = era.toMs(era.line.timeAt((era.secondsAt(last ? goneAt(id) : bornAt(id)) + (last ? -8 : 1.5)) / era.line.total))
         visit(id)
         state.set({ rate: Math.abs(state.rate) }) // 거꾸로 흐르면 곧 다시 사라진다
-        return ui?.notify(`${BODY[id].name}의 ${last ? '마지막' : '처음'} 모습을 볼 수 있는 때로 옮겼습니다.`)
+        return ui?.notify(L(`${BODY[id].name}의 ${last ? '마지막' : '처음'} 모습을 볼 수 있는 때로 옮겼습니다.`, `Moved to when ${nameIn(BODY[id])} can be seen for the ${last ? 'last' : 'first'} time.`))
       }
       return visit(id)
     }
     const b = BODY[id], span = probeSpan(id)
-    if (!span) { waiting = id; return ui?.notify('탐사선의 궤적을 받는 중입니다. 다 받으면 옮겨 갑니다.') }
+    if (!span) { waiting = id; return ui?.notify(L('탐사선의 궤적을 받는 중입니다. 다 받으면 옮겨 갑니다.', 'Loading the spacecraft trajectories. The view will move there when they are ready.')) }
     if (!spanSide(span, state.timeMs)) return visit(id)
-    actions.probeEvent(id, b.show, `${spanText(b, span)} ${b.events[b.show].name} 장면으로 옮겼습니다.`)
+    actions.probeEvent(id, b.show, `${spanText(b, span)} ${L(`${b.events[b.show].name} 장면으로 옮겼습니다.`, `Moved to this event: ${b.events[b.show].name}.`)}`)
   },
   // 탐사선의 k 번째 사건으로 간다. 기본 배율 600 에서는 토성과 목성 곁의 궤도가 고리 둘레의 한 원으로 눌려서 배율도 낮춘다.
   probeEvent: (id, k, why) => {
     const { ms, near } = BODY[id].events[k], { sizeScale, playing } = state
     openScene(id, ms, was => ({ rate: eventRate(was.rate, pace(id, near, ms)), sizeScale: Math.min(was.sizeScale, 100) }), () => visit(id))
-    ui?.notify([why, sizeScale > 100 && '천체 크기를 100배로 낮췄습니다.', playing && '재생을 누르면 천천히 움직입니다.'].filter(Boolean).join(' '))
+    ui?.notify([why, sizeScale > 100 && L('천체 크기를 100배로 낮췄습니다.', 'Body size was lowered to 100×.'), playing && L('재생을 누르면 천천히 움직입니다.', 'Press play to watch it in slow motion.')].filter(Boolean).join(' '))
   },
   overview: () => { stopWaiting(); leaveScene('sun'); view.overview() },
-  // 지금 장면을 여는 주소를 복사한다. 자유 비행의 자세는 주소에 담지 않아서, 같은 자리에서 초점을 바라보는 장면이 된다.
-  copyLink: async () => {
+  // 지금 장면을 여는 주소 매개변수. 자유 비행의 자세는 주소에 담지 않아서, 같은 자리에서 초점을 바라보는 장면이 된다.
+  sceneQuery: () => {
     const { timeMs: ms, focusId: focus, rate, playing, sizeScale: size, distPower: dist } = state, [lon, lat, far] = view.shot()
     const era = eraOf(ms), p = new URLSearchParams({ ...era ? { [era === PAST ? 'past' : 'future']: era.t(ms) } : { t: new Date(ms).toISOString() }, focus, view: state.view === 'surface' ? 'surface' : 'free',
       cam: [lon.toFixed(2), lat.toFixed(2), +far.toPrecision(5)], rate, ...!playing && { play: 0 }, size, dist, band: state.sunBand })
-    const url = `${location.origin}${location.pathname}?${`${p}`.replaceAll('%2C', ',').replaceAll('%3A', ':')}`
+    return `${p}`.replaceAll('%2C', ',').replaceAll('%3A', ':')
+  },
+  copyLink: async () => {
+    const url = `${location.origin}${location.pathname}?${actions.sceneQuery()}`
     try {
       await navigator.clipboard.writeText(url)
-      ui?.notify(`이 장면의 주소를 복사했습니다.${state.view === 'roam' ? ` 열면 이 자리에서 ${BODY[focus].name} 쪽을 봅니다.` : ''}`)
-    } catch { prompt('이 주소를 복사하세요.', url) } // https 가 아니거나 브라우저가 막으면 클립보드를 쓸 수 없다
+      ui?.notify(L(`이 장면의 주소를 복사했습니다.${state.view === 'roam' ? ` 열면 이 자리에서 ${BODY[state.focusId].name} 쪽을 봅니다.` : ''}`,
+        `Copied the link to this scene.${state.view === 'roam' ? ` It opens at this spot, facing ${nameIn(BODY[state.focusId])}.` : ''}`))
+    } catch { prompt(L('이 주소를 복사하세요.', 'Copy this link.'), url) } // https 가 아니거나 브라우저가 막으면 클립보드를 쓸 수 없다
   },
   roam: byPointer => { // 자유 비행을 켜고 끈다
     const on = state.view !== 'roam', canvas = view.renderer.domElement
@@ -156,7 +161,7 @@ const actions = {
     if (!on) return
     canvas.focus() // 화살표와 +/− 를 바로 쓰게
     canvas.classList.toggle('pressed', byPointer) // 초점 테두리는 키보드로 켰을 때만(keys.js)
-    ui?.notify('자유 비행: W·A·S·D로 움직이고, 끌어서 둘러보고, 휠로 빠르기를 바꿉니다.')
+    ui?.notify(L('자유 비행: W·A·S·D로 움직이고, 끌어서 둘러보고, 휠로 빠르기를 바꿉니다.', 'Free flight: move with W, A, S and D, drag to look around, and scroll to change speed.'))
   },
   setTime: ms => { state.timeMs = clamp(ms); seen = NaN },
   scrub: ms => { // 시간 막대를 끈다. 사건 장면을 떠나며 재생을 되살리지 않게 한다.
@@ -186,18 +191,18 @@ const actions = {
   // 이전·다음 일식('solar')이나 월식('lunar')이 최대인 때로 간다. 크게 그린 달은 지구 곁으로 당겨져 그림자와 한 줄로 보이지 않으므로 실제 크기로 바꾼다.
   nextEclipse: (kind, dir) => {
     const e = nextEclipse(kind, state.timeMs, dir, seen), { sizeScale, playing } = state
-    if (!e) return ui?.notify('1900~2100년 안에는 더 없습니다.')
+    if (!e) return ui?.notify(L('1900~2100년 안에는 더 없습니다.', 'There are no more between 1900 and 2100.'))
     const id = kind === 'solar' ? 'earth' : 'moon', sun = positionKm(id, e.ms).map(x => -x), far = Math.hypot(...sun)
     const [x, y, z] = kind === 'solar' ? shadowSpot(e.ms).map((x, i) => x + 0.5 * sun[i] / far) : sun // 그림자가 가장자리에 걸려도 낮 쪽이 함께 보이게 해 쪽으로 조금 돌아서 본다
     stopWaiting()
     openScene(id, e.ms, was => ({ rate: Math.sign(was.rate) * 600, sizeScale: 1 }), () => view.lookAt(id, new Vector3(x, z, -y), 5))
     seen = e.ms
-    ui?.notify([`${e.name}이 최대인 때입니다.`, sizeScale > 1 && '천체를 실제 크기로 바꿨습니다.', playing && '재생을 누르면 그림자가 움직입니다.'].filter(Boolean).join(' '))
+    ui?.notify([L(`${e.name}이 최대인 때입니다.`, `${e.name} at maximum.`), sizeScale > 1 && L('천체를 실제 크기로 바꿨습니다.', 'Bodies are now shown at actual size.'), playing && L('재생을 누르면 그림자가 움직입니다.', 'Press play to watch the shadow move.')].filter(Boolean).join(' '))
   },
   nextFlare: (dir, minFlux) => {
     const f = flares.next(state.timeMs, dir, minFlux, seen)
     if (f) actions.showFlare(f)
-    else ui?.notify('더 찾을 플레어가 없습니다.')
+    else ui?.notify(L('더 찾을 플레어가 없습니다.', 'No more flares found.'))
   },
   pickFlare: i => actions.showFlare(flares.show(i)), // 나비 그림에서 고른 기록
   showFlare: f => {
@@ -237,29 +242,30 @@ function frame(now) {
 function playNow(dt) {
   const max = view.flying ? 120 : Infinity // 날아가는 동안 천체가 크게 움직이면 화면도 홱 돈다. 유로파 곁을 스치는 주노에게는 5분/초도 빨라서 2분/초까지만 흘린다.
   state.timeMs = Math.max(MIN_MS, Math.min(MAX_MS, state.timeMs + dt * Math.min(max, Math.max(-max, state.rate)) * 1000))
-  if (state.timeMs === MAX_MS && state.rate > 0) ui?.notify('여기부터는 별의 진화 모형으로 내다본 먼 미래입니다. 시간이 훨씬 빠르게 흐릅니다.')
-  else if (state.timeMs === MIN_MS && state.rate < 0) ui?.notify('여기부터는 이론과 가설로 재구성한 옛 시대입니다. 시간이 훨씬 빠르게 흐릅니다.')
+  if (state.timeMs === MAX_MS && state.rate > 0) ui?.notify(L('여기부터는 별의 진화 모형으로 내다본 먼 미래입니다. 시간이 훨씬 빠르게 흐릅니다.', 'From here on, this is the far future as forecast by stellar evolution models. Time runs much faster.'))
+  else if (state.timeMs === MIN_MS && state.rate < 0) ui?.notify(L('여기부터는 이론과 가설로 재구성한 옛 시대입니다. 시간이 훨씬 빠르게 흐릅니다.', 'From here back, this is the deep past, reconstructed from theories and hypotheses. Time runs much faster.'))
 }
 function playAhead(dt) {
   state.timeMs = AHEAD.advance(state.timeMs, dt, Math.sign(state.rate) * state.pace * (view.flying ? 0.25 : 1))
   if (state.timeMs === END_MS) {
     state.set({ playing: false })
-    ui?.notify('약 1000조 년 뒤, 차갑게 식은 태양만 남았습니다. 더 뒤는 볼 수 없습니다.')
-  } else if (state.timeMs === MAX_MS) ui?.notify('2100년입니다. 여기부터는 계산한 실제 위치입니다.')
+    ui?.notify(L('약 1000조 년 뒤, 차갑게 식은 태양만 남았습니다. 더 뒤는 볼 수 없습니다.', 'About 1 quadrillion years from now, only the cold remains of the Sun are left. This is as far ahead as you can go.'))
+  } else if (state.timeMs === MAX_MS) ui?.notify(L('2100년입니다. 여기부터는 계산한 실제 위치입니다.', 'The year 2100. From here, the positions shown are the real ones, as calculated.'))
 }
 function playPast(dt) {
   const before = myr(state.timeMs)
   state.timeMs = PAST.advance(state.timeMs, dt, Math.sign(state.rate) * state.pace * (view.flying ? 0.25 : 1))
   if (state.timeMs === START_MS && state.rate < 0) {
     state.set({ playing: false })
-    ui?.notify('태양이 생기기 전, 구름이 무너지기 직전입니다. 더 앞은 볼 수 없습니다.')
-  } else if (!eraOf(state.timeMs)) ui?.notify('1900년입니다. 여기부터는 계산한 실제 위치입니다.')
+    ui?.notify(L('태양이 생기기 전, 구름이 무너지기 직전입니다. 더 앞은 볼 수 없습니다.', 'Before the Sun, just as the cloud is about to collapse. This is as far back as you can go.'))
+  } else if (!eraOf(state.timeMs)) ui?.notify(L('1900년입니다. 여기부터는 계산한 실제 위치입니다.', 'The year 1900. From here, the positions shown are the real ones, as calculated.'))
   else if (state.view !== 'roam' && ['sun', 'earth'].includes(state.focusId) && before < MOON_FROM && myr(state.timeMs) >= MOON_FROM) { // 태양계 전체에서는 이 뒤의 일이 보이지 않고, 지구 곁에서도 충돌이 뒤쪽에서 일어날 때가 있다
     const far = state.focusId === 'sun'
     toImpact()
-    if (far) ui?.notify('달을 만든 충돌을 보러 지구로 옮겼습니다.')
+    if (far) ui?.notify(L('달을 만든 충돌을 보러 지구로 옮겼습니다.', 'Moved to Earth to watch the Moon-forming impact.'))
   }
 }
+const WHOLE = L('태양계 전체를 보여 줍니다.', 'Showing the whole Solar System.'), movedTo = id => L(`${BODY[id].name} 쪽으로 옮겼습니다.`, `Moved to ${nameIn(BODY[id])}.`)
 // 보던 천체가 지금 시각에 없으면 가까운 천체로 옮긴다. 시각이 어떻게 바뀌었든 그리기 전에 여기를 지난다.
 function leaveMissing() {
   if (state.view === 'roam' && view.anchor) state.set({ focusId: view.anchor })
@@ -269,21 +275,21 @@ function leaveMissing() {
     if (!side) return
     const to = side < 0 ? b.before : b.after
     visit(to)
-    ui?.notify(`${spanText(b, span)} ${BODY[to].name} 쪽으로 옮겼습니다.`)
+    ui?.notify(`${spanText(b, span)} ${movedTo(to)}`)
   }
   const id = state.focusId, { name, parent } = BODY[id]
   if (there(id, ms)) return
   if (state.view === 'roam') return state.set({ focusId: 'sun' }) // 카메라는 그 자리에 둔다
   if (parent !== 'sun' && there(parent, ms)) id === 'theia' && Math.abs(myr(ms) - MOON_FROM) < 1e-8 ? toImpact() : visit(parent) // 1e-8: 나흘. 테이아는 닿고 2.5시간 뒤에 사라진다
   else actions.overview()
-  ui?.notify(`${name}: ${eraOf(ms) === PAST && myr(ms) < bornAt(id) ? '아직 생기지 않은 때입니다.' : eraOf(ms) === AHEAD && BODY[id].kind !== 'gone' ? goneText(id) : '이제 없습니다.'} ${state.focusId === 'sun' ? '태양계 전체를 보여 줍니다.' : `${BODY[parent].name} 쪽으로 옮겼습니다.`}`)
+  ui?.notify(`${name}: ${eraOf(ms) === PAST && myr(ms) < bornAt(id) ? L('아직 생기지 않은 때입니다.', 'it has not formed yet.') : eraOf(ms) === AHEAD && BODY[id].kind !== 'gone' ? goneText(id) : L('이제 없습니다.', 'it no longer exists.')} ${state.focusId === 'sun' ? WHOLE : movedTo(parent)}`)
 }
 // 삼켜지는 행성을 따라가다 부푼 태양이 카메라까지 덮으면 물러난다
 function leaveSwallowed(ms) {
   const { focusId: id } = state, star = view.bodies.get('sun')
   if (eraOf(ms) !== AHEAD || state.view === 'roam' || !eatenBy(id) || view.camera.position.distanceTo(star.group.position) > 1.1 * star.spin.scale.x) return
   actions.overview()
-  ui?.notify(`${BODY[id].name}: 부푼 태양이 삼키고 있습니다. 태양계 전체를 보여 줍니다.`)
+  ui?.notify(`${BODY[id].name}: ${L('부푼 태양이 삼키고 있습니다.', 'the swollen Sun is swallowing it.')} ${WHOLE}`)
 }
 let steadyAt = 0 // 보고 있는 구름의 그림이 마지막으로 다 갖춰져 있던 때
 function draw() {
@@ -311,7 +317,7 @@ window.__sim = { state, actions, view, flows, sun, flares, draw }
 requestAnimationFrame(frame)
 // 하나라도 못 받았으면 알린다. 못 받은 자료는 기본 색이나 멈춘 그림으로 남는다.
 Promise.all([view.ready, sun.ready, flaresReady, probesReady, ...Object.values(flows).map(f => f.ready)])
-  .then(all => { if (all.includes(false)) ui?.notify('일부 자료를 읽지 못했습니다. 새로고침해 보세요.') })
+  .then(all => { if (all.includes(false)) ui?.notify(L('일부 자료를 읽지 못했습니다. 새로고침해 보세요.', 'Some data could not be loaded. Try reloading the page.')) })
 await Promise.all([view.ready, sun.ready, flaresReady, flows[state.focusId]?.ready, probesReady.then(() => view.loadModel(state.focusId))])
 held = false
 window.__ready = true

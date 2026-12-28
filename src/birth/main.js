@@ -9,9 +9,10 @@ import { chaptersOf } from './story.js'
 import { createUI } from './ui.js'
 import { combine, decode, giantRoles, onOrbit, place } from './orbits.js'
 import { addKeys } from '../keys.js'
+import { L } from '../lang.js'
 
 const TURN = 1.3 // 1 AU 의 천체가 재생 1초에 도는 보기용 각(라디안)
-const GIANTS = [['목성', '#dcb48a'], ['토성', '#e6cf98'], ['다섯째 거대 행성', '#c9a7e8'], ['천왕성', '#9ed8dc'], ['해왕성', '#6f93f0']].map(([name, c]) => ({ name, color: new THREE.Color(c) }))
+const GIANTS = [[L('목성', 'Jupiter'), '#dcb48a'], [L('토성', 'Saturn'), '#e6cf98'], [L('다섯째 거대 행성', 'Fifth giant planet'), '#c9a7e8'], [L('천왕성', 'Uranus'), '#9ed8dc'], [L('해왕성', 'Neptune'), '#6f93f0']].map(([name, c]) => ({ name, color: new THREE.Color(c) }))
 // 지금의 궤도(JPL, J2000 황도 기준): a, e, 기울기, 승교점, 근일점 경도(도)
 const REAL = [['수성', .387, .2056, 7, 48.33, 77.46], ['금성', .7233, .0068, 3.39, 76.68, 131.6], ['지구', 1, .0167, 0, 0, 102.94], ['화성', 1.5237, .0934, 1.85, 49.56, 336.06],
   ['목성', 5.2029, .0484, 1.3, 100.47, 14.73], ['토성', 9.5367, .0539, 2.49, 113.66, 92.6], ['천왕성', 19.1892, .0473, .77, 74.02, 170.95], ['해왕성', 30.0699, .0086, 1.77, 131.78, 44.96]]
@@ -39,7 +40,7 @@ function start(first, buffer, run, other, inner) {
   for (const b of system.rocky) b.hits = head.hits.filter(h => h[1] === b.id).map(h => ({ at: line.placeOf(h[0]) * line.total, size: h[4] / h[3] }))
 
   let renderer
-  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true }) } catch (e) { throw Object.assign(e, { notice: '이 브라우저에서 WebGL을 켤 수 없어 화면을 그리지 못합니다.' }) }
+  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true }) } catch (e) { throw Object.assign(e, { notice: L('이 브라우저에서 WebGL을 켤 수 없어 화면을 그리지 못합니다.', 'This browser cannot start WebGL, so the view cannot be drawn.') }) }
   renderer.toneMapping = THREE.NeutralToneMapping
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(45, 1, .01, 5000)
   camera.position.set(0, Math.sin(.5), Math.cos(.5))
@@ -139,7 +140,7 @@ function start(first, buffer, run, other, inner) {
       squash(place(o, o.mean, p))
       balls.put(p, sizeOf(radiusOf(m)) * stay, look[k].color)
       orbits.put(o, look[k].color, .5 * smooth(.01, 3, m) * stay * fade)
-      if (m > 2 && stay > .5) tag(`g${k}`, m < 30 && t < 3 ? `${look[k].name}의 핵` : look[k].name, p, sizeOf(radiusOf(m)))
+      if (m > 2 && stay > .5) tag(`g${k}`, m < 30 && t < 3 ? L(`${look[k].name}의 핵`, `${look[k].name}’s core`) : look[k].name, p, sizeOf(radiusOf(m)))
     })
     // 합쳐지기 직전에는 두 천체가 만나도록 자리를 옮겨 그린다. 움직이는 상대를 쫓으면 태양을 거꾸로 돌기도 하므로, 만날 때의 어긋남만큼 옮긴다. 태양에 떨어지는 천체는 가운데로 옮긴다
     const rockAt = (b, out, sec) => {
@@ -162,7 +163,7 @@ function start(first, buffer, run, other, inner) {
       const stay = staying(b), size = sizeOf(radiusOf(m)) * stay
       balls.put(p, size * (1 + 1.2 * Math.max(0, hot - .5)), rockColor(b.id), hot)
       orbits.put(o, WARM, (.1 + .35 * Math.max(Math.min(1, m), showReal)) * smooth(.02, 1, t) * stay * fade)
-      if (b.id === head.moon.into && t > head.moon.t) tag('earth', '지구에 해당하는 행성', p, size)
+      if (b.id === head.moon.into && t > head.moon.t) tag('earth', L('지구에 해당하는 행성', 'Earth’s counterpart'), p, size)
     }
     const early = smooth(.1, 3, t) * .3 * (1 - .4 * showReal)
     let icy = 0
@@ -180,9 +181,9 @@ function start(first, buffer, run, other, inner) {
       const { x, z } = camera.position, far = Math.sqrt(snow), k = far / Math.max(Math.hypot(x, z), 1e-6) // far: squash() 와 같은 눈금
       ring.scale.setScalar(far)
       ring.material.opacity = .7 * smooth(0, .02, t) * (1 - smooth(DISK.inner, DISK.inner + .3, t))
-      tag('snow', '눈선(물이 어는 경계)', [x * k, 0, z * k], 0, 11) // 카메라에 가까운 쪽에 적고 조금 더 띄워 태양과 그 이름표를 피한다
+      tag('snow', L('눈선(물이 어는 경계)', 'Snow line (where water freezes)'), [x * k, 0, z * k], 0, 11) // 카메라에 가까운 쪽에 적고 조금 더 띄워 태양과 그 이름표를 피한다
     }
-    if (born) tag('sun', t < CLOUD.fade ? '원시 태양' : '태양', [0, 0, 0], sun.ball.scale.x)
+    if (born) tag('sun', t < CLOUD.fade ? L('원시 태양', 'Protosun') : L('태양', 'Sun'), [0, 0, 0], sun.ball.scale.x)
     finish(t, part, star, { mass, live, biggest, icy: t > head.disk.t.at(-1) ? 0 : icy / head.disk.bodies.length, gas: diskMass(t), accretion: t >= SUN_BORN && t < DISK.inner + .3 ? accretion(t) : 0, snow, jupiter: giantMass(0, t) })
   }
   function finish(t, part, star, facts = {}) {
@@ -236,6 +237,6 @@ load().then(data => start(...data)).catch(e => {
   const p = document.createElement('p')
   p.className = 'notice'
   p.setAttribute('role', 'alert')
-  p.textContent = e.notice ?? '계산 자료를 읽지 못했습니다. 새로 고쳐 주세요.'
+  p.textContent = e.notice ?? L('계산 자료를 읽지 못했습니다. 새로 고쳐 주세요.', 'The simulation data could not be loaded. Please reload the page.')
   document.getElementById('ui').replaceChildren(p)
 })

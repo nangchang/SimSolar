@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>실시간 토성</title>
+  <title data-en="Live Saturn">실시간 토성</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='9' fill='%23e8d4a0'/><ellipse cx='16' cy='16' rx='15' ry='4' fill='none' stroke='%23b89c62' stroke-width='2.5'/></svg>">
   <link rel="stylesheet" href="/src/style.css">
 </head>
 <body data-planet="saturn">
-  <canvas id="view" tabindex="0" role="application" aria-label="실시간으로 계산하는 토성의 3차원 화면. 화살표 키로 돌리고 더하기와 빼기 키로 확대합니다. 누르면 그 자리에 소용돌이를 만듭니다."></canvas>
-  <div id="ui"><p class="notice" role="status">계산을 준비하고 있습니다.</p></div>
+  <canvas id="view" tabindex="0" role="application" data-en="3D view of Saturn, simulated live. Use the arrow keys to rotate, and plus and minus to zoom. Click to create a vortex at that spot." aria-label="실시간으로 계산하는 토성의 3차원 화면. 화살표 키로 돌리고 더하기와 빼기 키로 확대합니다. 누르면 그 자리에 소용돌이를 만듭니다."></canvas>
+  <div id="ui"><p class="notice" role="status" data-en="Preparing the simulation.">계산을 준비하고 있습니다.</p></div>
   <script type="module" src="/src/live/main.js"></script>
 </body>
 </html>

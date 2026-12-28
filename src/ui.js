@@ -1,12 +1,13 @@
 import { BODIES, BODY, GONE, MIN_MS, MAX_MS, PROBES, blockers } from './bodies.js'
-import { NARROW, ageText, badge, claimHtml, drawPlay, rowsHtml, sinceText, ticksHtml } from './birth/words.js'
+import { NARROW, badge, claimHtml, drawPlay, rowsHtml, ticksHtml } from './birth/words.js'
 import { orbitOf } from './ephemeris.js'
+import { AHEAD, PAST, eraOf } from './era.js'
 import { drawButterfly, pick, timeline } from './butterfly.js'
 import { flareLabel } from './flares.js'
 import { addSpace } from './keys.js'
-import { IMPACT, isPast, line, myr, toMs } from './past/clock.js'
-import { bornAt, exists } from './past/history.js'
-import { CLAIMS, COMMON, EVENTS, STORY, SURE, agoText, factsAt, flowText, sureAt } from './past/text.js'
+import * as aheadText from './future/text.js'
+import { bornAt } from './past/history.js'
+import * as pastText from './past/text.js'
 import { hasFlow } from './state.js'
 
 const AU_KM = 149597870.7, X = 1e-4, M = 1e-5 // 플레어 등급의 최소 세기(W/m²)
@@ -167,6 +168,15 @@ const CREDITS = `
 <li>지구와 화성의 옛 표면: ${link('https://doi.org/10.1126/sciadv.1600983', 'Hoffman 외, 2017')}, ${link('https://doi.org/10.1073/pnas.2105746118', 'Chowdhury 외, 2021')}, ${link('https://doi.org/10.1038/s41586-018-0131-1', 'Bindeman 외, 2018')}, ${link('https://zenodo.org/records/1258929', 'Carr·Head, 2010')}</li>
 <li>젊은 태양: ${link('https://arxiv.org/abs/1503.04107', 'Baraffe 외, 2015')}, ${link('https://arxiv.org/abs/0712.1763', 'Güdel, 2007')}. 궤도를 되짚을 수 있는 한계: ${link('https://arxiv.org/abs/1103.1084', 'Laskar 외, 2011')}</li>
 </ul>
+<h3>먼 미래(2100년보다 뒤)</h3>
+<p>논문의 값과 고른 값을 이어 만든 것이며, 이 앱이 계산한 시뮬레이션이 아닙니다. 아래 논문은 원문이 아니라 검색 결과의 요약으로만 확인했습니다. 계산이 서로 다를 때는 하나를 골랐습니다.</p>
+<ul>
+<li>태양의 크기, 온도, 질량과 지구가 삼켜지는 때: ${link('https://arxiv.org/abs/0801.4031', 'Schröder·Smith, 2008')}. 지구가 살아남는다는 계산: ${link('https://www.aanda.org/10.1051/0004-6361/202660576', 'Esseldeurs 외, 2026')}. 삼켜질 수 있다는 계산: ${link('https://arxiv.org/abs/2304.07808', 'Lanza 외, 2023')}</li>
+<li>지구의 바다와 공기: ${link('https://doi.org/10.1038/nature12827', 'Leconte 외, 2013')}, ${link('https://astrobiology.nasa.gov/news/under-the-bright-lights-of-an-aging-sun/', 'Wolf·Toon(NASA)')}, ${link('https://arxiv.org/abs/2103.02694', 'Ozaki·Reinhard, 2021')}, ${link('https://arxiv.org/abs/2409.10714', 'Graham 외, 2024')}</li>
+<li>토성의 고리: ${link('https://science.nasa.gov/missions/cassini/nasa-research-reveals-saturn-is-losing-its-rings-at-worst-case-scenario-rate/', "O'Donoghue 외, 2019(NASA)")}. 수성의 궤도: ${link('https://doi.org/10.1038/nature08096', 'Laskar·Gastineau, 2009')}. 안드로메다은하: ${link('https://arxiv.org/abs/2408.00064', 'Sawala 외, 2025')}</li>
+<li>적색거성 때의 목성과 위성: ${link('https://arxiv.org/abs/1605.04924', 'Ramirez·Kaltenegger, 2016')}, ${link('https://arxiv.org/abs/2505.15495', 'Mullens 외, 2025')}. 행성상성운: ${link('https://arxiv.org/abs/1805.02643', 'Gesicki 외, 2018')}</li>
+<li>행성이 흩어지는 과정: ${link('https://arxiv.org/abs/2009.07296', 'Zink 외, 2020')}. 별이 모두 꺼진 뒤: ${link('https://arxiv.org/abs/astro-ph/9701131', 'Adams·Laughlin, 1997')}, ${link('https://en.wikipedia.org/wiki/Black_dwarf', '흑색왜성(위키백과)')}</li>
+</ul>
 <h3>소프트웨어</h3>
 <ul>
 <li>${link('https://threejs.org', 'three.js')}: MIT, © 2010–2026 three.js authors</li>
@@ -183,7 +193,14 @@ const bodyItem = b => {
   return `<li><button type="button" data-body="${b.id}"><i style="background:${b.color}"></i>${b.name}</button>${moons.length ? `<ul>${moons.map(bodyItem).join('')}</ul>` : ''}</li>`
 }
 const bodyList = list => `<ul>${list.map(bodyItem).join('')}</ul>`
-const ERAS = line.parts.filter(p => p.name)
+// 시대마다의 글과 이름 있는 장. 고르는 상자의 값은 옛 시대가 '0'부터, 먼 미래가 'f0'부터다
+const TEXT = { past: { ...pastText, whenText: pastText.agoText, key: '' }, ahead: { ...aheadText, key: 'f' } }
+const ERAS = { past: PAST.line.parts.filter(p => p.name), ahead: AHEAD.line.parts.filter(p => p.name) }
+const options = id => ERAS[id].map((p, k) => `<option value="${TEXT[id].key}${k}">${p.name}</option>`).join('')
+const eventItems = (id, name) => TEXT[id].EVENTS.map((e, k) => `<li><button type="button" data-${name}="${k}"><span>${badge(e.kind)}${e.name}</span><small>${TEXT[id].whenText(e.t)}</small></button></li>`).join('')
+// 긴 시간 막대: 왼쪽 절반이 옛 시대, 가운데(NOW_AT)가 지금, 오른쪽 절반이 먼 미래. 가운데에서 SNAP 칸 안은 지금이다
+const NOW_AT = 10000, SNAP = 100
+const barTicks = ticksHtml([...ERAS.past.map(p => ({ s0: p.s0 / 2 })), { s0: .5 }, ...ERAS.ahead.slice(1).map(p => ({ s0: .5 + p.s0 / 2 }))])
 // 볼거리: [근거, 이름, 무엇이 보이나, 때, 주소]. 화면에 그 일이 보이는 것만 담는다. 주소를 고치면 화면을 열어 확인할 것. 대적점과 지구의 낮 쪽은 날짜에 따라 옮겨 가므로 때를 적는다.
 const SIGHTS = [
   ['모형', '한반도를 지나는 개기일식', '달의 본그림자가 평양과 원산 쪽을 지납니다. 재생하면 태평양으로 건너갑니다.', '2035년 9월 2일', '?focus=earth&t=2035-09-02T00:46Z&size=1&rate=600&play=0&cam=120,15,3'],
@@ -255,8 +272,8 @@ const HTML = `
 </div>
 <section class="panel dock" aria-label="시간 조절">
 <div class="eras">
-  <select data-el="era" aria-label="시대 고르기">${ERAS.map((p, k) => `<option value="${k}">${p.name}</option>`).join('')}<option value="now">지금의 태양계</option></select>
-  <div class="track">${ticksHtml(ERAS)}<input type="range" min="0" max="10000" step="10" data-el="ages" aria-label="46억 년의 시간"></div>
+  <select data-el="era" aria-label="시대 고르기"><optgroup label="옛 시대">${options('past')}</optgroup><option value="now">지금의 태양계</option><optgroup label="먼 미래">${options('ahead')}</optgroup></select>
+  <div class="track">${barTicks}<input type="range" min="0" max="${2 * NOW_AT}" step="10" data-el="ages" aria-label="태양계의 처음부터 끝까지"></div>
   <button type="button" data-el="jump">볼거리와 사건</button>
   <span class="sure" data-el="sure"></span>
 </div>
@@ -274,7 +291,9 @@ const HTML = `
 <dialog class="jump" aria-labelledby="jump-title" closedby="any"><form method="dialog"><h2 id="jump-title">볼거리와 주요 사건</h2><button>닫기</button></form>
   <ul class="events">${SIGHTS.map(([kind, name, what, when, url]) => `<li><a href="${url}"><span>${badge(kind)}${name}<br><small>${what}</small></span><small>${when}</small></a></li>`).join('')}</ul>
   <h3>옛 시대</h3>
-  <ul class="events">${EVENTS.map((e, k) => `<li><button type="button" data-past="${k}"><span>${badge(e.kind)}${e.name}</span><small>${agoText(e.t)}</small></button></li>`).join('')}</ul>
+  <ul class="events">${eventItems('past', 'past')}</ul>
+  <h3>먼 미래</h3>
+  <ul class="events">${eventItems('ahead', 'ahead')}</ul>
   <h3>탐사선</h3>
   <ul class="events">${MISSIONS.map(({ id, k, name, ms }) => `<li><button type="button" data-mission="${id}" data-k="${k}" disabled><span>${name}</span><small>${day.format(ms)}</small></button></li>`).join('')}</ul>
   <p class="hint">탐사선의 날짜는 현지 시각(${ZONE}) 기준입니다. 일식과 월식은 지구나 달, 다른 플레어는 태양을 고르면 정보 창에서 찾아갈 수 있습니다.</p></dialog>`
@@ -378,10 +397,10 @@ export function createUI({ root, state, actions }) {
   const togglePlay = () => state.set({ playing: !state.playing })
   el.play.onclick = togglePlay
   el.now.onclick = () => actions.setTime(Date.now())
-  el.era.onchange = () => { if (el.era.value === 'now') actions.setTime(Date.now()); else actions.era(ERAS[el.era.value]) }
-  el.ages.oninput = () => { // 오른쪽 끝은 지금이다
-    const s = el.ages.value / el.ages.max
-    actions.scrub(s < 1 ? toMs(line.timeAt(s)) : Date.now())
+  el.era.onchange = () => { const v = el.era.value; if (v === 'now') actions.setTime(Date.now()); else v[0] === 'f' ? actions.era(ERAS.ahead[v.slice(1)], AHEAD) : actions.era(ERAS.past[v], PAST) }
+  el.ages.oninput = () => {
+    const s = el.ages.value / NOW_AT
+    actions.scrub(s < 1 ? PAST.toMs(PAST.line.timeAt(s)) : s > 1 + SNAP / NOW_AT ? AHEAD.toMs(AHEAD.line.timeAt(s - 1)) : Date.now())
   }
   el.share.onclick = () => actions.copyLink()
   el.credits.onclick = () => credits.showModal()
@@ -391,7 +410,8 @@ export function createUI({ root, state, actions }) {
     if (narrow.matches) for (const p of panels) p.open = false
     go()
   }
-  for (const b of all('[data-past]')) b.onclick = jumpTo(() => actions.pastEvent(EVENTS[b.dataset.past]))
+  for (const b of all('[data-past]')) b.onclick = jumpTo(() => actions.farEvent(pastText.EVENTS[b.dataset.past], PAST))
+  for (const b of all('[data-ahead]')) b.onclick = jumpTo(() => actions.farEvent(aheadText.EVENTS[b.dataset.ahead], AHEAD))
   const missions = all('[data-mission]')
   for (const b of missions) b.onclick = jumpTo(() => actions.probeEvent(b.dataset.mission, +b.dataset.k))
 
@@ -445,33 +465,33 @@ export function createUI({ root, state, actions }) {
       <small>시작 ${dayTime.format(f.startMs)} · 최대 ${hourMinute.format(f.peakMs)}</small></span></li>`).join('') || `<li class="none">${note || '없음'}</li>`
   }
 
-  // ---- 옛 시대 ----
-  let shownPast = null, shownThen = '', shownClaims = ''
-  function drawPast(ms, sizeTimes) { // 돌려주는 값: 옛 시대이면 true
-    const past = isPast(ms), t = past ? myr(ms) : null, sure = sureAt(t)
-    if (past !== shownPast) {
-      shownPast = past
-      for (const k of ['old', 'age', 'paceBox']) el[k].hidden = !past
-      for (const k of ['present', 'date', 'rateBox', 'utc']) el[k].hidden = past
-      if (!past) el.local.innerHTML = `현지 시각 <span data-el="zone">${ZONE}</span>`
+  // ---- 옛 시대와 먼 미래 ----
+  let shownFar = null, shownThen = '', shownClaims = ''
+  function drawFar(ms, sizeTimes) { // 돌려주는 값: 실제 위치의 바깥이면 true
+    const era = eraOf(ms), far = !!era, t = far ? era.t(ms) : null, text = TEXT[era?.id ?? 'past'], sure = text.sureAt(t), [name, kind, why] = text.SURE[sure]
+    if (far !== shownFar) {
+      shownFar = far
+      for (const k of ['old', 'age', 'paceBox']) el[k].hidden = !far
+      for (const k of ['present', 'date', 'rateBox', 'utc']) el[k].hidden = far
+      if (!far) el.local.innerHTML = `현지 시각 <span data-el="zone">${ZONE}</span>`
     }
-    if (el.sure.textContent !== SURE[sure][0]) [el.sure.textContent, , el.sure.title] = SURE[sure], el.sure.className = `sure ${SURE[sure][1]}`
+    if (el.sure.textContent !== name || el.sure.title !== why) el.sure.textContent = name, el.sure.title = why, el.sure.className = `sure ${kind}`
     for (const b of all('[data-body]')) {
-      const { id, kind } = BODY[b.dataset.body], off = past ? kind === 'probe' || !exists(id, t) : kind === 'gone'
+      const { id, kind } = BODY[b.dataset.body], off = far ? kind === 'probe' || !era.exists(id, t) : kind === 'gone'
       if (b.classList.contains('unborn') !== off) b.classList.toggle('unborn', off), b.title = off ? '이때는 없습니다. 누르면 볼 수 있는 때로 갑니다.' : ''
     }
-    const s = past ? line.placeOf(t) : 1, k = past ? ERAS.findLastIndex(p => s >= p.s0) : 'now'
-    if (el.era.value !== `${k}`) el.era.value = k
-    if (document.activeElement !== el.ages || state.playing || !past) el.ages.value = s * el.ages.max
-    if (!past) return el.ages.setAttribute('aria-valuetext', '지금의 태양계'), false
-    el.age.textContent = agoText(t)
-    el.local.textContent = ERAS[k].id === 'moon' ? sinceText((t - IMPACT) * 8766e6) : ageText(t)
-    el.ages.setAttribute('aria-valuetext', `${agoText(t)}, ${el.local.textContent}, ${ERAS[k].name}`)
-    el.paceText.textContent = `${state.pace}배 · ${flowText(t, state.pace)}`
+    const s = far ? era.line.placeOf(t) : 0, parts = far && ERAS[era.id], k = far && parts.findLastIndex(p => s >= p.s0), value = far ? text.key + k : 'now'
+    if (el.era.value !== value) el.era.value = value
+    if (document.activeElement !== el.ages || state.playing || !far) el.ages.value = NOW_AT * (era === PAST ? s : 1 + s)
+    if (!far) return el.ages.setAttribute('aria-valuetext', '지금의 태양계'), false
+    el.age.textContent = text.whenText(t)
+    el.local.textContent = text.momentText(t)
+    el.ages.setAttribute('aria-valuetext', `${text.whenText(t)}, ${el.local.textContent}, ${parts[k].name}`)
+    el.paceText.textContent = `${state.pace}배 · ${text.flowText(t, state.pace)}`
     const id = state.focusId
-    const then = t < bornAt(id) ? '' : rowsHtml([...factsAt(id, t, id !== 'sun' && id !== 'theia' && orbitOf(id, ms)), ...timesText(sizeTimes) ? [['화면 속 크기', timesText(sizeTimes)]] : []])
+    const then = !era.exists(id, t) || era === PAST && t < bornAt(id) ? '' : rowsHtml([...text.factsAt(id, t, id !== 'sun' && id !== 'theia' && orbitOf(id, ms)), ...timesText(sizeTimes) ? [['화면 속 크기', timesText(sizeTimes)]] : []])
     if (then !== shownThen) el.then.innerHTML = shownThen = then
-    const html = `${CLAIMS[id](t).map(claimHtml).join('')}<h3>${ERAS[k].name}</h3>${[...STORY[ERAS[k].id], COMMON[sure]].map(claimHtml).join('')}`
+    const html = `${(text.CLAIMS[id]?.(t) ?? []).map(claimHtml).join('')}<h3>${parts[k].name}</h3>${[...text.STORY[parts[k].id], text.COMMON[sure]].map(claimHtml).join('')}`
     if (html !== shownClaims) el.claims.innerHTML = shownClaims = html
     return true
   }
@@ -486,7 +506,7 @@ export function createUI({ root, state, actions }) {
       range = span
       for (const b of probeButtons) b.disabled = probesFailed
       for (const b of missions) b.disabled = !probesHere // 궤적을 받기 전에는 갈 수 없다
-      if (drawPast(ms, sizeTimes)) return cover()
+      if (drawFar(ms, sizeTimes)) return cover()
       const date = localValue(ms)
       if (date !== shownDate && document.activeElement !== el.date) el.date.value = shownDate = date
       el.utc.textContent = `UTC ${new Date(ms).toISOString().slice(0, 19).replace('T', ' ')}`

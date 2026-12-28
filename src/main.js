@@ -4,8 +4,12 @@ import { boostRate, createState, DEFAULTS, FLOW_RATE } from './state.js'
 import { info, orientation, pace, positionKm } from './ephemeris.js'
 import { nextEclipse, shadowSpot } from './eclipses.js'
 import { latLonToVec } from './geo.js'
-import { IMPACT, START_MS, advance, isPast, line, myr, secondsAt, toMs } from './past/clock.js'
-import { bornAt, exists, sizeAt } from './past/history.js'
+import { AHEAD, PAST, eraOf } from './era.js'
+import { END, END_MS } from './future/clock.js'
+import { eatenBy, goneAt } from './future/history.js'
+import { goneText, whenText } from './future/text.js'
+import { IMPACT, START_MS, line, myr } from './past/clock.js'
+import { bornAt } from './past/history.js'
 import { agoText } from './past/text.js'
 import { scaledRadii } from './scale.js'
 import { createScene } from './scene.js'
@@ -15,20 +19,20 @@ import { loadFlares } from './flares.js'
 import { createSun } from './sun.js'
 import { createUI, eventRate, spanSide, spanText } from './ui.js'
 
-const clamp = ms => Math.min(MAX_MS, Math.max(START_MS, ms))
+const clamp = ms => Math.min(END_MS, Math.max(START_MS, ms))
 
 // 주소 매개변수. 잘못된 값은 버리고 기본값을 쓴다.
 const q = new URLSearchParams(location.search)
 const num = (key, lo, hi) => { const v = q.get(key) ? Number(q.get(key)) : NaN; return v >= lo && v <= hi ? v : undefined }
 const oneOf = (key, list) => list.includes(q.get(key)) ? q.get(key) : undefined
 const asked = Date.parse((q.get('t') ?? '').replace(/(T\S*) /, '$1+')) // 주소의 +09:00 은 빈칸으로 풀려 들어온다
-const pastAsked = num('past', -1, 4567.3) // 첫 고체가 굳은 뒤 백만 년(src/past/clock.js)
+const pastAsked = num('past', -1, 4567.3), aheadAsked = num('future', 0, END) // 첫 고체가 굳은 뒤 백만 년(src/past/clock.js), 2100년에서 센 백만 년(src/future/clock.js)
 const focusAsked = oneOf('focus', Object.keys(BODY)), isProbe = id => BODY[id]?.kind === 'probe'
 const rate = num('rate', -3.2e7, 3.2e7), viewAsked = oneOf('view', ['free', 'surface'])
 const cam = (q.get('cam') ?? '').split(',').map(Number), [camLon, camLat, camFar] = cam // 보는 방향(경도, 위도)과 거리(반지름의 배수). view.shot() 이 적은 것
 const camAsked = cam.length === 3 && Math.abs(camLon) <= 360 && Math.abs(camLat) <= 90 && camFar > 0 && camFar < Infinity && [latLonToVec(camLat, camLon), camFar, viewAsked === 'surface']
 const given = {
-  timeMs: pastAsked !== undefined ? clamp(toMs(pastAsked)) : Math.max(MIN_MS, clamp(Number.isNaN(asked) ? Date.now() : asked)),
+  timeMs: pastAsked !== undefined ? clamp(PAST.toMs(pastAsked)) : aheadAsked !== undefined ? AHEAD.toMs(aheadAsked) : Math.max(MIN_MS, Math.min(MAX_MS, Number.isNaN(asked) ? Date.now() : asked)),
   focusId: isProbe(focusAsked) ? undefined : focusAsked, view: rate ? viewAsked : undefined,
   rate: rate || undefined, playing: rate !== 0 && q.get('play') !== '0', sizeScale: num('size', 1, 2000), distPower: num('dist', 0.35, 1),
   sunBand: oneOf('band', ['visible', '171', '193', '304']),
@@ -103,7 +107,7 @@ function visit(id) {
 }
 let seen = NaN // 마지막으로 찾아간 플레어나 식의 최대 시각
 // 지금 시각에 있는 천체인가(탐사선은 따로 본다)
-const there = (id, ms) => isPast(ms) ? exists(id, myr(ms)) : BODY[id].kind !== 'gone'
+const there = (id, ms) => { const era = eraOf(ms); return era ? era.exists(id, era.t(ms)) : BODY[id].kind !== 'gone' }
 const MOON_FROM = line.parts.find(p => p.id === 'moon').from
 function toImpact() { // 부딪치는 자리가 보이는 쪽에서 지구를 본다
   stopWaiting()
@@ -113,11 +117,12 @@ function toImpact() { // 부딪치는 자리가 보이는 쪽에서 지구를 �
 const actions = {
   focus: id => {
     if (!isProbe(id)) {
-      if (!there(id, state.timeMs)) { // 옛 시대에 아직 없거나 이미 사라진 천체: 생긴 때로 간다
-        state.timeMs = toMs(line.timeAt((secondsAt(bornAt(id)) + 1.5) / line.total))
+      if (!there(id, state.timeMs)) { // 옛 시대에 아직 없거나 이미 사라진 천체: 생긴 때로 간다. 먼 미래에 사라진 천체: 사라지기 전으로 간다
+        const last = eraOf(state.timeMs) === AHEAD && BODY[id].kind !== 'gone', era = last ? AHEAD : PAST
+        state.timeMs = era.toMs(era.line.timeAt((era.secondsAt(last ? goneAt(id) : bornAt(id)) + (last ? -8 : 1.5)) / era.line.total))
         visit(id)
         state.set({ rate: Math.abs(state.rate) }) // 거꾸로 흐르면 곧 다시 사라진다
-        return ui?.notify(`${BODY[id].name}의 처음 모습을 볼 수 있는 때로 옮겼습니다.`)
+        return ui?.notify(`${BODY[id].name}의 ${last ? '마지막' : '처음'} 모습을 볼 수 있는 때로 옮겼습니다.`)
       }
       return visit(id)
     }
@@ -136,7 +141,7 @@ const actions = {
   // 지금 장면을 여는 주소를 복사한다. 자유 비행의 자세는 주소에 담지 않아서, 같은 자리에서 초점을 바라보는 장면이 된다.
   copyLink: async () => {
     const { timeMs: ms, focusId: focus, rate, playing, sizeScale: size, distPower: dist } = state, [lon, lat, far] = view.shot()
-    const p = new URLSearchParams({ ...isPast(ms) ? { past: myr(ms) } : { t: new Date(ms).toISOString() }, focus, view: state.view === 'surface' ? 'surface' : 'free',
+    const era = eraOf(ms), p = new URLSearchParams({ ...era ? { [era === PAST ? 'past' : 'future']: era.t(ms) } : { t: new Date(ms).toISOString() }, focus, view: state.view === 'surface' ? 'surface' : 'free',
       cam: [lon.toFixed(2), lat.toFixed(2), +far.toPrecision(5)], rate, ...!playing && { play: 0 }, size, dist, band: state.sunBand })
     const url = `${location.origin}${location.pathname}?${`${p}`.replaceAll('%2C', ',').replaceAll('%3A', ':')}`
     try {
@@ -159,24 +164,24 @@ const actions = {
     state.set({ playing: false })
     actions.setTime(ms)
   },
-  // 옛 시대의 한 장을 처음부터 본다. 달을 만든 충돌부터는 볼 것이 지구에 있다.
-  era: part => {
+  // 옛 시대나 먼 미래의 한 장을 처음부터 본다. 달을 만든 충돌부터 바다가 마를 때까지는 볼 것이 지구에 있다.
+  era: (part, era) => {
     leaveScene() // 지구나 달로 가도 식을 보며 바꾼 크기는 되돌린다
     if (part.id === 'moon') toImpact()
-    else if (part.from >= MOON_FROM) visit('earth')
+    else if (era === PAST ? part.from >= MOON_FROM : ['warm', 'dry'].includes(part.id)) visit('earth')
     else actions.overview()
-    actions.setTime(toMs(line.timeAt(part.s0 + 2e-5)))
+    actions.setTime(era.toMs(era.line.timeAt(part.s0 + 2e-5)))
     state.set({ rate: Math.abs(state.rate), playing: true })
   },
-  // 옛 시대의 사건(src/past/text.js 의 EVENTS) 무렵으로 가서 앞으로 재생한다
-  pastEvent: ({ t, name, focus, lead = 1 }) => {
+  // 옛 시대나 먼 미래의 사건(text.js 의 EVENTS) 무렵으로 가서 앞으로 재생한다
+  farEvent: ({ t, name, focus, lead = 1 }, era) => {
     leaveScene()
-    if (t === IMPACT) toImpact()
+    if (era === PAST && t === IMPACT) toImpact()
     else if (focus === 'sun') actions.overview()
     else visit(focus)
-    actions.setTime(toMs(line.timeAt((secondsAt(t) - lead) / line.total)))
+    actions.setTime(era.toMs(era.line.timeAt((era.secondsAt(t) - lead) / era.line.total)))
     state.set({ rate: Math.abs(state.rate), playing: true })
-    ui?.notify(`${agoText(t)}: ${name}`)
+    ui?.notify(`${(era === PAST ? agoText : whenText)(t)}: ${name}`)
   },
   // 이전·다음 일식('solar')이나 월식('lunar')이 최대인 때로 간다. 크게 그린 달은 지구 곁으로 당겨져 그림자와 한 줄로 보이지 않으므로 실제 크기로 바꾼다.
   nextEclipse: (kind, dir) => {
@@ -221,7 +226,9 @@ function frame(now) {
   const dt = Math.min(0.25, Math.max(0, now - last) / 1000) // 탭이 가려졌다 돌아와도 시각이 튀지 않게. 첫 프레임의 now 는 last 보다 이를 수 있다.
   last = now
   if (state.playing && !held) {
-    if (isPast(state.timeMs) || (state.timeMs === MIN_MS && state.rate < 0)) playPast(dt)
+    const era = eraOf(state.timeMs)
+    if (era === PAST || (state.timeMs === MIN_MS && state.rate < 0)) playPast(dt)
+    else if (era || (state.timeMs === MAX_MS && state.rate > 0)) playAhead(dt)
     else playNow(dt)
   }
   if (state.playing || view.moving || now < awake || now - drawn > 250) draw(), drawn = now
@@ -229,19 +236,24 @@ function frame(now) {
 }
 function playNow(dt) {
   const max = view.flying ? 120 : Infinity // 날아가는 동안 천체가 크게 움직이면 화면도 홱 돈다. 유로파 곁을 스치는 주노에게는 5분/초도 빨라서 2분/초까지만 흘린다.
-  state.timeMs = Math.max(MIN_MS, clamp(state.timeMs + dt * Math.min(max, Math.max(-max, state.rate)) * 1000))
-  if (state.timeMs === MAX_MS) {
+  state.timeMs = Math.max(MIN_MS, Math.min(MAX_MS, state.timeMs + dt * Math.min(max, Math.max(-max, state.rate)) * 1000))
+  if (state.timeMs === MAX_MS && state.rate > 0) ui?.notify('여기부터는 별의 진화 모형으로 내다본 먼 미래입니다. 시간이 훨씬 빠르게 흐릅니다.')
+  else if (state.timeMs === MIN_MS && state.rate < 0) ui?.notify('여기부터는 이론과 가설로 재구성한 옛 시대입니다. 시간이 훨씬 빠르게 흐릅니다.')
+}
+function playAhead(dt) {
+  state.timeMs = AHEAD.advance(state.timeMs, dt, Math.sign(state.rate) * state.pace * (view.flying ? 0.25 : 1))
+  if (state.timeMs === END_MS) {
     state.set({ playing: false })
-    ui?.notify('2100년까지만 볼 수 있습니다.')
-  } else if (state.timeMs === MIN_MS && state.rate < 0) ui?.notify('여기부터는 이론과 가설로 재구성한 옛 시대입니다. 시간이 훨씬 빠르게 흐릅니다.')
+    ui?.notify('약 1000조 년 뒤, 차갑게 식은 태양만 남았습니다. 더 뒤는 볼 수 없습니다.')
+  } else if (state.timeMs === MAX_MS) ui?.notify('2100년입니다. 여기부터는 계산한 실제 위치입니다.')
 }
 function playPast(dt) {
   const before = myr(state.timeMs)
-  state.timeMs = advance(state.timeMs, dt, Math.sign(state.rate) * state.pace * (view.flying ? 0.25 : 1))
+  state.timeMs = PAST.advance(state.timeMs, dt, Math.sign(state.rate) * state.pace * (view.flying ? 0.25 : 1))
   if (state.timeMs === START_MS && state.rate < 0) {
     state.set({ playing: false })
     ui?.notify('태양이 생기기 전, 구름이 무너지기 직전입니다. 더 앞은 볼 수 없습니다.')
-  } else if (!isPast(state.timeMs)) ui?.notify('1900년입니다. 여기부터는 계산한 실제 위치입니다.')
+  } else if (!eraOf(state.timeMs)) ui?.notify('1900년입니다. 여기부터는 계산한 실제 위치입니다.')
   else if (state.view !== 'roam' && ['sun', 'earth'].includes(state.focusId) && before < MOON_FROM && myr(state.timeMs) >= MOON_FROM) { // 태양계 전체에서는 이 뒤의 일이 보이지 않고, 지구 곁에서도 충돌이 뒤쪽에서 일어날 때가 있다
     const far = state.focusId === 'sun'
     toImpact()
@@ -264,26 +276,34 @@ function leaveMissing() {
   if (state.view === 'roam') return state.set({ focusId: 'sun' }) // 카메라는 그 자리에 둔다
   if (parent !== 'sun' && there(parent, ms)) id === 'theia' && Math.abs(myr(ms) - MOON_FROM) < 1e-8 ? toImpact() : visit(parent) // 1e-8: 나흘. 테이아는 닿고 2.5시간 뒤에 사라진다
   else actions.overview()
-  ui?.notify(`${name}: ${isPast(ms) && myr(ms) < bornAt(id) ? '아직 생기지 않은 때입니다.' : '이제 없습니다.'} ${state.focusId === 'sun' ? '태양계 전체를 보여 줍니다.' : `${BODY[parent].name} 쪽으로 옮겼습니다.`}`)
+  ui?.notify(`${name}: ${eraOf(ms) === PAST && myr(ms) < bornAt(id) ? '아직 생기지 않은 때입니다.' : eraOf(ms) === AHEAD && BODY[id].kind !== 'gone' ? goneText(id) : '이제 없습니다.'} ${state.focusId === 'sun' ? '태양계 전체를 보여 줍니다.' : `${BODY[parent].name} 쪽으로 옮겼습니다.`}`)
+}
+// 삼켜지는 행성을 따라가다 부푼 태양이 카메라까지 덮으면 물러난다
+function leaveSwallowed(ms) {
+  const { focusId: id } = state, star = view.bodies.get('sun')
+  if (eraOf(ms) !== AHEAD || state.view === 'roam' || !eatenBy(id) || view.camera.position.distanceTo(star.group.position) > 1.1 * star.spin.scale.x) return
+  actions.overview()
+  ui?.notify(`${BODY[id].name}: 부푼 태양이 삼키고 있습니다. 태양계 전체를 보여 줍니다.`)
 }
 let steadyAt = 0 // 보고 있는 구름의 그림이 마지막으로 다 갖춰져 있던 때
 function draw() {
   leaveMissing()
-  const ms = state.timeMs, past = isPast(ms), rate = state.playing ? state.rate : 0, id = state.focusId, { reachM, radiusKm, parent } = BODY[id]
+  const ms = state.timeMs, era = eraOf(ms), rate = state.playing ? state.rate : 0, id = state.focusId, { reachM, radiusKm, parent } = BODY[id]
   const host = isProbe(id) ? probeState(id, ms)?.near?.id : parent
   let steady = true
   for (const k in flows) { // 보고 있지 않은 행성은 무한대 속도로 넘겨 멈춘 그림으로 둔다(프레임을 내려받지 않는다)
-    const full = flows[k].update(Math.max(ms, MIN_MS), !past && (id === k || host === k) ? rate : Infinity) // 옛 시대에는 흐름이 보이지 않는다
+    const full = flows[k].update(Math.min(MAX_MS, Math.max(ms, MIN_MS)), !era && (id === k || host === k) ? rate : Infinity) // 옛 시대와 먼 미래에는 흐름이 보이지 않는다
     if (id === k) steady = full
   }
   if (steady) steadyAt = performance.now()
   sun.update(ms)
   view.update(ms)
+  leaveSwallowed(ms)
   ui?.update(ms, () => ({ // 정보 창은 0.1초마다만 다시 쓰므로 그때만 구한다
-    info: past ? {} : info(id, ms), span: isProbe(id) ? probeSpan(id) : null, probesFailed, probesHere: !!probeSpan('voyager1'), flares: id === 'sun' && !past ? flares.active(ms) : [], chart: flares.chart, flareNote, failedBands: sun.failed,
+    info: era ? {} : info(id, ms), span: isProbe(id) ? probeSpan(id) : null, probesFailed, probesHere: !!probeSpan('voyager1'), flares: id === 'sun' && !era ? flares.active(ms) : [], chart: flares.chart, flareNote, failedBands: sun.failed,
     // 구름이 흐르지 않는 까닭. src/flow.js 의 flowWeight: 1초에 6시간짜리 프레임 6장부터 멈춘 그림
     flowStill: flowFailed[id] ? 'failed' : Math.abs(rate) >= 6 * 6 * 3600 ? 'fast' : performance.now() - steadyAt > 1500 ? (flows[id]?.failing() ? 'retry' : 'late') : '',
-    sizeTimes: scaledRadii(state, ms)[id] / (reachM ? reachM / 1000 : radiusKm[0] * (past ? sizeAt(id, myr(ms)) : 1)),
+    sizeTimes: scaledRadii(state, ms)[id] / (reachM ? reachM / 1000 : radiusKm[0] * (era ? era.sizeAt(id, era.t(ms)) : 1)),
   }))
 }
 

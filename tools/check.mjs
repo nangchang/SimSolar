@@ -1,4 +1,4 @@
-// npm test 로는 볼 수 없는 동작을 브라우저에서 확인한다: 탐사선의 초점, 기다림, 실패, 사건 단추, 날짜 칸, 카메라, 장면 주소, 볼거리와 사건 목록, 나비 그림, 자유 비행, 식과 위성의 그림자, 옛 시대, 태양계의 탄생. --test-name-pattern 으로 네 묶음쯤 나눠 함께 돌리면 1분 반쯤 걸린다.
+// npm test 로는 볼 수 없는 동작을 브라우저에서 확인한다: 탐사선의 초점, 기다림, 실패, 사건 단추, 날짜 칸, 카메라, 장면 주소, 볼거리와 사건 목록, 나비 그림, 자유 비행, 식과 위성의 그림자, 먼 미래와 옛 시대, 태양계의 탄생. --test-name-pattern 으로 네 묶음쯤 나눠 함께 돌리면 1분 반쯤 걸린다.
 // 사용: 개발 서버를 켜 두고 node tools/check.mjs [주소]
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -287,16 +287,16 @@ test('일식과 월식 단추: 최대인 때로 가서 멈추고, 그림자 쪽�
   assert.ok(s.out[0][5] === `부분일식${note} 천체를 실제 크기로 바꿨습니다. 재생을 누르면 그림자가 움직입니다.` && s.out[3][5].startsWith(`개기월식${note}`) && s.hidden && s.seen.every(a => a < 35), JSON.stringify(s))
 })
 test('일식과 월식을 보다가 옛 시대로 가도 크기 배율이 돌아온다', () => {
-  const s = open('?focus=earth&t=2024-10-10T00:00Z', `const out = [], { EVENTS } = await import('/src/past/text.js'), { line } = await import('/src/past/clock.js'), moon = line.parts.find(p => p.id === 'moon')
-    for (const kind of ['solar', 'lunar']) for (const go of [() => __sim.actions.era(moon), ...EVENTS.filter(e => e.focus === 'earth' || e.focus === 'moon').map(e => () => __sim.actions.pastEvent(e))]) {
+  const s = open('?focus=earth&t=2024-10-10T00:00Z', `const out = [], { EVENTS } = await import('/src/past/text.js'), { PAST } = await import('/src/era.js'), moon = PAST.line.parts.find(p => p.id === 'moon')
+    for (const kind of ['solar', 'lunar']) for (const go of [() => __sim.actions.era(moon, PAST), ...EVENTS.filter(e => e.focus === 'earth' || e.focus === 'moon').map(e => () => __sim.actions.farEvent(e, PAST))]) {
       __sim.actions.setTime(Date.parse('2024-10-10T00:00Z')); __sim.actions.nextEclipse(kind, 1); await frames(2); const near = state.sizeScale; go(); await frames(2); out.push(near + '>' + state.sizeScale) }
     return [out.length > 3, [...new Set(out)]]`, STILL)
   assert.deepEqual(s, [true, ['1>600']])
 })
 test('옛 시대: 재생으로 1900년을 앞뒤로 지나고, 시대를 고르거나 아직 없는 천체를 고르면 그때로 간다', () => {
-  const s = open('?focus=earth&t=1900-01-01T00:00:03Z&rate=-86400', `const out = {}, until = async ok => { for (let i = 0; i < 400 && !ok(); i++) await frames(1); await frames(8); return ok() }, old = () => state.timeMs < Date.UTC(1900, 0, 1)
+  const s = open('?focus=earth&t=1900-01-01T00:00:03Z&rate=0', `const out = {}, until = async ok => { for (let i = 0; i < 400 && !ok(); i++) await frames(1); await frames(8); return ok() }, old = () => state.timeMs < Date.UTC(1900, 0, 1)
     const look = () => [state.focusId, old(), !$('[data-el=age]').hidden, $('[data-el=date]').hidden, $('[data-el=sure]').textContent, notice()]
-    out.back = [await until(() => old()), ...look()]; state.set({ rate: 86400 }); out.on = [await until(() => !old()), ...look()]
+    state.set({ rate: -86400, playing: true }); out.back = [await until(() => old()), ...look()]; state.set({ rate: 86400 }); out.on = [await until(() => !old()), ...look()]
     const { era, ages } = Object.fromEntries([...document.querySelectorAll('[data-el]')].map(e => [e.dataset.el, e]))
     era.value = 0; era.dispatchEvent(new Event('change')); await frames(12); out.cloud = [...look(), $('[data-body=earth]').className, state.playing]
     press('[data-body=moon]'); await frames(12); out.moon = [...look(), $('[data-el=claims]').textContent.length > 50]
@@ -381,6 +381,64 @@ test('옛 시대: 처음부터 재생해도 카메라가 다른 천체 속에 �
     }
     return out`, FLY)
   for (const [id, focus, near, turn] of s) assert.ok(id === focus && near > 1 && turn < 12, `${id}: ${focus} ${near} ${turn}`)
+})
+test('먼 미래: 재생으로 2100년을 앞뒤로 지나고, 막대의 가운데는 지금이며, 사라진 천체를 고르면 사라지기 전으로 가고, 끝에서 멈춘다', () => {
+  const s = open('?focus=earth&t=2099-12-31T23:59:57Z&rate=0', `const out = {}, { AHEAD } = await import('/src/era.js'), el = Object.fromEntries([...document.querySelectorAll('[data-el]')].map(e => [e.dataset.el, e]))
+    const until = async ok => { for (let i = 0; i < 400 && !ok(); i++) await frames(1); await frames(8); return ok() }, far = () => state.timeMs > AHEAD.edge, look = () => [state.focusId, far(), !el.age.hidden, el.date.hidden, el.sure.textContent, notice()]
+    const slide = async v => { el.ages.value = v; el.ages.dispatchEvent(new Event('input')); await frames(12) }
+    state.set({ rate: 86400, playing: true }); out.on = [await until(far), ...look()]; state.set({ rate: -86400 }); out.back = [await until(() => !far()), ...look()]
+    el.era.value = 'f3'; el.era.dispatchEvent(new Event('change')); await frames(12); out.giant = [...look(), el.era.selectedOptions[0].textContent === el.claims.querySelector('h3').textContent, state.playing]
+    state.timeMs = AHEAD.toMs(9000); await frames(12); press('[data-body=earth]'); await frames(12); out.earth = [...look(), AHEAD.t(state.timeMs)]
+    await slide(17000); out.eaten = look()
+    await slide(10060); out.now = [Math.abs(state.timeMs - Date.now()) < 5000, el.era.value]
+    state.timeMs = AHEAD.toMs(9.99e8); state.set({ rate: 3600, playing: true }); out.end = [await until(() => !state.playing), AHEAD.t(state.timeMs), notice()]
+    return out`)
+  assert.deepEqual(s.on.slice(0, 6), [true, 'earth', true, true, true, '예측'], JSON.stringify(s))
+  assert.match(s.on[6], /먼 미래입니다/)
+  assert.deepEqual(s.back.slice(0, 6), [true, 'earth', false, false, false, '실제 위치'], JSON.stringify(s))
+  assert.match(s.back[6], /^2100년입니다/)
+  assert.deepEqual([...s.giant.slice(0, 5), ...s.giant.slice(6)], ['sun', true, true, true, '예측', true, true], JSON.stringify(s))
+  assert.ok(s.earth[0] === 'earth' && s.earth[5].includes('마지막 모습') && s.earth[6] > 7580 && s.earth[6] < 7589.5, JSON.stringify(s))
+  assert.ok(s.eaten[0] === 'sun' && s.eaten[5].includes('태양에 삼켜졌습니다'), JSON.stringify(s))
+  assert.deepEqual([s.now, s.end.slice(0, 2)], [[true, 'now'], [true, 1e9]], JSON.stringify(s))
+})
+test('먼 미래: 주요 사건을 고르면 그 무렵으로 가서 앞으로 재생한다', () => {
+  const s = open('?t=2010-01-01T00:00Z&rate=-3600', `const { EVENTS } = await import('/src/future/text.js'), { AHEAD } = await import('/src/era.js'), wrong = []
+    for (const [k, e] of EVENTS.entries()) {
+      state.set({ rate: -3600, playing: false }); press('[data-el=jump]'); press('[data-ahead="' + k + '"]'); await frames(3)
+      const t = AHEAD.t(state.timeMs), ok = !$('dialog.jump').open && state.focusId === e.focus && state.playing && state.rate > 0 && t >= 0 && t < e.t && notice().endsWith(': ' + e.name) && Number.isFinite(view.camera.position.length())
+      if (!ok) wrong.push([e.name, t, state.focusId, notice()])
+    }
+    return wrong`, '', false, '375x667')
+  assert.deepEqual(s, [])
+})
+test('먼 미래: 앞에서 오든 뒤에서 오든 같은 시각이면 같은 그림이고, 다녀와도 지금과 옛 화면은 그대로다', () => {
+  const s = open('?focus=earth&t=2026-03-01T00:00Z&rate=0', `await new Promise(r => setTimeout(r, 2500)); const { AHEAD, PAST } = await import('/src/era.js'), at = AHEAD.toMs
+    const shot = async (id, ms) => { state.timeMs = ms; __sim.draw(); view.lookAt(id); __sim.draw(); await frames(2); __sim.draw()
+      const c = new OffscreenCanvas(480, 270).getContext('2d'); c.drawImage($('#view'), 0, 0, 480, 270); return c.getImageData(0, 0, 480, 270).data }
+    await shot('jupiter', at(1)); await new Promise(r => setTimeout(r, 2500)) // 지구 뒤에 보이는 목성의 그림을 먼저 받아 둔다
+    const list = [['earth', Date.UTC(2026, 2, 1)], ['saturn', PAST.toMs(4500)], ['saturn', at(100)], ['earth', at(1800)], ['sun', at(7589.8)], ['jupiter', at(7600)], ['sun', at(7720.01)], ['jupiter', at(4.2e4)], ['sun', at(5e4)]]
+    const first = []; for (const [id, ms] of list) first.push(await shot(id, ms))
+    const off = [], lit = first.map(a => a.reduce((m, v, i) => m + (i % 4 < 3 && v > 30), 0))
+    for (let k = list.length - 1; k >= 0; k--) { const b = await shot(...list[k]); off.unshift(first[k].reduce((m, v, i) => m + (Math.abs(v - b[i]) > 8), 0) / b.length) }
+    return { off, lit }`, `${STILL}; ${KEEP}`)
+  s.off.forEach((d, k) => assert.ok(d < 0.002 && s.lit[k] > 300, `${k + 1}번째 장면: ${d}, ${s.lit[k]}`))
+})
+test('먼 미래: 재생하는 동안 카메라가 다른 천체 속에 들지 않고, 화면이 홱 돌지 않는다', () => {
+  const s = open('?future=1&rate=0', `const { camera, bodies } = view, { line, toMs } = await import('/src/future/clock.js'), out = []
+    let T = performance.now(); performance.now = () => T; state.set({ playing: false })
+    for (const [id, from, to] of [['earth', 7575, 7587.5], ['mars', 7580, 7600], ['jupiter', 7710, 7730], ['io', 3.6e4, 9.7e4], ['neptune', 3.4e4, 38400], ['sun', 7586, 7592], ['sun', 7719.8, 7720.05]]) {
+      state.timeMs = toMs(from); view.lookAt(id); for (let k = 0; k < 30; k++) T += 100, __sim.draw()
+      let near = 99, turn = 0, where = 0, last = camera.quaternion.clone()
+      for (let p = line.placeOf(from); p < line.placeOf(to); p += 1 / 20 / line.total) {
+        T += 50; state.timeMs = toMs(line.timeAt(p)); __sim.draw()
+        for (const [o, b] of bodies) if (o !== id && b.group.visible) { const d = camera.position.distanceTo(b.group.position) / b.spin.scale.x; if (d < near) near = d, where = [o, line.timeAt(p)] }
+        turn = Math.max(turn, 57.3 * camera.quaternion.angleTo(last)); last = camera.quaternion.clone()
+      }
+      out.push([id, state.focusId, near, turn, where])
+    }
+    return out`, FLY, false, '640x360')
+  for (const [id, focus, near, turn, where] of s) assert.ok(id === focus && near > 1 && turn < 12, `${id}: ${focus} ${near} ${turn} ${where}`)
 })
 test('탄생 모드: 장마다 이름과 설명이 맞고, 앞뒤로 오가도 같은 시각이면 같은 그림이다', () => {
   const s = open('birth.html?t=0', `const out = []

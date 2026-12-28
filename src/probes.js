@@ -1,6 +1,6 @@
 // 탐사선의 자료: public/probes/tracks.json, tracks.bin (만드는 법과 배치는 tools/prepare_orbits.py, src/track.js).
 import { AstroTime } from 'astronomy-engine'
-import { BODIES } from './bodies.js'
+import { BODIES, MAX_MS } from './bodies.js'
 import { relativeKm, time, velocityKms } from './ephemeris.js'
 import { trackAt, unpackTracks } from './track.js'
 
@@ -16,10 +16,10 @@ export async function loadProbes(baseUrl) {
   useProbes(unpackTracks(json, bin))
 }
 
-// 자료가 있는 기간. forecastMs(UTC 자정) 뒤는 예측이나 계획이다(없으면 null). 아직 받지 못했으면 null.
+// 자료가 있는 기간. 자료는 2100년을 하루쯤 넘기지만 그 뒤는 먼 미래의 재구성이라 쓰지 않는다. forecastMs(UTC 자정) 뒤는 예측이나 계획이다(없으면 null). 아직 받지 못했으면 null.
 export function probeSpan(id) {
   const p = data?.probes[id]
-  return p ? { startMs: Math.ceil(toMs(p.start)), endMs: Math.floor(toMs(p.end)), forecastMs: p.forecast && J2000 + p.forecast * DAY } : null
+  return p ? { startMs: Math.ceil(toMs(p.start)), endMs: Math.min(MAX_MS, Math.floor(toMs(p.end))), forecastMs: p.forecast && J2000 + p.forecast * DAY } : null
 }
 
 const read = (leg, tt) => trackAt(data.times, data.states, leg.first, leg.count, tt)
@@ -30,7 +30,7 @@ export const smooth = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 
 // 태양 중심 위치 pos(km)와 속도 vel(km/s). 자료가 없거나 기간 밖이면 null.
 // near: 중력권 안에 든 행성(또는 명왕성) { id, rel, vel }. rel, vel 은 그 중심에서 본 값이다. 없으면 null.
 export function probeState(id, ms) {
-  const probe = data?.probes[id], tt = time(ms).tt, sun = probe && read(probe.legs[0], tt)
+  const probe = ms <= MAX_MS && data?.probes[id], tt = time(ms).tt, sun = probe && read(probe.legs[0], tt)
   if (!sun) return null
   const pos = sun.slice(0, 3), vel = sun.slice(3), leg = probe.legs.find((l, i) => i && l.from <= tt && tt <= l.to)
   if (!leg) return { pos, vel, near: null }

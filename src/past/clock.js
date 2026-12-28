@@ -1,7 +1,7 @@
 // 옛 시대(1900년보다 앞)의 시계. 앱의 시각은 어디서나 timeMs 하나이고, 여기서는 그것을 t(가장 오래된 고체가 굳은 때를 0 으로 센 백만 년)로 읽는다.
 // 45억 년 전에서 timeMs 의 가장 작은 간격은 16초다. Date 와 천문 계산 라이브러리에는 옛 시각을 넘기지 않는다.
 import { NOW } from '../birth/model.js'
-import { createTimeline } from '../birth/timeline.js'
+import { createAdvance, createTimeline } from '../birth/timeline.js'
 import { MIN_MS } from '../bodies.js'
 
 const MYR = 1e6 * 365.25 * 864e5, HOUR = 1 / 24 / 365.25 / 1e6
@@ -25,14 +25,7 @@ export const line = createTimeline([
   { id: 'life', from: 3945, to: NOW, seconds: 20, bend: -9 },
 ])
 export const START_MS = toMs(line.parts[0].from)
-// 재생 1초마다 막대의 자리가 고르게 나아간다. pace: 배속(음수는 거꾸로)
-// last: 반올림하기 전의 자리. ms 의 간격이 16초라, 충돌 장면을 느리게 볼 때 ms 에서 자리를 다시 구하면 시간이 멈추거나 빨라진다.
-let last = {}
-export function advance(ms, seconds, pace) {
-  const from = last.ms === ms ? last.s : line.placeOf(myr(ms)), s = Math.min(1, Math.max(0, from + seconds * pace / line.total))
-  last = { s, ms: s >= 1 ? MIN_MS : Math.max(START_MS, Math.min(toMs(line.timeAt(s)), MIN_MS - 1)) }
-  return last.ms
-}
+export const advance = createAdvance(line, myr, toMs, (ms, s) => s >= 1 ? MIN_MS : Math.max(START_MS, Math.min(ms, MIN_MS - 1)))
 export const TURN = .6 // 보기용 공전: 1 AU 의 행성이 재생 1초에 도는 각(라디안)
 export const secondsAt = t => line.placeOf(t) * line.total // 막대의 처음부터 이 시각까지 재생에 걸리는 초
 export const secondsLeft = ms => line.total - secondsAt(myr(ms))

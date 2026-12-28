@@ -18,3 +18,14 @@ export function createTimeline(chapters) {
     },
   }
 }
+// 재생 1초마다 막대의 자리가 고르게 나아가게 하는 (ms, 초, 배속) => ms. 배속이 음수면 거꾸로. 옛 시대와 먼 미래가 함께 쓴다.
+// t(ms), toMs(t): 시각을 오가는 함수, keep(ms, s): 막대의 끝에서 멈추는 규칙
+// last: 반올림하기 전의 자리. 먼 시각의 ms 는 간격이 16초를 넘어서, 느리게 볼 때 ms 에서 자리를 다시 구하면 시간이 멈추거나 빨라진다.
+export function createAdvance(line, t, toMs, keep) {
+  let last = {}
+  return (ms, seconds, pace) => {
+    const from = last.ms === ms ? last.s : line.placeOf(t(ms)), s = Math.min(1, Math.max(0, from + seconds * pace / line.total))
+    last = { s, ms: keep(toMs(line.timeAt(s)), s) }
+    return last.ms
+  }
+}

@@ -1,7 +1,8 @@
-import { BODIES, BODY, GONE, MIN_MS, PROBES, RING_KM } from './bodies.js'
+import { BODIES, BODY, GONE, MAX_MS, MIN_MS, PROBES, RING_KM } from './bodies.js'
 import { memo, orbitOf, positionKm, relativeKm } from './ephemeris.js'
-import { isPast, myr } from './past/clock.js'
-import { TOUCH, sizeAt } from './past/history.js'
+import { AHEAD, eraOf, isNow } from './era.js'
+import { isPast } from './past/clock.js'
+import { TOUCH } from './past/history.js'
 
 // 크기 배율 s, 거리 압축 지수 p. s=1, p=1 이면 모든 배수가 정확히 1 이라 실제 값 그대로다.
 //  · 행성 거리: r' = 1au·(r/1au)^p, 방향 유지.
@@ -12,6 +13,8 @@ import { TOUCH, sizeAt } from './past/history.js'
 //  · 태양: 수성 근일점(압축 뒤)의 절반까지만 커진다.
 //  · 왜소행성: m = s. 위성(카론)은 위와 같다.
 //  · 옛 시대(1900년보다 앞): 궤도가 지금과 달라 이웃과의 한계를 그 시각의 궤도로 다시 구하고, C 의 dmax 도 그때의 거리로 줄인다. 1900년에 지금 값과 같아진다.
+//  · 먼 미래(2100년보다 뒤): 이웃과의 한계는 태양이 가벼워지며 고르게 넓어진 궤도로 구한다. 흩어지는 궤도는 서로 엇갈려 한계를 정할 수 없다.
+//    태양은 지금 크기의 GIANT 배까지 부푸는 동안 그려 온 배수를 서서히 버리고, 그 뒤로는 거리와 똑같이 압축한다. 그래야 삼켜지는 행성의 궤도에 정확히 닿는다.
 //    테이아는 닿을 때 정확히 닿아 보이게 C 의 R 자리에 두 반지름의 합을 쓴다.
 //  · 탐사선: 늘 반지름 100km. 커진 천체 속으로 들어가지 않게 민다(아래 scaleProbe).
 const AU = 149597870.7
@@ -24,7 +27,7 @@ const DWARF_AU = { ceres: [2.544, 2.988], pluto: [29.65, 48.94], haumea: [37.80,
 const MOON_MAX_KM = { moon: 406800, io: 423700, europa: 677900, ganymede: 1073800, callisto: 1897700, charon: 19597 }
 
 const radius = id => BODY[id].radiusKm[0]
-const radiusAt = (id, ms) => radius(id) * (ms < MIN_MS ? sizeAt(id, myr(ms)) : 1)
+const radiusAt = (id, ms) => radius(id) * (eraOf(ms)?.sizeAt(id, eraOf(ms).t(ms)) ?? 1)
 const ends = {}, endOf = id => ends[id] ??= orbitOf(id, MIN_MS) // 1900년의 궤도. orbitOf 는 마지막 시각만 기억하므로, 번갈아 물으면 둘 다 매번 다시 구한다
 const grown = (id, ms) => ms < MIN_MS ? orbitOf(id, ms).a / endOf(id).a : 1 // 지금 궤도에 대한 크기의 비
 const spacing = memo((id, ms) => { const R = radiusAt(BODY[id].parent, ms); return Math.max(R * (MOON_MAX_KM[id] * grown(id, ms) / R) ** 0.25, 1.1 * (R + radius(id))) }) // C. 궤도선을 그릴 때 꼭짓점마다 묻는다. 갓 생긴 카론은 아주 가까워서, 닿지 않게 두 반지름의 합보다 조금 크게 둔다
@@ -36,15 +39,16 @@ const PLANETS = Object.entries(RANGE_AU).map(([id, [min, max]]) => ({ id, min, m
 const PROBE_KM = 100
 
 // 옛 시대의 행성과 태양 거리. 1900년에 RANGE_AU 와 같아지게 그 비를 곱한다.
-function rangeAt({ id, min, max }, ms) {
+function rangeAt({ id, min, max, end: edge }, ms) {
+  if (!isPast(ms)) { const k = AHEAD.room(AHEAD.t(ms)); return { id, min: min * k, max: max * k, end: edge } }
   const now = orbitOf(id, ms), end = endOf(id), at = (o, k) => o.a * (1 + k * o.e)
   return { id, min: min * at(now, -1) / at(end, -1), max: max * at(now, 1) / at(end, 1), end: extent(id, ms) }
 }
 let last = {}
 function multipliers({ sizeScale: s, distPower: p }, ms = MIN_MS) {
-  const at = Math.min(ms, MIN_MS)
+  const at = isNow(ms) ? MIN_MS : ms
   if (last.s === s && last.p === p && last.at === at) return last.m
-  const list = isPast(ms) ? PLANETS.map(b => rangeAt(b, ms)) : PLANETS
+  const list = !isNow(ms) ? PLANETS.map(b => rangeAt(b, ms)) : PLANETS
   const pair = list.slice(1).map((b, i) => {
     const a = list[i]
     return (0.9 * AU * (b.min ** p - a.max ** p) - a.end[0] - b.end[0]) / (a.end[1] + b.end[1])
@@ -58,9 +62,14 @@ function multipliers({ sizeScale: s, distPower: p }, ms = MIN_MS) {
   return m
 }
 
+const GIANT = 66 // 태양 반지름. 수성의 근일점과 같다
 export function scaledRadii(opts, ms = MIN_MS) {
-  const m = multipliers(opts, ms), past = isPast(ms)
-  const size = id => radiusAt(id, ms) / radius(id) * (past && id === 'sun' ? sizeAt(id, myr(ms)) ** (opts.distPower - 1) : 1) // 갓 태어난 큰 태양은 거리와 함께 눌러 안쪽 궤도를 덮지 않게 한다
+  const m = multipliers(opts, ms), p = opts.distPower
+  const sun = R => { // 갓 태어난 큰 태양은 거리와 함께 눌러 안쪽 궤도를 덮지 않게 한다
+    const drawn = m.sun * (radius('sun') / AU) ** (1 - p) // 거리와 똑같이 압축한 크기에 대한 지금 크기의 비
+    return R ** (p - 1) * (ms > MAX_MS ? drawn ** -Math.min(1, Math.max(0, Math.log(R) / Math.log(GIANT))) : 1)
+  }
+  const size = id => { const R = radiusAt(id, ms) / radius(id); return R * (id === 'sun' && !isNow(ms) ? sun(R) : 1) }
   return Object.fromEntries([...[...BODIES, ...GONE].map(({ id }) => [id, radius(id) * m[id] * size(id)]), ...PROBES.map(({ id }) => [id, PROBE_KM])])
 }
 export function scaleRelative(id, vecKm, opts, ms = MIN_MS) {

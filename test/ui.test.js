@@ -35,7 +35,7 @@ test('천체 정보', () => {
 })
 // 카시니와 보이저 1호의 자료 기간(public/probes/tracks.json 에서 읽은 값)
 const CASSINI = { startMs: Date.UTC(1997, 9, 15, 9, 26, 9), endMs: Date.UTC(2017, 8, 15, 10, 31, 58), forecastMs: null }
-const VOYAGER1 = { startMs: Date.UTC(1977, 8, 5, 13, 58, 37), endMs: MAX_MS + 86000e3, forecastMs: Date.UTC(1992, 3, 24) }
+const VOYAGER1 = { startMs: Date.UTC(1977, 8, 5, 13, 58, 37), endMs: MAX_MS, forecastMs: Date.UTC(1992, 3, 24) }
 test('탐사선의 기간: 어느 쪽으로 벗어났는가와 그 문구', () => {
   const { startMs, endMs } = CASSINI, day = ms => new Intl.DateTimeFormat('ko', { dateStyle: 'long' }).format(ms) // 현지 날짜라 시간대마다 다르다
   assert.deepEqual([startMs - 1, startMs, endMs, endMs + 0.5, MIN_MS, MAX_MS].map(ms => spanSide(CASSINI, ms)), [-1, 0, 0, 1, -1, 1])

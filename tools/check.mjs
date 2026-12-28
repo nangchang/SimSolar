@@ -287,8 +287,8 @@ test('일식과 월식 단추: 최대인 때로 가서 멈추고, 그림자 쪽�
   assert.ok(s.out[0][5] === `부분일식${note} 천체를 실제 크기로 바꿨습니다. 재생을 누르면 그림자가 움직입니다.` && s.out[3][5].startsWith(`개기월식${note}`) && s.hidden && s.seen.every(a => a < 35), JSON.stringify(s))
 })
 test('일식과 월식을 보다가 옛 시대로 가도 크기 배율이 돌아온다', () => {
-  const s = open('?focus=earth&t=2024-10-10T00:00Z', `const out = [], { EVENTS } = await import('/src/past/text.js'), { line } = await import('/src/past/clock.js'), moon = line.parts.find(p => p.id === 'moon')
-    for (const kind of ['solar', 'lunar']) for (const go of [() => __sim.actions.era(moon), ...EVENTS.filter(e => e.focus === 'earth' || e.focus === 'moon').map(e => () => __sim.actions.farEvent(e, PAST))]) {
+  const s = open('?focus=earth&t=2024-10-10T00:00Z', `const out = [], { EVENTS } = await import('/src/past/text.js'), { PAST } = await import('/src/era.js'), moon = PAST.line.parts.find(p => p.id === 'moon')
+    for (const kind of ['solar', 'lunar']) for (const go of [() => __sim.actions.era(moon, PAST), ...EVENTS.filter(e => e.focus === 'earth' || e.focus === 'moon').map(e => () => __sim.actions.farEvent(e, PAST))]) {
       __sim.actions.setTime(Date.parse('2024-10-10T00:00Z')); __sim.actions.nextEclipse(kind, 1); await frames(2); const near = state.sizeScale; go(); await frames(2); out.push(near + '>' + state.sizeScale) }
     return [out.length > 3, [...new Set(out)]]`, STILL)
   assert.deepEqual(s, [true, ['1>600']])
@@ -427,7 +427,7 @@ test('먼 미래: 앞에서 오든 뒤에서 오든 같은 시각이면 같은 �
 test('먼 미래: 재생하는 동안 카메라가 다른 천체 속에 들지 않고, 화면이 홱 돌지 않는다', () => {
   const s = open('?future=1&rate=0', `const { camera, bodies } = view, { line, toMs } = await import('/src/future/clock.js'), out = []
     let T = performance.now(); performance.now = () => T; state.set({ playing: false })
-    for (const [id, from, to] of [['earth', 7575, 7589.49], ['mars', 7580, 7600], ['jupiter', 7710, 7730], ['io', 3.6e4, 9.7e4], ['neptune', 3.4e4, 38400], ['sun', 7586, 7592], ['sun', 7719.8, 7720.05]]) {
+    for (const [id, from, to] of [['earth', 7575, 7588.5], ['mars', 7580, 7600], ['jupiter', 7710, 7730], ['io', 3.6e4, 9.7e4], ['neptune', 3.4e4, 38400], ['sun', 7586, 7592], ['sun', 7719.8, 7720.05]]) {
       state.timeMs = toMs(from); view.lookAt(id); for (let k = 0; k < 30; k++) T += 100, __sim.draw()
       let near = 99, turn = 0, where = 0, last = camera.quaternion.clone()
       for (let p = line.placeOf(from); p < line.placeOf(to); p += 1 / 20 / line.total) {

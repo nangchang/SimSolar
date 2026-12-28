@@ -205,19 +205,32 @@ def background(c, g):
 def hexagon_lat(c, lat, lon):
     """토성 육각형: 평균 제트의 유선을 정육각형을 따라 남북으로 밀었을 때, 각 점이 원래 놓여 있던 위도(라디안). 정지해 있다."""
     if 'hexagon' not in c: return np.repeat(lat[:, None], len(lon), 1)
+    side, shift = hexagon_shape(c, lat, lon)
+    return lat[:, None] + side[None] * shift[:, None]
+
+
+def hexagon_shape(c, lat, lon):
+    """hexagon_lat 을 만드는 두 표. 경도마다 변까지 거리의 편차, 위도마다 그것을 남북으로 미는 각(라디안)."""
     h, nx = c['hexagon'], len(lon)
     side = 1 / np.cos(np.radians(np.degrees(lon) % 60 - 30))  # 극 투영에서 정육각형 변까지의 거리
     side = sf.irfft(sf.rfft(side / side.mean() - 1) * np.exp(-(np.arange(nx // 2 + 1) / h['round']) ** 2), n=nx)  # 모서리를 둥글린다
     env = np.exp(-((np.degrees(lat) - h['lat']) / h['width_deg']) ** 4)
-    return lat[:, None] + np.radians(90 - h['lat']) * side[None] * env[:, None]
+    return side, np.radians(90 - h['lat']) * env
+
+
+def hexagon_table(c, g, U):
+    """위도마다의 유선함수. 이것을 hexagon_lat 의 위도에서 읽은 것이 육각형의 유선함수다. 유선이 hexagon_lat 의 등위도선과 겹치고 동서 평균 풍속은 표와 같도록 제트 단면을 되풀이해 맞춘다."""
+    lat2, path = hexagon_lat(c, g.lat, g.lon), U.copy()
+    for _ in range(5):  # 더 되풀이하면 오차가 오히려 커진다
+        table = -np.cumsum(path * g.M) * g.dlat
+        psi = np.interp(lat2, g.lat, table)
+        path += U + np.gradient(psi.mean(1), g.dlat) / g.M
+    return table, psi
 
 
 def hexagon_psi(c, g, U):
-    """육각형 유선함수의 동서 평균에 대한 편차. 유선이 hexagon_lat 의 등위도선과 겹치고 동서 평균 풍속은 표와 같도록 제트 단면을 되풀이해 맞춘다."""
-    lat2, path = hexagon_lat(c, g.lat, g.lon), U.copy()
-    for _ in range(5):  # 더 되풀이하면 오차가 오히려 커진다
-        psi = np.interp(lat2, g.lat, -np.cumsum(path * g.M) * g.dlat)
-        path += U + np.gradient(psi.mean(1), g.dlat) / g.M
+    """육각형 유선함수의 동서 평균에 대한 편차."""
+    _, psi = hexagon_table(c, g, U)
     return (psi - psi.mean(1, keepdims=True)).astype('f4')
 
 

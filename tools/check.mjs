@@ -1,4 +1,4 @@
-// npm test 로는 볼 수 없는 동작을 브라우저에서 확인한다: 탐사선의 초점, 기다림, 실패, 사건 단추, 날짜 칸, 카메라, 장면 주소, 볼거리와 사건 목록, 나비 그림, 자유 비행, 식과 위성의 그림자, 먼 미래와 옛 시대, 태양계의 탄생. --test-name-pattern 으로 네 묶음쯤 나눠 함께 돌리면 1분 반쯤 걸린다.
+// npm test 로는 볼 수 없는 동작을 브라우저에서 확인한다: 탐사선의 초점, 기다림, 실패, 사건 단추, 날짜 칸, 카메라, 장면 주소, 볼거리와 사건 목록, 나비 그림, 자유 비행, 식과 위성의 그림자, 먼 미래와 옛 시대, 태양계의 탄생, 실시간 목성. --test-name-pattern 으로 네 묶음쯤 나눠 함께 돌리면 1분 반쯤 걸린다.
 // 사용: 개발 서버를 켜 두고 node tools/check.mjs [주소]
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -501,4 +501,21 @@ test('탄생 모드: 태양에 떨어지는 천체는 태양에 닿고, 늦게 �
 })
 test('탄생 모드: 계산 자료를 못 받으면 알린다', () => {
   assert.match(open('birth.html', `return $('.notice').textContent`, `fetch = async () => new Response('', { status: 404 }); const wait = setInterval(() => { if (document.querySelector('[role=alert]')) { clearInterval(wait); window.__ready = true } }, 50)`, true), /자료를 읽지 못했습니다/)
+})
+test('실시간 목성: 흐르고, 누른 자리에 고른 방향의 소용돌이가 생기고, 끌면 생기지 않고, 처음부터 다시 하면 사라진다', () => {
+  const s = open('jupiter.html', `const { fluid, renderer, head, clouds } = __live, { nx, ny } = head, c = $('#view'), a = new Float32Array(2 * nx * ny)
+    const look = () => { renderer.readRenderTargetPixels(fluid.state[0], 0, 0, nx, ny, a); let white = 0, spin = 0; for (let i = 0; i < a.length; i += 2) if (a[i + 1] > .9) white++, spin += a[i]; return [white > 0, Math.sign(Math.round(spin))] }
+    const at = (type, x, y) => c.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, isPrimary: true, button: 0, pointerId: 1, bubbles: true })), tap = (x, y, to = x) => { at('pointerdown', x, y); at('pointerup', to, y) }
+    c.setPointerCapture = c.releasePointerCapture = () => {}
+    const from = fluid.steps; await frames(90); const flows = fluid.steps > from, out = [look()]
+    press('[data-el=play]'); await frames(2)
+    tap(700, 200, 760); out.push(look()); tap(1200, 60); out.push(look()); tap(700, 200); out.push(look()); fluid.step(); out.push(look()) // 만들던 다음 걸음에도 들어간다
+    press('[data-el=restart]'); press('[name=spin][value="-1"]'); out.push(look()); c.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); out.push(look())
+    await frames(3); return { flows, out, passed: $('[data-el=passed]').textContent, notice: notice() }`)
+  assert.deepEqual(s, { flows: true, out: [[false, 0], [false, 0], [false, 0], [true, 1], [true, 1], [false, 0], [true, -1]], passed: '0시간', notice: '' })
+})
+test('실시간 목성: 계산할 수 없는 기기와 받지 못한 자료를 알린다', () => {
+  const wait = `const wait = setInterval(() => { if (document.querySelector('[role=alert]')) { clearInterval(wait); window.__ready = true } }, 50)`
+  assert.match(open('jupiter.html', `return $('.notice').textContent`, `const real = WebGL2RenderingContext.prototype.getExtension; WebGL2RenderingContext.prototype.getExtension = function (n) { return n === 'EXT_color_buffer_float' ? null : real.call(this, n) }; ${wait}`, true), /실시간 계산을 할 수 없습니다/)
+  assert.match(open('jupiter.html', `return $('.notice').textContent`, `fetch = async () => new Response('', { status: 404 }); ${wait}`, true), /읽지 못했습니다/)
 })

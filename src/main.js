@@ -281,7 +281,7 @@ function leaveMissing() {
 // 삼켜지는 행성을 따라가다 부푼 태양이 카메라까지 덮으면 물러난다
 function leaveSwallowed(ms) {
   const { focusId: id } = state, star = view.bodies.get('sun')
-  if (eraOf(ms) !== AHEAD || state.view === 'roam' || !eatenBy(id) || view.camera.position.distanceTo(star.group.position) > 1.05 * star.spin.scale.x) return
+  if (eraOf(ms) !== AHEAD || state.view === 'roam' || !eatenBy(id) || view.camera.position.distanceTo(star.group.position) > 1.1 * star.spin.scale.x) return
   actions.overview()
   ui?.notify(`${BODY[id].name}: 부푼 태양이 삼키고 있습니다. 태양계 전체를 보여 줍니다.`)
 }

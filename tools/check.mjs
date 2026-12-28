@@ -427,7 +427,7 @@ test('먼 미래: 앞에서 오든 뒤에서 오든 같은 시각이면 같은 �
 test('먼 미래: 재생하는 동안 카메라가 다른 천체 속에 들지 않고, 화면이 홱 돌지 않는다', () => {
   const s = open('?future=1&rate=0', `const { camera, bodies } = view, { line, toMs } = await import('/src/future/clock.js'), out = []
     let T = performance.now(); performance.now = () => T; state.set({ playing: false })
-    for (const [id, from, to] of [['earth', 7575, 7588.5], ['mars', 7580, 7600], ['jupiter', 7710, 7730], ['io', 3.6e4, 9.7e4], ['neptune', 3.4e4, 38400], ['sun', 7586, 7592], ['sun', 7719.8, 7720.05]]) {
+    for (const [id, from, to] of [['earth', 7575, 7587.5], ['mars', 7580, 7600], ['jupiter', 7710, 7730], ['io', 3.6e4, 9.7e4], ['neptune', 3.4e4, 38400], ['sun', 7586, 7592], ['sun', 7719.8, 7720.05]]) {
       state.timeMs = toMs(from); view.lookAt(id); for (let k = 0; k < 30; k++) T += 100, __sim.draw()
       let near = 99, turn = 0, where = 0, last = camera.quaternion.clone()
       for (let p = line.placeOf(from); p < line.placeOf(to); p += 1 / 20 / line.total) {

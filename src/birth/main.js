@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { CLOUD, DISK, GAS_GONE, SUN_BORN, accretion, clamp, diskMass, embryoGrowth, giantMass, radiusOf, smooth, snowLine, starMass, sunAt, sunRadius } from './model.js'
-import { blackbody, createBalls, createOrbits, createSun, createSwarm, sizeOf, squash, sunSize } from './bodies.js'
+import { blackbody, createBalls, createOrbits, createRing, createSun, createSwarm, sizeOf, squash, sunSize } from './bodies.js'
 import { createBase, createGas, createRandom } from './gas.js'
 import { createMoonScene } from './moon.js'
 import { createTimeline } from './timeline.js'
@@ -48,9 +48,9 @@ function start(first, buffer, run, other, inner) {
   addKeys(canvas, controls)
 
   const random = createRandom(), base = createBase(), gas = createGas(random, base)
-  const sun = createSun({}), balls = createBalls(64), orbits = createOrbits(48), swarm = createSwarm(head.disk.bodies.length * 6, base)
+  const sun = createSun({}), balls = createBalls(64), orbits = createOrbits(48), swarm = createSwarm(head.disk.bodies.length * 6, base), ring = createRing()
   const moon = createMoonScene(random, base), space = new THREE.Group()
-  space.add(...gas.parts, sun.group, balls.mesh, orbits.lines, swarm.points)
+  space.add(...gas.parts, sun.group, balls.mesh, orbits.lines, swarm.points, ring)
   scene.add(space, moon.group)
 
   // 이름표
@@ -59,7 +59,7 @@ function start(first, buffer, run, other, inner) {
   canvas.after(labels)
   const tags = new Map(), at = new THREE.Vector3()
   let wide = 1, high = 1 // 캔버스의 크기. 이름표를 하나 옮길 때마다 물으면 그때마다 배치를 다시 계산한다
-  const tag = (key, text, p, radius = 0) => { // p: 화면 단위의 자리
+  const tag = (key, text, p, radius = 0, gap = 5) => { // p: 화면 단위의 자리, gap: 그 아래로 띄울 화소
     let it = tags.get(key)
     if (!it) labels.append((it = { el: document.createElement('div') }).el), tags.set(key, it)
     at.set(...p)
@@ -68,7 +68,7 @@ function start(first, buffer, run, other, inner) {
     it.used = Math.abs(at.x) < 1 && Math.abs(at.y) < 1 && at.z < 1
     if (!it.used) return
     if (it.text !== text) it.el.textContent = it.text = text, it.half = it.el.offsetWidth / 2
-    const x = (at.x + 1) / 2 * wide, y = (1 - at.y) / 2 * high + radius * base.uView.value / base.uPx.value / depth + 5
+    const x = (at.x + 1) / 2 * wide, y = (1 - at.y) / 2 * high + radius * base.uView.value / base.uPx.value / depth + gap
     for (const o of tags.values()) if (o !== it && o.used && Math.abs(o.x - x) < o.half + it.half + 4 && Math.abs(o.y - y) < 16) return it.used = false // 먼저 적은 것만 남긴다
     it.x = x; it.y = y
     it.el.style.transform = `translate(${(x - it.half).toFixed(1)}px,${y.toFixed(1)}px)`
@@ -175,7 +175,13 @@ function start(first, buffer, run, other, inner) {
     if (showReal) for (const o of REAL) orbits.put(o, REAL_COLOR, .55 * showReal)
     balls.end(); orbits.end(); swarm.end()
     const snow = t > 0 && t < DISK.inner + .3 ? snowLine(t) : 0 // 안쪽 기체가 걷히면 눈선도 뜻이 없다
-    if (snow) { const o = { a: snow, e: 0, inc: 0, node: 0, peri: 0, mean: 2.2 }; tag('snow', '눈선', squash(place(o, o.mean, p))) }
+    ring.visible = snow > 0
+    if (snow) {
+      const { x, z } = camera.position, far = Math.sqrt(snow), k = far / Math.max(Math.hypot(x, z), 1e-6) // far: squash() 와 같은 눈금
+      ring.scale.setScalar(far)
+      ring.material.opacity = .7 * smooth(0, .02, t) * (1 - smooth(DISK.inner, DISK.inner + .3, t))
+      tag('snow', '눈선(물이 어는 경계)', [x * k, 0, z * k], 0, 11) // 카메라에 가까운 쪽에 적고 조금 더 띄워 태양과 그 이름표를 피한다
+    }
     if (born) tag('sun', t < CLOUD.fade ? '원시 태양' : '태양', [0, 0, 0], sun.ball.scale.x)
     finish(t, part, star, { mass, live, biggest, icy: t > head.disk.t.at(-1) ? 0 : icy / head.disk.bodies.length, gas: diskMass(t), accretion: t >= SUN_BORN && t < DISK.inner + .3 ? accretion(t) : 0, snow, jupiter: giantMass(0, t) })
   }

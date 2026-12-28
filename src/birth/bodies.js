@@ -92,6 +92,17 @@ export function createOrbits(max, steps = 128) {
   }
 }
 
+// 눈선: 원반 가운데 면에 놓인 반지름 1의 옅은 점선 원. 천체의 궤도로 보이지 않게 끊어 그린다
+export function createRing(dashes = 72, steps = 4) {
+  const at = []
+  for (let k = 0; k < dashes; k++) for (let j = 0; j < steps; j++) for (const q of [j, j + 1]) {
+    const a = 2 * Math.PI * (k + .55 * q / steps) / dashes
+    at.push(Math.cos(a), 0, Math.sin(a))
+  }
+  const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(at, 3))
+  return new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#a8d4ff', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }))
+}
+
 // 미행성: 계산 입자 하나를 같은 궤도 위의 점 여러 개로 나누어 보인다
 export function createSwarm(max, uniforms) {
   const g = new THREE.BufferGeometry(), at = new THREE.BufferAttribute(new Float32Array(3 * max), 3).setUsage(THREE.DynamicDrawUsage), tint = new THREE.BufferAttribute(new Float32Array(4 * max), 4).setUsage(THREE.DynamicDrawUsage)

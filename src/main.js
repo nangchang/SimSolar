@@ -44,7 +44,7 @@ boostRate(state)
 if (viewAsked) state.set({ view: viewAsked }) // 속도를 정해 주지 않은 주소는 여기서 구름이 흐르는 속도로 올라간다
 
 let view
-try { view = createScene({ canvas: document.getElementById('view'), state, onPick: id => actions.focus(id) }) } catch (e) {
+try { view = createScene({ canvas: document.getElementById('view'), state, onPick: id => actions.focus(id), early: () => Promise.all([sun.first, probesReady]) }) } catch (e) {
   document.getElementById('ui').innerHTML = '<p class="notice" role="alert">' + L('이 브라우저에서 WebGL을 켤 수 없어 화면을 그리지 못합니다.', 'This browser cannot start WebGL, so the view cannot be drawn.') + '</p>'
   throw e
 }
@@ -58,7 +58,7 @@ let flareNote = L('기록을 받는 중입니다.', 'Loading the flare records.'
 const flaresReady = loadFlares(sunFiles).then(f => { Object.assign(flares, f); flareNote = ''; return true },
   e => { console.error('플레어 기록', e); flareNote = L('플레어 기록을 읽지 못했습니다.', 'The flare records could not be loaded.'); return false })
 const sun = createSun({ renderer: view.renderer, spin: sunBody.spin, mesh: sunBody.mesh, state, flares, baseUrl: sunFiles })
-const flows = Object.fromEntries(['jupiter', 'saturn'].map(id => [id, createFlow({ id, mesh: view.bodies.get(id).mesh, renderer: view.renderer })]))
+const flows = Object.fromEntries(['jupiter', 'saturn'].map(id => [id, createFlow({ id, mesh: view.bodies.get(id).mesh, renderer: view.renderer, after: !isProbe(focusAsked) && ![focusAsked, BODY[focusAsked]?.parent].includes(id) && view.ready })])) // 위성과 탐사선 뒤로도 행성의 구름이 보인다
 const flowFailed = {}
 for (const k in flows) flows[k].ready.then(ok => { flowFailed[k] = !ok })
 

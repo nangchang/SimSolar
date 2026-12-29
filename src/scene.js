@@ -39,7 +39,8 @@ const minus = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 const clamp = THREE.MathUtils.clamp, smooth = THREE.MathUtils.smoothstep
 
 // onPick(id): 화면에서 천체를 골랐을 때 부른다. 목록에서 고를 때와 같은 길로 가게 main.js 가 준다.
-export function createScene({ canvas, state, onPick }) {
+// early(): 첫 화면에 보이는 다른 자료를 다 받는 Promise. 나머지 지도는 그 뒤에 받는다.
+export function createScene({ canvas, state, onPick, early }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true })
   renderer.toneMapping = THREE.NeutralToneMapping
   const gl = renderer.getContext(), maxDraw = Math.min(...gl.getParameter(gl.MAX_VIEWPORT_DIMS))
@@ -505,13 +506,18 @@ export function createScene({ canvas, state, onPick }) {
   const manifest = fetch(import.meta.env.BASE_URL + 'textures/manifest.json').then(r => r.json()).catch(failed)
   const hi = []
   let hiTurn = 0
-  const ready = Promise.all(slots.map(async s => {
+  const get = async s => {
     const t = await load(s).catch(failed)
     if (!t) return false
     s.base.dispose()
     s.apply(s.base = t)
     return true
-  })).then(all => { renderer.compile(scene, camera); return all.every(Boolean) }) // 모두 받았으면 true
+  }
+  // 하늘과 초점 천체부터 받는다. 한꺼번에 받으면 아직 점으로만 보이는 천체의 지도 약 10MB 와 회선을 나눠 써서 첫 화면이 늦는다.
+  const isFirst = s => !s.id || s.id === state.focusId, rest = slots.filter(s => !isFirst(s))
+  const first = Promise.all(slots.filter(isFirst).map(get))
+  const begin = Promise.race([first.then(early), new Promise(r => setTimeout(r, 10000))]) // 요청 하나가 오류도 없이 멈춰도 나머지 지도는 받는다
+  const ready = Promise.all([first, begin.then(() => Promise.all(rest.map(get)))]).then(all => all.flat()).then(all => { renderer.compile(scene, camera); return all.every(Boolean) }) // 모두 받았으면 true
   const coarse = matchMedia('(pointer: coarse)').matches
   async function loadHi(id) { // null 은 배경
     // shortcut: 휴대기기는 기본판만 쓴다(지구 고해상도는 약 500MB), 압축 텍스처(KTX2)를 만들면 없앤다

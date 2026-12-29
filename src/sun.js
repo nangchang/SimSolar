@@ -400,5 +400,5 @@ export function createSun({ renderer, spin, mesh, state, flares, baseUrl }) {
     loops.forEach((l, k) => { l.visible = euv && (!k || shared.uAges.value.z > 0) })
     arcade.visible = euv && list.length > 0; flash.visible = list.length > 0
   }
-  return { ready, update, failed }
+  return { ready, first: first.catch(() => {}), update, failed } // first: 지금 보는 파장을 받았거나 못 받았으면 끝난다
 }

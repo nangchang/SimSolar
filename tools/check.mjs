@@ -499,6 +499,13 @@ test('탄생 모드: 태양에 떨어지는 천체는 태양에 닿고, 늦게 �
   const turn = late[0].path.map(q => Math.atan2(-q[2], q[0])).map((x, k, all) => k ? Math.atan2(Math.sin(x - all[k - 1]), Math.cos(x - all[k - 1])) : 0)
   assert.ok(Math.min(...turn) > -.01, `거꾸로 돈다: ${turn}`)
 })
+test('받는 순서: 궤적이 오류도 없이 멈춰도 나머지 지도를 받고, 위성을 열면 그 행성의 구름은 기다리지 않는다', () => {
+  const urls = open('?focus=io', 'return window.__urls', `const real = fetch, urls = window.__urls = []; window.fetch = (u, o) => { u = String(u.url ?? u); urls.push(u); return u.includes('tracks.bin') ? new Promise(() => {}) : real(u, o) }
+    const wait = setInterval(() => { if (urls.some(u => u.includes('neptune.jpg'))) { clearInterval(wait); window.__ready = true } }, 50)`)
+  const at = name => urls.findIndex(u => u.includes(name))
+  assert.ok(at('io.jpg') < at('neptune.jpg') && at('flow/jupiter/meta') >= 0 && at('flow/jupiter/meta') < at('neptune.jpg'), urls.join())
+  assert.ok(at('flow/saturn/meta') < 0 || at('flow/saturn/meta') > at('neptune.jpg'), urls.join())
+})
 test('탄생 모드: 계산 자료를 못 받으면 알린다', () => {
   assert.match(open('birth.html', `return $('.notice').textContent`, `fetch = async () => new Response('', { status: 404 }); const wait = setInterval(() => { if (document.querySelector('[role=alert]')) { clearInterval(wait); window.__ready = true } }, 50)`, true), /자료를 읽지 못했습니다/)
 })

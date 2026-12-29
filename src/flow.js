@@ -22,7 +22,8 @@ export const flowWeight = (rate, { frameHours }) =>
 export const framesToLoad = (i, rate, frames) =>
   [...new Set((rate < 0 ? [0, 1, -1, -2, -3] : [0, 1, 2, 3, 4]).map(k => mod(i + k, frames)))]
 
-export function createFlow({ id, mesh, renderer, baseUrl = `${import.meta.env.BASE_URL}flow/${id}/` }) {
+// after: 이것이 끝난 뒤에 받는다. 보고 있지 않은 행성의 구름이 첫 화면의 자료를 늦추지 않게 한다.
+export function createFlow({ id, mesh, renderer, after, baseUrl = `${import.meta.env.BASE_URL}flow/${id}/` }) {
   const u = {
     flowStill: { value: null }, flowA: { value: null }, flowB: { value: null }, flowVel: { value: null },
     flowMix: { value: new THREE.Vector3() }, // 멈춘 그림, 앞 프레임, 뒤 프레임의 몫(합 1)
@@ -106,6 +107,7 @@ if (flowOn > 0.) {
   }
 
   const ready = (async () => {
+    await Promise.race([after, sleep(20000)]) // 멈춘 요청 하나 때문에 영영 기다리지 않게
     const m = await fetch(baseUrl + 'meta.json').then(r => r.ok ? r.json() : null).catch(() => null)
     if (!m) return false
     if (m.width > renderer.capabilities.maxTextureSize) return null // 파이어폭스의 지문 추적 방지는 2048까지만 허락한다. 못 받은 것이 아니라서 새로고침을 권하지 않게 구별한다.

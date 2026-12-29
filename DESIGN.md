@@ -105,6 +105,7 @@
 | 파일 | 내보내는 것 |
 |---|---|
 | `src/bodies.js` | `BODIES`(왜소행성은 `kind: 'dwarf'`) · `PROBES` 탐사선 표(`kind: 'probe'`, 모형, 질량, 사건, 대표 장면). 자료가 있는 기간에만 위치가 있어 따로 둔다 · `GONE` 옛 시대에만 있던 천체(`kind: 'gone'`) · `BODY` 셋을 합친 것 · `blockers(id)` 그 천체에 그림자를 드리울 수 있는 천체들. 명왕성과 카론은 방향이 1~2° 어긋나 뺀다 · `RING_KM`, `MIN_MS`, `MAX_MS` |
+| `src/about.js` | `ABOUT` 천체와 탐사선마다의 소개 글. 정보 창의 표 위에 보인다. 1900~2100년 어느 날짜에서도 맞게 쓴다 |
 | `src/geo.js` | `latLonToVec`, `createBodyGeometry` |
 | `src/patch.js` | `addPatch(material, key, fn)`: `MeshStandardMaterial` 셰이더를 함께 고치는 방법 |
 | `src/state.js` | `createState`, `DEFAULTS` · `hasFlow(id)` · `boostRate(state)` 표면 시점으로 목성·토성에 들어갈 때 속도를 6시간/초로 올리고 나올 때 되돌린다. `timeMs`와 `covered`(패널이 가린 자리), `room`(메뉴가 비워 둔 자리)은 알림 없이 직접 고친다 |

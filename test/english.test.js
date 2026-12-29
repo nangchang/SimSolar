@@ -7,15 +7,15 @@ globalThis.location = { search: '?lang=en' }
 globalThis.document = { documentElement: {}, querySelectorAll: () => [] }
 Object.defineProperty(globalThis, 'localStorage', { value: { setItem() {}, getItem: () => null } })
 const load = path => import(`../src/${path}`)
-const [{ BODIES, BODY, GONE, PROBES }, ui, words, birth, { combine }, { nextEclipse }, { orbitOf }, { elapsedText }, { AHEAD, PAST }] =
-  await Promise.all(['bodies.js', 'ui.js', 'birth/words.js', 'birth/text.js', 'birth/orbits.js', 'eclipses.js', 'ephemeris.js', 'live/ui.js', 'era.js'].map(load))
+const [{ ABOUT }, { BODIES, BODY, GONE, PROBES }, ui, words, birth, { combine }, { nextEclipse }, { orbitOf }, { elapsedText }, { AHEAD, PAST }] =
+  await Promise.all(['about.js', 'bodies.js', 'ui.js', 'birth/words.js', 'birth/text.js', 'birth/orbits.js', 'eclipses.js', 'ephemeris.js', 'live/ui.js', 'era.js'].map(load))
 const ERAS = [[PAST, await load('past/text.js')], [AHEAD, await load('future/text.js')]]
 
 const clean = (...texts) => { for (const text of texts.flat(Infinity)) assert.ok(typeof text === 'string' && text && !/[ㄱ-ㆎ가-힣]|undefined|NaN|null|\[object| {2}/.test(text.replace(/ class="[^"]*"/g, '').replace(/\n */g, '\n')), text) }
 const said = claims => claims.map(([kind, text]) => { assert.ok(kind in words.KIND, kind); return text })
 
 test('영어: 이름, 단위, 정보 창', () => {
-  clean(Object.values(BODY).flatMap(b => [b.name, ...(b.events ?? []).map(e => e.name)]), Object.keys(words.KIND).map(words.badge))
+  clean(Object.values(BODY).flatMap(b => [b.name, ...(b.events ?? []).map(e => e.name)]), Object.keys(words.KIND).map(words.badge), Object.values(ABOUT))
   clean(ui.RATES.flatMap(r => [ui.rateLabel(r), ui.rateLabel(-r)]), [...BODIES, ...GONE].flatMap(ui.bodyRows), PROBES.flatMap(ui.probeRows))
   clean(['solar', 'lunar'].map(kind => nextEclipse(kind, Date.UTC(2026, 0), 1).name), [0, 1, 25, 77].map(elapsedText))
   const span = { startMs: Date.UTC(1997, 9, 15), endMs: Date.UTC(2017, 8, 15), forecastMs: Date.UTC(1992, 3, 24) }

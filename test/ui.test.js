@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { BODY, MIN_MS, MAX_MS } from '../src/bodies.js'
+import { ABOUT } from '../src/about.js'
+import { BODIES, BODY, MIN_MS, MAX_MS, PROBES } from '../src/bodies.js'
 import { RATES, rateLabel, rateToStep, stepToSize, sizeToStep, localValue, period, massText, bodyRows, probeRows, spanSide, spanText, eventRate, usable, notes } from '../src/ui.js'
 
 test('시간 속도: 이름과 슬라이더 칸', () => {
@@ -32,6 +33,9 @@ test('천체 정보', () => {
   assert.equal(Object.fromEntries(probeRows(BODY.voyager1))['발사 질량'], '815 kg')
   assert.deepEqual(['parker', 'newhorizons'].map(id => Object.fromEntries(probeRows(BODY[id]))['발사 질량']), ['약 635~685 kg', '약 465~478 kg'])
   assert.equal(Object.fromEntries(bodyRows(BODY.haumea))['표면 중력'], '0.41 m/s²') // 0.4146. 두 번 반올림하면 0.42 가 된다
+})
+test('소개 글: 모든 천체와 탐사선에 있다', () => {
+  assert.deepEqual(Object.keys(ABOUT).sort(), [...BODIES, ...PROBES].map(b => b.id).sort())
 })
 // 카시니와 보이저 1호의 자료 기간(public/probes/tracks.json 에서 읽은 값)
 const CASSINI = { startMs: Date.UTC(1997, 9, 15, 9, 26, 9), endMs: Date.UTC(2017, 8, 15, 10, 31, 58), forecastMs: null }

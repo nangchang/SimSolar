@@ -73,6 +73,7 @@ details.panel { min-height: 40px; overflow: auto; scrollbar-width: thin; scroll-
 
 .info dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0 }
 .info dl + dl { margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--line) }
+.info .claim + dl { margin-top: 9px }
 .info dt { color: var(--dim) }
 .info dd { text-align: right }
 .ui .note { margin-top: 8px; padding: 7px 9px; border-radius: 6px; background: var(--fill); font-size: 12px }

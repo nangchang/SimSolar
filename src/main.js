@@ -257,19 +257,20 @@ function playAhead(dt) {
     ui?.notify(L('약 1000조 년 뒤, 차갑게 식은 태양만 남았습니다. 더 뒤는 볼 수 없습니다.', 'About 1 quadrillion years from now, only the cold remains of the Sun are left. This is as far ahead as you can go.'))
   } else if (state.timeMs === MAX_MS) ui?.notify(L('2100년입니다. 여기부터는 계산한 실제 위치입니다.', 'The year 2100. From here, the positions shown are the real ones, as calculated.'))
 }
-let impactLate = false // 충돌의 자료를 기다린다고 알렸는가
+let impactLate = 0 // 충돌의 자료를 기다린다고 마지막으로 알린 때. 0 이면 기다리지 않는다
 function playPast(dt) {
   const before = myr(state.timeMs), was = state.timeMs
   state.timeMs = PAST.advance(state.timeMs, dt, Math.sign(state.rate) * state.pace * (view.flying ? 0.25 : 1))
   if (before < IMPACT_FROM && myr(state.timeMs) >= IMPACT_FROM) { // 충돌의 계산을 다 받을 때까지 닿기 직전에서 기다린다
     if (view.impact === 'loading') {
       state.timeMs = was
-      if (!impactLate) ui?.notify(L('충돌을 계산한 자료를 받는 중입니다. 다 받으면 이어집니다.', 'Loading the impact simulation. Playback will continue when it is ready.'))
-      return void (impactLate = true)
+      if (impactLate && performance.now() - impactLate < 5e3) return // 알림은 6초 뒤에 사라지므로 기다리는 동안 다시 띄운다
+      ui?.notify(L('충돌을 계산한 자료를 받는 중입니다. 다 받으면 이어집니다.', 'Loading the impact simulation. Playback will continue when it is ready.'))
+      return void (impactLate = performance.now())
     }
     if (view.impact === 'failed') ui?.notify(L('충돌을 계산한 자료를 읽지 못해 단순하게 보여 줍니다.', 'The impact simulation could not be loaded, so a simplified view is shown.'))
     else if (impactLate) ui?.notify('')
-    impactLate = false
+    impactLate = 0
   }
   if (state.timeMs === START_MS && state.rate < 0) {
     state.set({ playing: false })

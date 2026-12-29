@@ -104,8 +104,10 @@ export const STORY = {
       `The time of the impact (${span(moon.t)}) and the mass and speed of the impactor come from the previous chapter’s calculation: they are the values for the last large collision of the planet that stands for Earth. We took the heaviest of the surviving inner planets to be that planet.`)],
     ['가설', L('실제 충돌의 때는 재는 방법에 따라 첫 고체보다 약 3000만 년에서 2억 년 뒤로 갈린다.',
       'Estimates of when the real impact happened range from about 30 million to 200 million years after the first solids, depending on the dating method.')],
-    ['보기용', L('이 장면은 따로 만든 것이다. 다가오는 길은 계산에서 나온 빠르기가 아니라 표준 모형대로 탈출 속도로 45° 스치게 그렸고, 파편과 달이 뭉치는 모습은 널리 알려진 줄거리를 따라 만들었다. 달이 원반에서 뭉쳤는지, 몇 시간 만에 바로 떨어져 나갔는지도 모른다. 달이 멀어지는 거리와 빠르기도 어림이다.',
-      'This scene was made separately. The approach does not use the speed from the calculation. It follows the standard model: a glancing hit at 45° and at escape velocity. The debris and the gathering of the Moon follow the widely known account. It is not known whether the Moon came together from a disk or split off directly within hours. The distance and speed of the Moon’s retreat are also rough estimates.')],
+    ['모형', L('부딪치는 몇 시간은 입자 6만 개로 따로 계산한 결과다. 앞 장의 무게와 빠르기가 아니라 표준 모형대로 전체의 13%인 천체가 탈출 속도로 45° 비스듬히 부딪친다. 이 계산에서는 달 무게의 약 1.4배가 지구 둘레에 남고, 그 가운데 약 80%가 부딪친 천체에서 온다. 철이 실제 달보다 훨씬 많이 섞여 나와, 실제의 충돌과 똑같지는 않다.',
+      'The first few hours come from a separate calculation with 60,000 particles. It does not use the mass and speed from the previous chapter. It follows the standard model: a body with 13% of the total mass strikes at a 45° angle and at escape velocity. In this calculation, about 1.4 times the Moon’s mass stays around Earth, and about 80% of that comes from the impactor. It ends up with much more iron than the real Moon has, so it is not an exact match for the real impact.')],
+    ['보기용', L('원반이 작은 위성들로, 다시 달로 뭉치는 모습과 걸리는 시간은 만들어 낸 것이다. 달이 원반에서 뭉쳤는지, 몇 시간 만에 바로 떨어져 나갔는지도 모른다. 달이 멀어지는 거리와 빠르기도 어림이다.',
+      'How the disk gathers into small moons and then into the Moon, and how long that takes, is made up for display. It is not known whether the Moon came together from a disk or split off directly within hours. The distance and speed of the Moon’s retreat are also rough estimates.')],
     ['모형', L('지구는 약 1000년 동안 암석 증기에 싸여 빛나고, 그 뒤 두꺼운 수증기 아래에서 마그마 바다가 수백만 년에 걸쳐 굳는다.',
       'Earth glows for about 1,000 years, wrapped in rock vapor. Then, under a thick layer of steam, its magma ocean solidifies over millions of years.')],
   ],
@@ -151,8 +153,8 @@ ${L(`<li>거리는 제곱근으로 줄였다. 그래서 안쪽이 넓어 보인�
   `<li>Distances are compressed with a square root, so the inner region looks wide. On that scale, planets are enlarged another 6 times and the Sun 2.5 times.</li>`)}
 ${L(`<li>궤도의 크기, 찌그러진 정도, 기울기는 계산을 따르지만 도는 빠르기와 궤도 위의 자리, 궤도가 놓인 방향은 보기용이다. 안쪽 천체와 튕겨 나가는 다섯째 행성은 움직임이 끊겨 보이지 않게 앞뒤 기록을 평균해 그린다.</li>`,
   `<li>The size, eccentricity and tilt of the orbits follow the calculation, but the orbital speeds, the positions along the orbits and the directions the orbits point are illustrative. For the inner bodies and the ejected fifth planet, neighboring records are averaged so that the motion does not look jerky.</li>`)}
-${L(`<li>달을 만든 충돌 장면의 파편과 달, 행성의 빛깔.`,
-  `<li>The debris and the Moon in the Moon-forming impact scene, and the colors of the planets.`)}</li></ul>
+${L(`<li>충돌 뒤의 원반이 달로 뭉치는 모습, 행성의 빛깔.`,
+  `<li>How the disk left by the impact gathers into the Moon, and the colors of the planets.`)}</li></ul>
 <h3>${L('출처', 'Sources')}</h3><ul>
 ${doi('10.1126/science.1226919', L('Connelly 외 2012: 첫 고체(CAI)의 나이', 'Connelly et al. 2012: age of the first solids (CAIs)'))}
 ${arxiv('2212.00390', L('Desch 외 2023: 첫 고체가 약 110만 년 더 오래되었다는 견해', 'Desch et al. 2023: the view that the first solids are about 1.1 million years older'))}
@@ -181,6 +183,7 @@ ${arxiv('1212.1558', L('Kokubo와 Ida 2012: 원시 행성의 성장', 'Kokubo & 
 ${arxiv('1301.6110', L('Morishima 외 2013: 화성의 성장(Dauphas와 Pourmand 2011의 값)', 'Morishima et al. 2013: growth of Mars (values from Dauphas & Pourmand 2011)'))}
 ${arxiv('1003.4384', L('Kokubo와 Genda 2010', 'Kokubo & Genda 2010'))}${arxiv('1109.4588', L('Stewart와 Leinhardt 2012: 스치고 달아나는 충돌', 'Stewart & Leinhardt 2012: hit-and-run collisions'))}
 ${arxiv('1506.04853', L('Nakajima와 Stevenson 2015: 달을 만든 충돌', 'Nakajima & Stevenson 2015: the Moon-forming impact'))}
+${arxiv('1210.0932', L('Salmon과 Canup 2012: 원반에서 뭉치는 달', 'Salmon & Canup 2012: the Moon gathering from a disk'))}
 ${arxiv('2210.01814', L('Kegerreis 외 2022: 바로 떨어져 나간 달', 'Kegerreis et al. 2022: a Moon that split off directly'))}
 ${doi('10.1038/s41586-024-08231-0', L('Nimmo 외 2024: 달의 나이', 'Nimmo et al. 2024: age of the Moon'))}
 ${doi('10.1007/s11214-007-9225-z', L('Zahnle 외 2007: 충돌 뒤의 지구', 'Zahnle et al. 2007: Earth after the impact'))}

@@ -68,7 +68,7 @@ uniform float uSize, uSink, uUnit, uHigh;
 varying vec3 vAt, vStart; varying float vRadius, vHeat, vBody;
 void main() {
   vec2 how; vec3 p = played(how); bool stays = aOrbit.x > 0.0;
-  float r = uSize * mix(1.0, 0.7, how.y);
+  float r = uSize * mix(1.0, 0.7, how.y) * (1.0 - smoothstep(1.2, 3.0, uH) * smoothstep(0.08, 0.30, how.y) * smoothstep(0.80, 1.05, how.x)); // 튄 물질이 흩어진 뒤에 남은 뜨겁고 성긴 것은 증기다. 공이 아니라 안개로만 그린다
   if (stays) { if (uH > uEnd) p = circling(aOrbit, aTurn); r *= 1.0 - smoothstep(0.0, 1.0, (uH - uEnd) / 25.0); }
   else r *= 1.0 - uSink; // 지구의 일부가 된 것은 지구의 겉모습 아래로 숨는다
   vec4 at = uEye * vec4(near(p), 1.0);
@@ -137,7 +137,7 @@ void main() {
   float loose = how.y * how.y;
   pos = near(pos + aSeed.xyz * uSize * 0.75 * (0.6 + 6.0 * loose));
   vHeat = how.x;
-  vAlpha = loose * (0.25 + 0.75 * aSeed.w) * smoothstep(0.35, 1.1, how.x) * smoothstep(0.0, 0.15, uH) * (1.0 - uSink) * (0.25 + 0.75 * uNear);
+  vAlpha = loose * (0.25 + 0.75 * aSeed.w) * smoothstep(0.35, 1.1, how.x) * smoothstep(0.0, 0.15, uH) * (1.0 - uSink) * mix(0.25 + 0.75 * uNear, 0.38, smoothstep(1.2, 3.0, uH));
   float size = uSize * 0.75 * (0.5 + 2.2 * aSeed.w * aSeed.w);`
 const glowing = /* glsl */`
   vec3 color = mix(vec3(0.55, 0.09, 0.02), vec3(1.0, 0.42, 0.12), smoothstep(0.3, 1.1, vHeat)) + vec3(0.2, 0.4, 0.5) * smoothstep(1.1, 1.9, vHeat);
@@ -149,8 +149,8 @@ uniform float uLate;
 void main() {
   float apart = smoothstep(0.0, 1.0, (uH - uEnd) / 9.0);
   vec3 shape = aOrbit, turn = aTurn;
-  shape.x *= 1.0 + aSeed.x * mix(0.008, 0.07, apart); shape.y *= 1.0 - 0.5 * apart * aSeed.w; shape.z += aSeed.y * mix(0.004, 0.02, apart);
-  turn.z += aSeed.z * mix(0.03, 0.25, apart);
+  shape.x *= 1.0 + aSeed.x * mix(0.02, 0.15, apart); shape.y *= 1.0 - 0.5 * apart * aSeed.w; shape.z += aSeed.y * mix(0.008, 0.03, apart);
+  turn.z += aSeed.z * (mix(0.05, 0.6, apart) + 2.6 * smoothstep(6.0, 40.0, uH - uEnd)); // 고르게 섞여 감긴 줄무늬가 풀린다
   vec3 pos = circling(shape, turn);
   float a = shape.x * (1.0 - shape.y * shape.y), luck = fract(aSeed.w * 91.7), r = length(pos);
   // 로슈 한계(2.9) 밖의 물질은 몇 주에서 몇 달 사이에 뭉쳐 없어지고, 안쪽은 천천히 지구로 떨어지거나 밖으로 퍼져 달에 붙는다
@@ -161,7 +161,7 @@ void main() {
   float size = (0.035 + 0.10 * aSeed.w * aSeed.w) * (0.6 + 0.4 * uNear) * (1.0 + 0.7 * vHeat);
 `
 const dusty = /* glsl */`
-  gl_FragColor = vec4(mix(vec3(0.34, 0.27, 0.22), mix(vec3(0.70, 0.13, 0.02), vec3(1.0, 0.46, 0.14), vHeat), smoothstep(0.0, 0.25, vHeat)), soft * vAlpha * (0.34 + 0.16 * vHeat));`
+  gl_FragColor = vec4(mix(vec3(0.34, 0.27, 0.22), mix(vec3(0.70, 0.13, 0.02), vec3(1.0, 0.46, 0.14), vHeat), smoothstep(0.0, 0.25, vHeat)), soft * vAlpha * (0.32 - 0.17 * vHeat));`
 // 작은 위성의 둘레에서 그리로 모여드는 물질: 고리처럼 고르게 퍼져 있던 것이 활 모양으로, 다시 덩어리로 줄어든다
 const SEEDS = 9
 const stream = /* glsl */`${PLACE}
@@ -172,7 +172,7 @@ void main() {
   vec4 to = uSeeds[int(aSeed.x)]; float open = pow(1.0 - to.w, 1.6), wide = aSeed.z * (0.03 + 0.75 * open);
   float lon = to.x + aSeed.y * 3.1416 * open - wide * 1.8 * (1.0 - open), r = to.y + wide;
   vec3 pos = near(vec3(r * cos(lon), to.z + 0.05 * open * sin(aSeed.w * 97.0), -r * sin(lon)));
-  vAlpha = smoothstep(1.7, 2.3, uLate) * (1.0 - smoothstep(0.80, 1.0, to.w)) * (0.4 + 0.6 * aSeed.w);
+  vAlpha = smoothstep(1.7, 2.3, uLate) * (1.0 - smoothstep(0.35, 0.9, to.w)) * (0.4 + 0.6 * aSeed.w);
   vHeat = 0.4 * (1.0 - smoothstep(2.2, 3.4, uLate));
   float size = (0.03 + 0.07 * aSeed.w * aSeed.w) * (0.6 + 0.4 * uNear);`
 
@@ -269,6 +269,7 @@ export function createImpact({ renderer, parent, random, base, data, clock }) {
         U.uKnots.value.set(T[max(0, f - 1)] - (f ? 0 : .05), T[f], T[f + 1], T[min(T.length - 1, f + 2)] + (f + 2 < T.length ? 0 : .3))
         U.uRound.value = smooth(1.05, 2, late); U.uFlat.value = .9 * smooth(1.05, 2.2, late)
         U.uSink.value = smooth(end - 1.5, end, h)
+        U.uSize.value = data.size * (2.2 - .5 * smooth(0, .3, h)) // 부딪치기 전에는 더 크게 겹쳐 겉을 매끈하게 한다
       }
       U.uNear.value = near
       U.uPull.value = 1 + (pull - 1) * smooth(1.2, 2.2, late) // 충돌하는 동안은 실제 비율대로 그린다

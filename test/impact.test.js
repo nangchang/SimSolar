@@ -29,12 +29,13 @@ test('충돌 자료: 길이가 맞고 시각이 늘어나며, 입자가 한 프�
 })
 
 test('충돌 자료: 입자로 바뀌는 때에 두 천체의 자리와 크기가 원래 모습과 맞는다', () => {
-  const f = t.findIndex(x => Math.abs(x - FROM) < 1e-6), R = Math.max(...[...Array(n).keys()].filter(i => !theia(i)).map(i => Math.hypot(...at(f, i))))
+  const f = t.findIndex(x => Math.abs(x - FROM) < 1e-6), size = i => Math.hypot(...start.subarray(4 * i, 4 * i + 3)) / 16384
   assert.ok(f >= 0)
-  const [x, y] = approach(FROM, TARGET + THEIA), c = mean(f, theia), grain = head.size
+  // 맨 겉의 입자가 가운데에서 떨어진 평균 거리. 테이아는 이때 이미 지구의 조석력으로 조금 길쭉해서 가장 먼 입자로는 재지 못한다
+  const skin = (c, which) => { const d = [...Array(n).keys()].filter(i => which(i) && size(i) > .94).map(i => { const p = at(f, i); return Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]) / size(i) }); return d.reduce((a, b) => a + b) / d.length }
+  const [x, y] = approach(FROM, TARGET + THEIA), c = mean(f, theia), R = skin([0, 0, 0], i => !theia(i)), r = skin(c, theia)
   assert.ok(Math.hypot(c[0] - x, c[1] - y) < .06, `${c} / ${x}, ${y}`)
-  const r = Math.max(...[...Array(n).keys()].filter(theia).map(i => { const p = at(f, i); return Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]) }))
-  assert.ok(Math.abs(R - TARGET) < grain && Math.abs(r - THEIA) < grain, `지구 ${R} / ${TARGET}, 테이아 ${r} / ${THEIA}`)
+  assert.ok(Math.abs(R - TARGET) < .02 && Math.abs(r - THEIA) < .02, `지구 ${R} / ${TARGET}, 테이아 ${r} / ${THEIA}`)
   assert.ok(Math.abs(sizeAt('earth', IMPACT) - TARGET) < .02 && Math.abs(BODY.theia.radiusKm[0] / BODY.earth.radiusKm[0] - THEIA) < .02)
 })
 

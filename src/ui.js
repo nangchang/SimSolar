@@ -1,4 +1,3 @@
-import { ABOUT } from './about.js'
 import { BODIES, BODY, GONE, MIN_MS, MAX_MS, PROBES, blockers, nameIn } from './bodies.js'
 import { NARROW, badge, claimHtml, drawPlay, rowsHtml, ticksHtml } from './birth/words.js'
 import { orbitOf } from './ephemeris.js'
@@ -158,7 +157,6 @@ const CREDITS = `
 <ul>
 <li>${L('위치 검증, 세레스·하우메아·마케마케·에리스의 위치', 'Position checks, and the positions of Ceres, Haumea, Makemake and Eris')}: ${link('https://ssd-api.jpl.nasa.gov/doc/horizons.html', 'NASA/JPL Horizons')}</li>
 <li>${L('자전과 반지름', 'Rotation and radii')}: ${link('https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc', 'NASA/JPL NAIF pck00011')}, ${link('https://doi.org/10.1007/s10569-017-9805-5', `Archinal ${ETAL}, 2018`)}</li>
-<li>${L('천체와 탐사선 소개', 'Introductions to the bodies and spacecraft')}: ${link('https://science.nasa.gov/solar-system/', 'NASA Science')}</li>
 <li>${L('행성과 왜소행성 물리량', 'Physical data for planets and dwarf planets')}: ${link('https://ssd.jpl.nasa.gov/planets/phys_par.html', 'NASA/JPL SSD')}</li>
 <li>${L('하우메아', 'Haumea')}: ${link('https://arxiv.org/abs/2006.03113', `Ortiz ${ETAL}, 2017`)}, ${L('질량은', 'mass from')} ${link('https://arxiv.org/abs/2403.12782', `Proudfoot ${ETAL}, 2024`)}, ${L('자전 주기는', 'rotation period from')} Lellouch ${ETAL}, 2010. ${L('마케마케', 'Makemake')}: ${link('https://arxiv.org/abs/1304.1041', 'Brown, 2013')}, ${link('https://arxiv.org/abs/1904.03679', `Hromakina ${ETAL}, 2019`)}. ${L('에리스', 'Eris')}: ${link('https://arxiv.org/abs/2009.13733', `Holler ${ETAL}, 2021`)}, ${L('반지름은', 'radius from')} Sicardy ${ETAL}, 2011</li>
 <li>${L('', 'Figures for ')}${link('https://nssdc.gsfc.nasa.gov/planetary/factsheet/sunfact.html', L('태양', 'the Sun'))}, ${link('https://nssdc.gsfc.nasa.gov/planetary/factsheet/moonfact.html', L('달', 'the Moon'))}, ${L('', 'and ')}${link('https://nssdc.gsfc.nasa.gov/planetary/factsheet/satringfact.html', L('토성 고리', 'Saturn’s rings'))}${L(' 수치', '')}: NASA NSSDC</li>
@@ -254,7 +252,6 @@ const HTML = `
     <details class="panel info"><summary><h2><span data-el="name"></span> ${L('정보', 'info')}</h2></summary><div class="body">
       <div data-el="old"><a class="go" data-el="birth" href="birth.html">${L('중력 계산으로 보는 태양계의 탄생', 'Birth of the Solar System, simulated')}</a><dl data-el="then"></dl><div data-el="claims"></div></div>
       <div data-el="present"><a class="go" data-el="live">${L('실시간 시뮬레이션: 소용돌이 만들기', 'Live simulation: make a vortex')}</a>
-      <p class="claim" data-el="about"></p>
       <dl data-el="facts"></dl>
       <dl>
         <div data-el="sunRow"><dt>${L('태양까지', 'To Sun')}</dt><dd data-el="sunDist"></dd></div>
@@ -370,7 +367,6 @@ export function createUI({ root, state, actions }) {
       shownBody = s.focusId
       const b = BODY[s.focusId], probe = b.kind === 'probe'
       el.name.textContent = b.name
-      el.about.textContent = ABOUT[s.focusId] ?? '' // 옛 시대에만 있던 천체에는 없다
       el.facts.innerHTML = rowsHtml(probe ? probeRows(b) : bodyRows(b))
       el.speedName.textContent = probe ? L('속도(태양 기준)', 'Speed (relative to the Sun)') : L('공전 속도', 'Orbital speed')
       el.events.hidden = !probe

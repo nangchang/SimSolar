@@ -1,5 +1,5 @@
 import { ABOUT } from './about.js'
-import { BODIES, BODY, GONE, MIN_MS, MAX_MS, PROBES, blockers, nameIn } from './bodies.js'
+import { BODIES, BODY, COMETS, GONE, MIN_MS, MAX_MS, PROBES, blockers, nameIn } from './bodies.js'
 import { NARROW, badge, claimHtml, drawPlay, rowsHtml, ticksHtml } from './birth/words.js'
 import { orbitOf } from './ephemeris.js'
 import { AHEAD, PAST, eraOf } from './era.js'
@@ -61,6 +61,14 @@ export function bodyRows({ radiusKm: [eq, pole], midKm, mass, density, gravity, 
   ].filter(([, v]) => v)
 }
 
+export const cometRows = ({ sizeKm: [long, short], near, far, tilt, orbitYears, rotationDays }) => [
+  [L('핵의 크기', 'Nucleus size'), L(`약 ${num(long, 0)} × ${num(short, 0)} km`, `about ${num(long, 0)} × ${num(short, 0)} km`)],
+  [L('공전 주기', 'Orbital period'), L(`약 ${orbitYears}년`, `about ${orbitYears} years`)],
+  [L('태양 거리', 'Distance from Sun'), L(`${num(near)}~${num(far, 1)} AU`, `${num(near)}–${num(far, 1)} AU`)],
+  [L('궤도 기울기', 'Orbital tilt'), `${tilt}°${tilt > 90 ? L(' (행성과 반대로 돎)', ' (opposite to the planets)') : ''}`],
+  [L('자전 주기', 'Rotation period'), L(`약 ${num(rotationDays, 1)}일`, `about ${num(rotationDays, 1)} days`)],
+]
+
 // ---- 탐사선. 날짜는 시간 막대처럼 현지 시각이다. 예측이 시작되는 날만 UTC 자정으로 적힌 값이라 UTC 로 읽는다. ----
 const day = new Intl.DateTimeFormat(LANG, { dateStyle: 'long' }), utcDay = new Intl.DateTimeFormat(LANG, { dateStyle: 'long', timeZone: 'UTC' })
 const listDay = L(day, new Intl.DateTimeFormat(LANG, { dateStyle: 'medium' })) // 영어의 긴 달 이름은 정보 창의 사건 단추에 들어가지 않는다
@@ -70,7 +78,7 @@ export const probeRows = ({ launchMs, massKg }) => [
 ]
 // 자료가 시작하기 전이면 -1, 끝난 뒤면 1, 있으면 0
 export const spanSide = ({ startMs, endMs }, ms) => ms < startMs ? -1 : ms > endMs ? 1 : 0
-export const spanText = ({ name }, { startMs, endMs }) => L(
+export const spanText = ({ name, kind }, { startMs, endMs }) => kind === 'comet' ? L(`${name}은 궤도 자료가 있는 1900~2100년에만 보여 줍니다.`, `${name} is shown only from 1900 to 2100, the years covered by its orbit data.`) : L(
   `${name}의 궤적 자료는 ${day.format(startMs)}부터 ${endMs < MAX_MS ? `${day.format(endMs)}까지 ` : ''}있습니다.`,
   `Trajectory data for ${name} ${endMs < MAX_MS ? `runs from ${day.format(startMs)} to ${day.format(endMs)}` : `starts on ${day.format(startMs)}`}.`)
 // 사건을 보는 속도: 함께 보는 천체가 하늘에서 1초에 약 1° 넘게 돌지 않고 1시간/초를 넘지 않는 가장 빠른 칸. pace 는 ephemeris 의 값이고, 부호는 지킨다.
@@ -87,6 +95,7 @@ const NOTES = {
   haumea: [`${IMAGINED} ${L('고리는 그리지 않았습니다.', 'The ring is not drawn.')}`, L('회전 방향은 가정한 것입니다. 어느 쪽이 보이는지는 2009년 관측에서 이어 계산해서 먼 날짜일수록 틀립니다.', 'The direction of rotation is assumed. Which side is in view is extrapolated from observations made in 2009, so it gets less accurate the farther the date is from then.')],
   makemake: [IMAGINED, L('자전축의 방향은 가정한 것이고, 자전 주기는 11.4시간일 수도 있습니다. 질량과 밀도는 불확실합니다.', 'The direction of the spin axis is assumed, and the rotation period could instead be 11.4 hours. The mass and density are uncertain.')],
   eris: [IMAGINED, L('자전축은 위성의 궤도면과 수직이라고 가정했습니다. 질량은 위성을 포함한 값입니다.', 'The spin axis is assumed to be perpendicular to the orbital plane of its moon. The mass includes the moon.')],
+  halley: [L('꼬리는 태양에서 약 3 AU 안에 있을 때만 그립니다. 위의 근일점을 누르면 볼 수 있습니다.', 'The tails are drawn only within about 3 AU of the Sun. Click a perihelion above to see them.'), L('먼지 꼬리의 휜 모양은 계산한 것이고, 꼬리의 길이와 밝기, 핵의 생김새와 자세는 보기용입니다.', 'The curve of the dust tail is calculated. The length and brightness of the tails and the shape and orientation of the nucleus are for illustration.')],
   cassini: [L('모형은 하위헌스가 붙은 모습입니다. 실제로는 2004년 12월 25일에 떨어져 나갔습니다.', 'The model shows Cassini with the Huygens probe attached. In reality, Huygens separated on December 25, 2004.')],
 }
 // 정보 창의 안내문. span 은 탐사선에만 있다.
@@ -156,10 +165,11 @@ const CREDITS = `
 </ul>
 <h3>${L('위치, 자전, 물리량', 'Positions, rotation and physical data')}</h3>
 <ul>
-<li>${L('위치 검증, 세레스·하우메아·마케마케·에리스의 위치', 'Position checks, and the positions of Ceres, Haumea, Makemake and Eris')}: ${link('https://ssd-api.jpl.nasa.gov/doc/horizons.html', 'NASA/JPL Horizons')}</li>
+<li>${L('위치 검증, 세레스·하우메아·마케마케·에리스와 핼리 혜성의 위치', 'Position checks, and the positions of Ceres, Haumea, Makemake, Eris and Halley’s Comet')}: ${link('https://ssd-api.jpl.nasa.gov/doc/horizons.html', 'NASA/JPL Horizons')}</li>
 <li>${L('자전과 반지름', 'Rotation and radii')}: ${link('https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc', 'NASA/JPL NAIF pck00011')}, ${link('https://doi.org/10.1007/s10569-017-9805-5', `Archinal ${ETAL}, 2018`)}</li>
 <li>${L('천체와 탐사선 소개', 'Introductions to the bodies and spacecraft')}: ${link('https://science.nasa.gov/solar-system/', 'NASA Science')}</li>
 <li>${L('행성과 왜소행성 물리량', 'Physical data for planets and dwarf planets')}: ${link('https://ssd.jpl.nasa.gov/planets/phys_par.html', 'NASA/JPL SSD')}</li>
+<li>${L('핼리 혜성의 크기와 자전', 'Size and rotation of Halley’s Comet')}: ${link('https://science.nasa.gov/solar-system/comets/1p-halley/', 'NASA')}, ${link('https://ssd-api.jpl.nasa.gov/sbdb.api?sstr=1P&phys-par=1', 'NASA/JPL SBDB')}</li>
 <li>${L('하우메아', 'Haumea')}: ${link('https://arxiv.org/abs/2006.03113', `Ortiz ${ETAL}, 2017`)}, ${L('질량은', 'mass from')} ${link('https://arxiv.org/abs/2403.12782', `Proudfoot ${ETAL}, 2024`)}, ${L('자전 주기는', 'rotation period from')} Lellouch ${ETAL}, 2010. ${L('마케마케', 'Makemake')}: ${link('https://arxiv.org/abs/1304.1041', 'Brown, 2013')}, ${link('https://arxiv.org/abs/1904.03679', `Hromakina ${ETAL}, 2019`)}. ${L('에리스', 'Eris')}: ${link('https://arxiv.org/abs/2009.13733', `Holler ${ETAL}, 2021`)}, ${L('반지름은', 'radius from')} Sicardy ${ETAL}, 2011</li>
 <li>${L('', 'Figures for ')}${link('https://nssdc.gsfc.nasa.gov/planetary/factsheet/sunfact.html', L('태양', 'the Sun'))}, ${link('https://nssdc.gsfc.nasa.gov/planetary/factsheet/moonfact.html', L('달', 'the Moon'))}, ${L('', 'and ')}${link('https://nssdc.gsfc.nasa.gov/planetary/factsheet/satringfact.html', L('토성 고리', 'Saturn’s rings'))}${L(' 수치', '')}: NASA NSSDC</li>
 </ul>
@@ -215,6 +225,8 @@ const SIGHTS = [
   ['모형', L('목성에 함께 지는 세 위성의 그림자', 'Three moon shadows on Jupiter at once'), L('이오, 유로파, 칼리스토의 그림자입니다.', 'The shadows of Io, Europa and Callisto.'), L('2015년 1월 24일', 'January 24, 2015'), '?focus=jupiter&t=2015-01-24T06:00Z&size=1&rate=600&play=0&cam=315,2,4.2'],
   ['모형', L('목성의 대적점을 도는 구름', 'Clouds circling Jupiter’s Great Red Spot'), L('관측한 풍속으로 계산한 흐름입니다.', 'The flow is calculated from observed wind speeds.'), '', '?focus=jupiter&t=2026-01-01T00:00Z&view=surface&rate=21600&cam=35,-18,2.4'],
   ['모형', L('토성 북극의 육각형 구름', 'The cloud hexagon at Saturn’s north pole'), L('관측한 풍속으로 계산한 흐름입니다.', 'The flow is calculated from observed wind speeds.'), '', '?focus=saturn&view=surface&rate=21600&cam=0,80,2.6'],
+  ['모형', L('1986년에 태양을 스쳐 간 핼리 혜성', 'Halley’s Comet rounding the Sun in 1986'), L('푸른 꼬리는 태양의 반대쪽으로 곧게 뻗고, 먼지 꼬리는 휩니다.', 'The blue tail points straight away from the Sun, and the dust tail curves.'), L('1986년 2월 9일', 'February 9, 1986'), '?focus=halley&t=1986-02-09T11:00Z&rate=86400&cam=196,49,24000'],
+  ['모형', L('다음에 돌아올 핼리 혜성', 'The next return of Halley’s Comet'), L('태양에 가장 가까운 때입니다. 약 76년마다 돌아옵니다.', 'When it is closest to the Sun. It returns about every 76 years.'), L('2061년 7월', 'July 2061'), '?focus=halley&t=2061-07-28T17:15Z&rate=86400&cam=196,49,24000'],
   ['측정', L('X8.9급 태양 플레어', 'X8.9 solar flare'), L('시각과 세기와 위치는 GOES 기록이고, 모양은 만든 것입니다.', 'The time, strength and position are from GOES records. The shape is made up.'), L('2024년 10월 3일', 'October 3, 2024'), '?focus=sun&t=2024-10-03T12:13Z&band=171&rate=60&cam=49,-20,3.4'],
   ['측정', L('실제 크기와 거리로 본 지구와 달', 'Earth and the Moon at true size and distance'), L('둘은 지구 지름의 서른 배쯤 떨어져 있습니다.', 'They are about thirty Earth diameters apart.'), '', '?focus=earth&t=2025-03-10T00:00Z&size=1&dist=1&rate=43200&cam=320,35,170'],
   ['측정', L('마주 보고 도는 명왕성과 카론', 'Pluto and Charon, always face to face'), L('둘 다 6.4일에 한 바퀴씩 돌아 늘 같은 면을 마주 봅니다.', 'Both turn once every 6.4 days, so each always shows the other the same side.'), '', '?focus=pluto&size=1&dist=1&rate=43200&cam=130,15,50'],
@@ -233,7 +245,7 @@ const HTML = `
   <div class="side"><details class="panel list"><summary><h2>${L('천체', 'Bodies')}</h2></summary>
     <nav class="body" aria-label="${L('천체 고르기', 'Choose a body')}"><button type="button" data-el="overview">${L('태양계 전체 보기', 'Whole Solar System')}</button>
       ${bodyList(BODIES.filter(b => !b.kind && (!b.parent || b.parent === 'sun')))}
-      <h3>${L('왜소행성', 'Dwarf planets')}</h3>${bodyList(BODIES.filter(b => b.kind === 'dwarf'))}<h3>${L('탐사선', 'Spacecraft')}</h3>${bodyList(PROBES)}<h3>${L('가설 속 천체', 'Hypothetical bodies')}</h3>${bodyList(GONE)}</nav></details>
+      <h3>${L('왜소행성', 'Dwarf planets')}</h3>${bodyList(BODIES.filter(b => b.kind === 'dwarf'))}<h3>${L('혜성', 'Comets')}</h3>${bodyList(COMETS)}<h3>${L('탐사선', 'Spacecraft')}</h3>${bodyList(PROBES)}<h3>${L('가설 속 천체', 'Hypothetical bodies')}</h3>${bodyList(GONE)}</nav></details>
     <details class="panel view"><summary><h2>${L('보기 설정', 'Settings')}</h2></summary><div class="body">
       <fieldset><legend>${L('시점', 'Camera')}</legend><div class="seg">${[['free', L('기본', 'Default')], ['surface', L('표면', 'Surface')], ['roam', L('자유 비행', 'Free flight')]].map(([v, name]) => `<label><input type="radio" name="view" value="${v}" data-el="${v}" aria-describedby="${v}-hint">${name}</label>`).join('')}</div></fieldset>
       <div class="modes">
@@ -264,7 +276,7 @@ const HTML = `
       </dl>
       <dl data-el="near"></dl>
       <div data-el="events"><h3>${L('주요 사건', 'Key events')}</h3><ul class="events" data-el="eventList"></ul>
-        <p class="hint">${L(`날짜는 현지 시각(${ZONE}) 기준입니다. ‘발사’는 발사 15분~1시간 뒤, 궤적 자료가 시작하는 때로 갑니다.`, `Dates are in local time (${ZONE}). “Launch” goes to the start of the trajectory data, 15 minutes to 1 hour after launch.`)}</p></div>
+        <p class="hint" data-el="launchHint">${L(`날짜는 현지 시각(${ZONE}) 기준입니다. ‘발사’는 발사 15분~1시간 뒤, 궤적 자료가 시작하는 때로 갑니다.`, `Dates are in local time (${ZONE}). “Launch” goes to the start of the trajectory data, 15 minutes to 1 hour after launch.`)}</p></div>
       <div data-el="eclipses"><h3>${L('일식과 월식', 'Solar and lunar eclipses')}</h3>
         <div class="pair"><button type="button" data-eclipse="solar" data-dir="-1">${L('← 이전 일식', '← Prev. solar')}</button><button type="button" data-eclipse="solar" data-dir="1">${L('다음 일식 →', 'Next solar →')}</button></div>
         <div class="pair"><button type="button" data-eclipse="lunar" data-dir="-1">${L('← 이전 월식', '← Prev. lunar')}</button><button type="button" data-eclipse="lunar" data-dir="1">${L('다음 월식 →', 'Next lunar →')}</button></div>
@@ -371,11 +383,12 @@ export function createUI({ root, state, actions }) {
       const b = BODY[s.focusId], probe = b.kind === 'probe'
       el.name.textContent = b.name
       el.about.textContent = ABOUT[s.focusId] ?? '' // 옛 시대에만 있던 천체에는 없다
-      el.facts.innerHTML = rowsHtml(probe ? probeRows(b) : bodyRows(b))
+      el.facts.innerHTML = rowsHtml(probe ? probeRows(b) : b.kind === 'comet' ? cometRows(b) : bodyRows(b))
       el.speedName.textContent = probe ? L('속도(태양 기준)', 'Speed (relative to the Sun)') : L('공전 속도', 'Orbital speed')
-      el.events.hidden = !probe
+      el.events.hidden = !b.events
+      el.launchHint.hidden = !probe
       // 자료는 발사하고 조금 뒤부터라, 첫 사건의 날짜는 위의 "발사한 날"과 어긋나지 않게 실제 발사 시각으로 적는다
-      el.eventList.innerHTML = probe ? b.events.map((e, k) => `<li><button type="button" data-event="${k}">${e.name} <small>${listDay.format(k ? e.ms : b.launchMs)}</small></button></li>`).join('') : ''
+      el.eventList.innerHTML = b.events ? b.events.map((e, k) => `<li><button type="button" data-event="${k}">${e.name} <small>${listDay.format(k || !probe ? e.ms : b.launchMs)}</small></button></li>`).join('') : ''
       el.sun.hidden = s.focusId !== 'sun'
       el.eclipses.hidden = s.focusId !== 'earth' && s.focusId !== 'moon'
       el.gas.hidden = el.flowHint.hidden = el.live.hidden = !hasFlow(s.focusId)
@@ -506,7 +519,7 @@ export function createUI({ root, state, actions }) {
     }
     if (el.sure.textContent !== name || el.sure.title !== why) el.sure.textContent = name, el.sure.title = why, el.sure.className = `sure ${kind}`
     for (const b of all('[data-body]')) {
-      const { id, kind } = BODY[b.dataset.body], off = far ? kind === 'probe' || !era.exists(id, t) : kind === 'gone'
+      const { id, kind } = BODY[b.dataset.body], off = far ? kind === 'probe' || kind === 'comet' || !era.exists(id, t) : kind === 'gone'
       if (b.classList.contains('unborn') !== off) b.classList.toggle('unborn', off), b.title = off ? L('이때는 없습니다. 누르면 볼 수 있는 때로 갑니다.', 'Does not exist at this time. Click to go to a time when you can see it.') : ''
     }
     el.birth.hidden = era !== PAST

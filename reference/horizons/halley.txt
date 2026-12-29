@@ -1,0 +1,128 @@
+API VERSION: 1.0
+API SOURCE: NASA/JPL Horizons API
+
+
+
+*******************************************************************************
+Ephemeris / WWW_USER Tue Dec 29 06:31:25 2026 Pasadena, USA      / Horizons
+*******************************************************************************
+Target body name: 1P/Halley                       {source: JPL#75}
+Center body name: Sun (10)                        {source: DE441}
+Center-site name: BODY CENTER
+*******************************************************************************
+Start time      : A.D. 1900-Mar-07 07:26:24.0000 TDB
+Stop  time      : A.D. 2099-Dec-28 13:12:00.0000 TDB
+Step-size       : DISCRETE TIME-LIST
+*******************************************************************************
+Center geodetic : 0.0, 0.0, 0.0                   {E-lon(deg),Lat(deg),Alt(km)}
+Center cylindric: 0.0, 0.0, 0.0                   {E-lon(deg),Dxy(km),Dz(km)}
+Center radii    : 695700.0, 695700.0, 695700.0 km {Equator_a, b, pole_c}
+Small perturbers: Yes                             {source: SB441-N16}
+Output units    : AU-D
+Calendar mode   : Mixed Julian/Gregorian
+Output type     : GEOMETRIC cartesian states
+Output format   : 2 (position and velocity)
+Reference frame : ICRF
+*******************************************************************************
+Initial IAU76/J2000 heliocentric ecliptic osculating elements (au, days, deg.):
+  EPOCH=  2439875.5 ! 1968-Jan-20.0000000 (TDB)    RMSW= n.a.                  
+   EC= .9679359956953212   QR= .5748638313743413   TP= 2446469.9736161465      
+   OM= 59.09894720612437   W= 112.2414314637764    IN= 162.1905300439129       
+  Equivalent ICRF heliocentric cartesian coordinates (au, au/d):
+   X=-1.331029360169393E+01  Y= 2.541249958785734E+01  Z= 2.637549316318329E+00
+  VX= 1.418949944126011E-03 VY=-1.422475975617656E-03 VZ= 4.131321199969271E-05
+Comet physical (GM= km^3/s^2; RAD= km):                                        
+   GM= n.a.                RAD= 5.5                                            
+   M1=  5.5      M2=  13.6     k1=  8.     k2=  5.      PHCOF=  .030           
+Comet non-gravitational force model (AMRAT=m^2/kg;A1-A3=au/d^2;DT=days;R0=au): 
+   AMRAT=  0.                                      DT=  0.                     
+   A1= 4.887055233121E-10  A2= 1.554720290005E-10  A3= 0.                      
+ Non-standard or simulated/proxy model:                                        
+   ALN=  .1112620426   NK=  4.6142   NM=  2.15     NN=  5.093    R0=  2.808    
+*******************************************************************************
+            JDTDB,            Calendar Date (TDB),                      X,                      Y,                      Z,                     VX,                     VY,                     VZ,
+**************************************************************************************************************************************************************************************************
+$$SOE
+2415085.810000000, A.D. 1900-Mar-07 07:26:24.0000, -8.367885375796384E+00,  1.966573497380440E+01,  2.559967353242097E+00,  1.999981276920350E-03, -2.611856713464479E-03, -9.722343934519080E-05,
+2418613.270000000, A.D. 1909-Nov-02 18:28:48.0000,  7.895757861460629E-01,  2.560928307229630E+00,  8.553593217773449E-01,  2.625412053119356E-03, -1.342486053400961E-02, -2.602829114311641E-03,
+2418779.630000000, A.D. 1910-Apr-18 03:07:12.0000,  3.793226192031208E-01, -4.504816960636139E-01, -6.366299541096421E-03, -2.366970184027248E-02, -1.756189492502502E-02, -1.094204570021080E-02,
+2418783.100000000, A.D. 1910-Apr-21 14:24:00.0000,  2.941067598985438E-01, -5.072975976102825E-01, -4.416834605801168E-02, -2.537561657182700E-02, -1.513532480293186E-02, -1.081394840873525E-02,
+2418811.770000000, A.D. 1910-May-20 06:28:48.0000, -4.711228786284469E-01, -6.641914346783235E-01, -2.959115638197652E-01, -2.492684646664146E-02,  1.630661215942437E-03, -6.526691711612632E-03,
+2418898.110000000, A.D. 1910-Aug-14 14:38:24.0000, -2.052092022212057E+00, -1.243454656854782E-01, -6.014991478081279E-01, -1.407555280099618E-02,  7.589289790597578E-03, -2.029507656985324E-03,
+2426531.900000000, A.D. 1931-Jul-09 09:36:00.0000, -1.961898169953588E+01,  2.372085701560427E+01,  4.514651870520756E-01, -5.482302085869786E-04,  1.535798847288013E-03,  2.317954542289329E-04,
+2432602.400000000, A.D. 1948-Feb-20 21:36:00.0000, -1.984390671235331E+01,  2.908856836024798E+01,  1.730673612635352E+00,  4.130441264801712E-04,  2.713994018982696E-04,  1.811572155999316E-04,
+2441593.700000000, A.D. 1972-Oct-03 04:48:00.0000, -1.060274602534779E+01,  2.245983072200802E+01,  2.653703583611423E+00,  1.740002105764397E-03, -2.041998232175059E-03, -2.568483583439555E-05,
+2446398.130000000, A.D. 1985-Nov-28 15:07:12.0000,  9.408401821648588E-01,  1.067992441292714E+00,  5.292350923672078E-01, -2.819220940594819E-04, -1.872206049864260E-02, -4.758834398747202E-03,
+2446468.680000000, A.D. 1986-Feb-07 04:19:12.0000,  3.859630203891094E-01, -4.452410888798457E-01, -3.721156479316120E-03, -2.348083014402220E-02, -1.777056088830194E-02, -1.098760887187899E-02,
+2446473.210000000, A.D. 1986-Feb-11 17:02:24.0000,  2.743697394199747E-01, -5.187014983886438E-01, -5.319156039341718E-02, -2.566536581588337E-02, -1.458153643279523E-02, -1.079933030341487E-02,
+2446503.560000000, A.D. 1986-Mar-14 01:26:24.0000, -5.308846138348111E-01, -6.602849659106349E-01, -3.130467406161177E-01, -2.438762076077330E-02,  2.280365140496668E-03, -6.227856234967185E-03,
+2446674.830000000, A.D. 1986-Sep-01 07:55:12.0000, -3.106602206485806E+00,  5.276293877875134E-01, -7.340172896475438E-01, -1.053702162710782E-02,  7.362994172382053E-03, -1.096071846723373E-03,
+2461403.950000000, A.D. 2026-Dec-29 10:48:00.0000, -1.930627409433227E+01,  2.912575614283282E+01,  1.900439048661148E+00,  5.601496317765316E-04,  3.869851828835638E-05,  1.668610841258220E-04,
+2474031.880000000, A.D. 2061-Jul-26 09:07:12.0000,  3.920679667867126E-01, -4.475642276915121E-01, -8.971215263808927E-05, -2.320626543602631E-02, -1.780697779692997E-02, -1.106121161277204E-02,
+2474036.420000000, A.D. 2061-Jul-30 22:04:48.0000,  2.815191312272676E-01, -5.215025968806521E-01, -5.006214608766814E-02, -2.537599405658826E-02, -1.468529980939413E-02, -1.089963843547385E-02,
+2488066.050000000, A.D. 2099-Dec-28 13:12:00.0000, -1.905688207149220E+01,  2.831546047656184E+01,  1.749153919184302E+00,  5.338212112591964E-04,  1.145018015276109E-04,  1.822820052075058E-04,
+$$EOE
+**************************************************************************************************************************************************************************************************
+ 
+TIME
+
+  Barycentric Dynamical Time ("TDB" or T_eph) output was requested. This
+continuous coordinate time is equivalent to the relativistic proper time
+of a clock at rest in a reference frame co-moving with the solar system
+barycenter but outside the system's gravity well. It is the independent
+variable in the solar system relativistic equations of motion.
+
+  TDB runs at a uniform rate of one SI second per second and is independent
+of irregularities in Earth's rotation.
+ 
+CALENDAR SYSTEM
+
+  Mixed calendar mode was active such that calendar dates after AD 1582-Oct-15
+(if any) are in the modern Gregorian system. Dates prior to 1582-Oct-5 (if any)
+are in the Julian calendar system, which is automatically extended for dates
+prior to its adoption on 45-Jan-1 BC.  The Julian calendar is useful for
+matching historical dates. The Gregorian calendar more accurately corresponds
+to the Earth's orbital motion and seasons. A "Gregorian-only" calendar mode is
+available if such physical events are the primary interest.
+
+REFERENCE FRAME AND COORDINATES
+
+  International Celestial Reference Frame (ICRF)
+
+    The ICRF is an adopted reference frame whose axes are defined relative to 
+    fixed extragalactic radio sources distributed across the sky.
+
+    The ICRF was aligned with the prior FK5/J2000 dynamical system at the ~0.02 
+    arcsecond level but is not identical and has no associated standard epoch.
+
+  Symbol meaning [1 au= 149597870.700 km, 1 day= 86400.0 s]:
+
+    JDTDB    Julian Day Number, Barycentric Dynamical Time
+      X      X-component of position vector (au)
+      Y      Y-component of position vector (au)
+      Z      Z-component of position vector (au)
+      VX     X-component of velocity vector (au/day)                           
+      VY     Y-component of velocity vector (au/day)                           
+      VZ     Z-component of velocity vector (au/day)                           
+
+ABERRATIONS AND CORRECTIONS
+
+ Geometric state vectors have NO corrections or aberrations applied.
+
+Computations by ...
+
+    Solar System Dynamics Group, Horizons On-Line Ephemeris System
+    4800 Oak Grove Drive, Jet Propulsion Laboratory
+    Pasadena, CA  91109   USA
+
+    General site: https://ssd.jpl.nasa.gov/
+    Mailing list: https://ssd.jpl.nasa.gov/email_list.html
+    System news : https://ssd.jpl.nasa.gov/horizons/news.html
+    User Guide  : https://ssd.jpl.nasa.gov/horizons/manual.html
+    Connect     : browser        https://ssd.jpl.nasa.gov/horizons/app.html#/x
+                  API            https://ssd-api.jpl.nasa.gov/doc/horizons.html
+                  command-line   telnet ssd.jpl.nasa.gov 6775
+                  e-mail/batch   https://ssd.jpl.nasa.gov/ftp/ssd/horizons_batch.txt
+                  scripts        https://ssd.jpl.nasa.gov/ftp/ssd/SCRIPTS
+    Inquiries   : Jon.D.Giorgini@jpl.nasa.gov
+*******************************************************************************

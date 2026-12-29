@@ -1,4 +1,4 @@
-# 왜소행성의 궤도표 src/dwarfs.js 와 탐사선의 궤적 public/probes/tracks.json, tracks.bin 을 JPL Horizons 에서 만든다.
+# 왜소행성의 궤도표 src/dwarfs.js, 혜성의 궤도표 src/comets.js, 탐사선의 궤적 public/probes/tracks.json, tracks.bin 을 JPL Horizons 에서 만든다.
 # 실행: uv run -q --no-project --with numpy --with certifi python -I tools/prepare_orbits.py [응답을 남길 폴더]
 # 받은 응답은 폴더에 남겨 다음에 다시 쓴다(폴더를 주지 않으면 임시 폴더). 새 자료를 받으려면 폴더를 비운다.
 import hashlib, json, re, ssl, sys, tempfile, urllib.parse, urllib.request
@@ -37,6 +37,8 @@ PROBES = {
 CUT = {'cassini': round(day(2017, 9, 15, 10, 32) + 69.184 / DAY, 7)}
 # 이름: (Horizons 번호, 공전 주기(년), 표본 간격(일))
 DWARFS = {'ceres': ('1;', 4.61, 10), 'haumea': ('136108;', 285, 50), 'makemake': ('136472;', 308, 50), 'eris': ('136199;', 561, 50)}
+# 이름: Horizons 번호. 핼리는 1835~1994년의 관측으로 맞춘 해이고, 기체를 뿜으며 밀리는 힘까지 들어 있다
+COMETS = {'halley': '90000030;'}
 LAST_FLYBY = day(2033, 1, 1)  # 이 뒤로 행성 곁을 지나는 탐사선은 없다
 EXTEND = day(2100, 1, 2)
 MIN_STEP = 1 / DAY  # 원자료가 여러 궤적을 이어 붙인 것이라 최대 46만 km 를 건너뛰는 자리가 있다. 끝없이 나누지 않게 여기서 멈춘다
@@ -222,6 +224,22 @@ def dwarfs():
         'export const DWARF_TRACKS = {', *lines, '}', '']))
 
 
+# ── 혜성 ───────────────────────────────────────────────────────
+def comets():
+    lines = []
+    for name, target in COMETS.items():
+        s = sample(target, '10', np.arange(day(1900, 1, 1) - 30, day(2100, 1, 1) + 40, 10), sun_limit)
+        q, worst = pick(s, sun_limit, 1e-3)  # 근일점에서는 60배 빨라져서 등간격으로는 담을 수 없다
+        pv = ','.join(f'{x:.0f}' if c < 3 else f'{x:.5f}'.rstrip('0').rstrip('.') for row in q[:, 1:] for c, x in enumerate(row))
+        lines.append(f'  {name}: {{ times: [{",".join(f"{t:.6f}".rstrip("0").rstrip(".") for t in q[:, 0])}], states: [{pv}] }},')
+        print(f'{name}: 표본 {len(s)}, 매듭 {len(q)}, 오차/한도 {worst:.2f}, 최근접 {dist(s).min():.0f}km, {len(lines[-1])} 바이트')
+    (ROOT / 'src/comets.js').write_text('\n'.join([
+        '// tools/prepare_orbits.py 가 JPL Horizons 에서 만든 파일이다. 손으로 고치지 않는다.',
+        '// 혜성의 태양 중심 황도 J2000 상태. times 는 J2000 부터의 TT 날짜 수(AstroTime.tt), states 는 매듭마다 x, y, z(km), vx, vy, vz(km/s). src/track.js 의 trackAt 으로 읽는다.',
+        'export const COMET_TRACKS = {', *lines, '}', '']))
+
+
 if __name__ == '__main__':
     dwarfs()
+    comets()
     probes()

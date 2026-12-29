@@ -1,4 +1,4 @@
-// 정보 창에서 천체와 탐사선을 소개하는 글. 옛 시대와 먼 미래에는 보이지 않는다(그때의 글은 past/text.js, future/text.js).
+// 정보 창에서 천체와 혜성과 탐사선을 소개하는 글. 옛 시대와 먼 미래에는 보이지 않는다(그때의 글은 past/text.js, future/text.js).
 // 근거는 NASA 의 소개 글이다(ui.js 의 출처). 1900~2100년 어느 날짜에서도 맞게, '지금'의 일은 쓰지 않는다. 정보 창의 표에 있는 수치도 되풀이하지 않는다.
 import { L } from './lang.js'
 
@@ -23,6 +23,7 @@ export const ABOUT = {
   haumea: L('해왕성 너머에 있는 길쭉한 왜소행성입니다. 네 시간이 채 안 되어 한 바퀴를 돌 만큼 빨라 모양이 늘어났습니다. 카이퍼대에서 고리가 처음 발견된 천체입니다.', 'An elongated dwarf planet beyond Neptune. It spins once in just under four hours, fast enough to stretch its shape. It was the first Kuiper Belt object found to have a ring.'),
   makemake: L('해왕성 너머에 있는 왜소행성입니다. 지구에서 볼 때 카이퍼대에서 명왕성 다음으로 밝습니다. 표면에 얼어붙은 메탄과 에탄이 있습니다.', 'A dwarf planet beyond Neptune. Seen from Earth, it is the second-brightest object in the Kuiper Belt after Pluto. Its surface has frozen methane and ethane.'),
   eris: L('해왕성 너머 아주 먼 궤도를 도는 왜소행성입니다. 크기는 명왕성과 비슷하지만 더 무겁습니다. 2005년에 알려져, 이듬해 행성의 정의를 새로 정하는 계기가 되었습니다.', 'A dwarf planet on a very distant orbit beyond Neptune. It is about the same size as Pluto but more massive. Its discovery, announced in 2005, led astronomers to define the word “planet” the following year.'),
+  halley: L('되돌아온다는 것이 처음 밝혀진 혜성입니다. 에드먼드 핼리가 1531년, 1607년, 1682년의 혜성이 하나임을 알아보고 1758년에 돌아온다고 맞게 내다봤습니다. 1986년에는 여러 나라의 탐사선이 찾아가 핵을 찍었습니다. 해마다 5월과 10월의 유성우는 이 혜성이 남긴 부스러기입니다.', 'The first comet found to return. Edmond Halley recognized that the comets of 1531, 1607 and 1682 were one and the same, and correctly predicted its return in 1758. In 1986 spacecraft from several countries met it and photographed its nucleus. Debris it has left behind causes meteor showers every May and October.'),
   voyager1: L('목성과 토성을 살핀 뒤 태양계 바깥으로 향한 NASA의 탐사선입니다. 이오의 화산 활동을 처음 찾아냈고, 2012년에는 사람이 만든 물체로는 처음 성간 공간에 들어갔습니다.', 'A NASA spacecraft that studied Jupiter and Saturn, then headed out of the planetary system. It found the first signs of volcanoes on Io, and in 2012 it became the first human-made object to enter interstellar space.'),
   voyager2: L('거대 행성 넷을 모두 가까이에서 살핀 첫 탐사선입니다. 천왕성과 해왕성에 처음으로 찾아갔고, 2018년에는 보이저 1호에 이어 성간 공간에 들어갔습니다.', 'The first spacecraft to study all four giant planets up close, and the first to visit Uranus and Neptune. In 2018 it followed Voyager 1 into interstellar space.'),
   pioneer10: L('소행성대를 처음 지나 목성에 처음 다가간 NASA의 탐사선입니다. 사람과 지구의 위치를 새긴 금속판을 싣고 있습니다. 마지막 신호는 2003년에 왔습니다.', 'A NASA spacecraft that was the first to cross the asteroid belt and the first to fly past Jupiter. It carries a metal plaque showing humans and the location of Earth. Its last signal arrived in 2003.'),

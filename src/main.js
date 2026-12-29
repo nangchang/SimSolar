@@ -28,7 +28,8 @@ const num = (key, lo, hi) => { const v = q.get(key) ? Number(q.get(key)) : NaN; 
 const oneOf = (key, list) => list.includes(q.get(key)) ? q.get(key) : undefined
 const asked = Date.parse((q.get('t') ?? '').replace(/(T\S*) /, '$1+')) // 주소의 +09:00 은 빈칸으로 풀려 들어온다
 const pastAsked = num('past', -1, 4567.3), aheadAsked = num('future', 0, END) // 첫 고체가 굳은 뒤 백만 년(src/past/clock.js), 2100년에서 센 백만 년(src/future/clock.js)
-const focusAsked = oneOf('focus', Object.keys(BODY)), isProbe = id => BODY[id]?.kind === 'probe'
+const focusAsked = oneOf('focus', Object.keys(BODY)), isProbe = id => BODY[id]?.kind === 'probe', isComet = id => BODY[id]?.kind === 'comet'
+const spanOf = id => isComet(id) ? { startMs: MIN_MS, endMs: MAX_MS } : probeSpan(id) // 탐사선과 혜성이 화면에 있는 기간
 const rate = num('rate', -3.2e7, 3.2e7), viewAsked = oneOf('view', ['free', 'surface'])
 const cam = (q.get('cam') ?? '').split(',').map(Number), [camLon, camLat, camFar] = cam // 보는 방향(경도, 위도)과 거리(반지름의 배수). view.shot() 이 적은 것
 const camAsked = cam.length === 3 && Math.abs(camLon) <= 360 && Math.abs(camLat) <= 90 && camFar > 0 && camFar < Infinity && [latLonToVec(camLat, camLon), camFar, viewAsked === 'surface']
@@ -117,7 +118,7 @@ function toImpact() { // 부딪치는 자리가 보이는 쪽에서 지구를 �
 }
 const actions = {
   focus: id => {
-    if (!isProbe(id)) {
+    if (!isProbe(id) && !isComet(id)) {
       if (!there(id, state.timeMs)) { // 옛 시대에 아직 없거나 이미 사라진 천체: 생긴 때로 간다. 먼 미래에 사라진 천체: 사라지기 전으로 간다
         const last = eraOf(state.timeMs) === AHEAD && BODY[id].kind !== 'gone', era = last ? AHEAD : PAST
         state.timeMs = era.toMs(era.line.timeAt((era.secondsAt(last ? goneAt(id) : bornAt(id)) + (last ? -8 : 1.5)) / era.line.total))
@@ -127,14 +128,18 @@ const actions = {
       }
       return visit(id)
     }
-    const b = BODY[id], span = probeSpan(id)
+    const b = BODY[id], span = spanOf(id)
     if (!span) { waiting = id; return ui?.notify(L('탐사선의 궤적을 받는 중입니다. 다 받으면 옮겨 갑니다.', 'Loading the spacecraft trajectories. The view will move there when they are ready.')) }
     if (!spanSide(span, state.timeMs)) return visit(id)
     actions.probeEvent(id, b.show, `${spanText(b, span)} ${L(`${b.events[b.show].name} 장면으로 옮겼습니다.`, `Moved to this event: ${b.events[b.show].name}.`)}`)
   },
-  // 탐사선의 k 번째 사건으로 간다. 기본 배율 600 에서는 토성과 목성 곁의 궤도가 고리 둘레의 한 원으로 눌려서 배율도 낮춘다.
+  // 탐사선이나 혜성의 k 번째 사건으로 간다. 기본 배율 600 에서는 토성과 목성 곁의 궤도가 고리 둘레의 한 원으로 눌려서 배율도 낮춘다.
   probeEvent: (id, k, why) => {
     const { ms, near } = BODY[id].events[k], { sizeScale, playing } = state
+    if (isComet(id)) { // 꼬리가 돌아가는 것은 하루/초쯤에서 보인다
+      openScene(id, ms, was => ({ rate: Math.sign(was.rate) * 86400 }), () => visit(id))
+      return ui?.notify([why, playing && L('재생을 누르면 꼬리가 태양의 반대쪽으로 돌아갑니다.', 'Press play to watch the tail swing around, away from the Sun.')].filter(Boolean).join(' '))
+    }
     openScene(id, ms, was => ({ rate: eventRate(was.rate, pace(id, near, ms)), sizeScale: Math.min(was.sizeScale, 100) }), () => visit(id))
     ui?.notify([why, sizeScale > 100 && L('천체 크기를 100배로 낮췄습니다.', 'Body size was lowered to 100×.'), playing && L('재생을 누르면 천천히 움직입니다.', 'Press play to watch it in slow motion.')].filter(Boolean).join(' '))
   },
@@ -269,8 +274,8 @@ const WHOLE = L('태양계 전체를 보여 줍니다.', 'Showing the whole Sola
 function leaveMissing() {
   if (state.view === 'roam' && view.anchor) state.set({ focusId: view.anchor })
   const b = BODY[state.focusId], ms = state.timeMs
-  if (isProbe(b.id)) {
-    const span = probeSpan(b.id), side = span && spanSide(span, ms)
+  if (isProbe(b.id) || isComet(b.id)) {
+    const span = spanOf(b.id), side = span && spanSide(span, ms)
     if (!side) return
     const to = side < 0 ? b.before : b.after
     visit(to)

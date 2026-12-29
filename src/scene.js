@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { BODIES, BODY, GONE, MAX_MS, MIN_MS, PROBES, blockers } from './bodies.js'
+import { BODIES, BODY, COMETS, GONE, MAX_MS, MIN_MS, PROBES, blockers } from './bodies.js'
 import { createCraft } from './craft.js'
 import { AIR_KM, orbitOf, orbitPathKm, orientation, positionKm, shadeKm } from './ephemeris.js'
 import { beside, carry, clearLift, dodge, flightAt, gaze, hidden, turnTo, unwrap } from './flight.js'
@@ -17,6 +17,7 @@ import { probeState } from './probes.js'
 import { anchorOf, createPilot } from './roam.js'
 import { keepSunView, scaledPositionKm, scaledRadii, scaleRelative } from './scale.js'
 import { createAtmosphere, createRing, createShade, patchClouds, patchEarth, patchMatte, patchSaturn, patchShade, patchTrail } from './shading.js'
+import { createNucleus, createTail } from './tail.js'
 import { createTrail } from './trail.js'
 import { STRIP, loadImage, upload } from './upload.js'
 
@@ -80,8 +81,8 @@ export function createScene({ canvas, state, onPick, early }) {
 
   // ---- 천체 ----
   const even = { value: 0 }, bodies = new Map(), items = [], shapes = {} // shapes: 극과 적도의 비가 같은 천체는 형상 하나를 함께 쓴다(하나에 2MB)
-  for (const b of [...BODIES, ...GONE]) {
-    const { id } = b, ratio = b.radiusKm[1] / b.radiusKm[0], geometry = shapes[ratio] ??= createBodyGeometry(ratio)
+  for (const b of [...BODIES, ...COMETS, ...GONE]) {
+    const { id } = b, comet = b.kind === 'comet', ratio = b.radiusKm[1] / b.radiusKm[0], geometry = comet ? createNucleus(ratio) : shapes[ratio] ??= createBodyGeometry(ratio)
     const material = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 })
     const mesh = new THREE.Mesh(geometry, material), spin = new THREE.Group(), group = new THREE.Group()
     if (b.midKm) mesh.scale.z = b.midKm / b.radiusKm[0]
@@ -93,7 +94,8 @@ export function createScene({ canvas, state, onPick, early }) {
       material.color.set(0)
       material.emissive.set(b.color)
       material.emissiveIntensity = 1.6
-    } else if (b.kind === 'gone') material.color.set(b.color)
+    } else if (comet) material.color.set('#4a4540') // 햇빛의 4%만 되비추는 검은 핵. 알아보게 조금 밝힌다
+    else if (b.kind === 'gone') material.color.set(b.color)
     else {
       const c = new THREE.Color(b.color).getHex()
       slot(id, id, [c >> 16, c >> 8 & 255, c & 255, 255], t => { material.map = t }, { srgb: true })
@@ -132,7 +134,7 @@ export function createScene({ canvas, state, onPick, early }) {
   slot('saturn', 'ring', [0, 0, 0, 0], t => { ringMap.value = t }, { srgb: true })
   patchSaturn(saturn.mesh.material, { sun: item.saturn.sun, even, ring: ringMap, rings })
   saturn.spin.add(createRing({ sun: item.saturn.sun, even, ring: ringMap, rings }))
-  for (const it of solid) if (it.id !== 'sun') it.look = createLook(it.id, bodies.get(it.id).mesh.material)
+  for (const it of solid) if (it.id !== 'sun' && it.b.kind !== 'comet') it.look = createLook(it.id, bodies.get(it.id).mesh.material)
 
   // ---- 배경: 카메라를 따라다니는 안쪽 면. z 를 뒤집으면 uv 가 DESIGN.md 의 별 지도 식과 같아진다. ----
   const stars = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32).scale(1, 1, -1),
@@ -149,6 +151,8 @@ export function createScene({ canvas, state, onPick, early }) {
     blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false,
   }))
   item.sun.group.add(glow)
+  const comets = items.filter(it => it.b.kind === 'comet')
+  for (const it of comets) it.tail = createTail(it.id, it.group, glow.material.map, toScene)
   const dots = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({
     map: radialTexture([[0, 1], [0.7, 1], [1, 0]]), vertexColors: true, size: DOT_PX, sizeAttenuation: false,
     transparent: true, depthWrite: false, toneMapped: false,
@@ -180,7 +184,7 @@ export function createScene({ canvas, state, onPick, early }) {
     // 지나온 쪽은 밝고 멀수록 흐리게, 나아갈 쪽은 흐리게
     for (let j = 0; j <= LINE; j++) color.toArray(rgba, 4 * j), rgba[4 * j + 3] = 0.16 + 0.6 * (j <= LINE / 2 ? (2 * j / LINE) ** 2 : 0)
     // 한 공전보다 짧게 나누면 빠른 재생에서 매 프레임 다시 계산하게 된다. 그 사이의 작은 차이는 drawOrbit 이 메운다.
-    it.quantum = Math.max(30, it.b.orbitDays ?? it.b.orbitYears * 365.25) * DAY // 옛 시대에는 쓰지 않는다
+    it.quantum = (it.b.kind === 'comet' ? 30 : Math.max(30, it.b.orbitDays ?? it.b.orbitYears * 365.25)) * DAY // 옛 시대에는 쓰지 않는다
   }
   function drawOrbit(it, ms, opts) {
     if (it.drawn === ms && it.path) return // 멈춰 두고 카메라만 움직일 때. 배율이 바뀌면 path 가 비어 있다
@@ -283,6 +287,10 @@ export function createScene({ canvas, state, onPick, early }) {
   function frameBody(it) { // 화면 높이(좁으면 너비)의 1/3, 해가 비추는 쪽에서. 보름 무렵의 지구처럼 다른 천체가 앞을 가리면 옆으로 더 돈다.
     const away = it.r / Math.sin(Math.atan(TAN * narrow() * (it.b.kind === 'probe' ? 0.8 : 1 / 3))), rest = others(it) // 탐사선은 붐을 빼면 절반쯤 찬다
     if (it.near || it.id === 'parker') return besidePlanet(it, away)
+    if (it.tail?.reach > away) { // 꼬리가 난 혜성은 핵이 아니라 꼬리를 담는다. 태양은 옆이나 뒤쪽에 있다
+      const across = new THREE.Vector3(...it.pos).cross(UP).normalize()
+      return it.tail.side.multiplyScalar(1.5).add(across).setLength(it.tail.reach / TAN / narrow() / 0.75)
+    }
     const views = (it.id === 'sun' ? [0] : [0.6, -0.6, 1.2, -1.2]).map(turn => {
       const dir = it.id === 'sun' ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(...it.pos).negate().normalize().applyAxisAngle(UP, turn)
       dir.y += 0.3
@@ -623,6 +631,7 @@ export function createScene({ canvas, state, onPick, early }) {
       it.r = radii[it.id] / UNIT_KM
       if (rescaled) it.path = null
     }
+    for (const it of comets) it.tail.update(ms, opts, it.here)
     systemR = era ? scaleRelative('neptune', [era.stageAU(t) * AU_KM, 0, 0], opts)[0] / UNIT_KM : Math.hypot(...item.neptune.pos)
     if (aged || drawnMs === null) dress(era, t)
     drawnMs = ms
@@ -639,6 +648,7 @@ export function createScene({ canvas, state, onPick, early }) {
     // 옛 시대에 자라는 천체는 자란 만큼 카메라도 물러나되, 자라는 것이 보이게 조금 덜 물러난다.
     moveCamera((rescaled || aged && state.view !== 'roam') && old && ((id, far) => id === 'sun'
       ? keepSunView(far, { r: old.radii.sun / UNIT_KM, system: old.system }, { r: item.sun.r, system: systemR })
+      : item[id].tail && far > 100 * old.radii[id] / UNIT_KM ? far // 혜성의 꼬리는 크기 배율과 상관없다
       : far * (radii[id] / old.radii[id]) ** (rescaled ? 1 : 0.7)))
     drawStage(era, t, ms, opts, ratio)
 
@@ -654,6 +664,7 @@ export function createScene({ canvas, state, onPick, early }) {
 
     project()
     drawMarks()
+    for (const it of comets) if (it.here) it.tail.face(it.screen.world * height / 2 / TAN, it.screen.world)
     for (const it of items) if (it.shade && it.spin.visible) drawShade(it, ms)
     for (const it of items) if (it.line?.visible) drawOrbit(it, ms, opts)
     drawTrail(item[focus], ms, opts)

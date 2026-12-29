@@ -1,4 +1,4 @@
-import { BODIES, BODY, GONE, MAX_MS, MIN_MS, PROBES, RING_KM } from './bodies.js'
+import { BODIES, BODY, COMETS, GONE, MAX_MS, MIN_MS, PROBES, RING_KM } from './bodies.js'
 import { memo, orbitOf, positionKm, relativeKm } from './ephemeris.js'
 import { AHEAD, eraOf, isNow } from './era.js'
 import { isPast } from './past/clock.js'
@@ -11,7 +11,7 @@ import { TOUCH } from './past/history.js'
 //  · 계의 끝(고리나 바깥 위성)은 A + m·K 이므로, 이웃한 두 계가 최소 간격의 90% 를 채우는 m 이 한계다:
 //    m = (0.9·간격(p) − A₁ − A₂)/(K₁ + K₂). 간격은 두 궤도 껍질 사이라 어느 날짜에도 닿지 않는다.
 //  · 태양: 수성 근일점(압축 뒤)의 절반까지만 커진다.
-//  · 왜소행성: m = s. 위성(카론)은 위와 같다.
+//  · 왜소행성과 혜성의 핵: m = s. 위성(카론)은 위와 같다.
 //  · 옛 시대(1900년보다 앞): 궤도가 지금과 달라 이웃과의 한계를 그 시각의 궤도로 다시 구하고, C 의 dmax 도 그때의 거리로 줄인다. 1900년에 지금 값과 같아진다.
 //  · 먼 미래(2100년보다 뒤): 이웃과의 한계는 태양이 가벼워지며 고르게 넓어진 궤도로 구한다. 흩어지는 궤도는 서로 엇갈려 한계를 정할 수 없다.
 //    태양은 지금 크기의 GIANT 배까지 부푸는 동안 그려 온 배수를 서서히 버리고, 그 뒤로는 거리와 똑같이 압축한다. 그래야 삼켜지는 행성의 궤도에 정확히 닿는다.
@@ -70,7 +70,7 @@ export function scaledRadii(opts, ms = MIN_MS) {
     return R ** (p - 1) * (ms > MAX_MS ? drawn ** -Math.min(1, Math.max(0, Math.log(R) / Math.log(GIANT))) : 1)
   }
   const size = id => { const R = radiusAt(id, ms) / radius(id); return R * (id === 'sun' && !isNow(ms) ? sun(R) : 1) }
-  return Object.fromEntries([...[...BODIES, ...GONE].map(({ id }) => [id, radius(id) * m[id] * size(id)]), ...PROBES.map(({ id }) => [id, PROBE_KM])])
+  return Object.fromEntries([...[...BODIES, ...GONE].map(({ id }) => [id, radius(id) * m[id] * size(id)]), ...COMETS.map(({ id }) => [id, radius(id) * opts.sizeScale]), ...PROBES.map(({ id }) => [id, PROBE_KM])])
 }
 export function scaleRelative(id, vecKm, opts, ms = MIN_MS) {
   const d = Math.hypot(...vecKm)

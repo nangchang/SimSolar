@@ -1,6 +1,7 @@
 import { AstroTime, GeoMoon, HelioVector, JupiterMoons, KM_PER_AU, RotateVector, RotationAxis, Rotation_EQD_EQJ, Rotation_EQJ_ECL, SiderealTime, Vector } from 'astronomy-engine'
-import { onOrbit, place } from './birth/orbits.js'
+import { eccentric, onOrbit, place } from './birth/orbits.js'
 import { BODY, MAX_MS, MIN_MS } from './bodies.js'
+import { COMET_TRACKS } from './comets.js'
 import { DWARF_TRACKS } from './dwarfs.js'
 import { AHEAD, PAST, eraOf } from './era.js'
 import { isPast, myr, secondsLeft } from './past/clock.js'
@@ -25,7 +26,7 @@ export const memo = fn => { // 천체마다 마지막 시각 하나만 기억한
 // ---- 위치: 모천체 기준 황도 J2000 km. ----
 let jup = {}
 const jupiterMoons = ms => jup.ms === ms ? jup : (jup = { ms, ...JupiterMoons(time(ms)) })
-const GRIDS = Object.fromEntries(Object.entries(DWARF_TRACKS).map(([id, g]) => [id, unpackGrid(g)]))
+const GRIDS = { ...Object.fromEntries(Object.entries(DWARF_TRACKS).map(([id, g]) => [id, unpackGrid(g)])), ...COMET_TRACKS }
 // 명왕성에서 카론까지. 서로 경도 0° 쪽을 마주 보며 거의 원으로 돈다(이심률 0.0002).
 const CHARON_KM = 19596, CHARON_SHARE = BODY.charon.mass / (BODY.charon.mass + BODY.pluto.mass)
 function rawRelative(id, ms) {
@@ -61,7 +62,7 @@ function farTurn(id, ms, { edge }) {
   const k = id === 'pluto' ? 'charon' : id
   return LOCKED.has(k) ? anomaly(orbitOf(k, ms)) - anomaly(end(k, edge)) : (edge === MIN_MS ? -0.4 * secondsLeft(ms) : AHEAD.spinAt(AHEAD.t(ms))) * Math.sign(BODY[id].rotationDays)
 }
-const relative = memo((id, ms) => isPast(ms) ? pastRelative(id, ms) : ms > MAX_MS ? aheadRelative(id, ms) : BODY[id].kind === 'gone' ? null : rawRelative(id, ms))
+const relative = memo((id, ms) => BODY[id].kind === 'comet' && eraOf(ms) ? null : isPast(ms) ? pastRelative(id, ms) : ms > MAX_MS ? aheadRelative(id, ms) : BODY[id].kind === 'gone' ? null : rawRelative(id, ms))
 export const relativeKm = (id, ms) => relative(id, ms) && [...relative(id, ms)]
 // 탐사선은 자료를 받기 전이거나 기간 밖이면 null. 받은 뒤에 나타나야 하므로 null 을 기억해 두지 않는다. 옛 시대에 아직 없거나 사라진 천체도 null 이다.
 export function positionKm(id, ms) {
@@ -85,6 +86,11 @@ export function orbitPathKm(id, ms, n) {
   if (eraOf(ms)) { // 타원 그대로. floor(n/2)번째가 지금 자리다
     const o = orbitOf(id, ms), at = onOrbit(o), out = new Float64Array(3 * n)
     for (let k = 0; k < n; k++) out.set(toKm(at(o.mean + 2 * Math.PI * (k - (n >> 1)) / (n - 1))), 3 * k)
+    return out
+  }
+  if (BODY[id].kind === 'comet') { // 길쭉한 궤도를 시간으로 고르게 나누면 근일점을 뭉텅 건너뛴다. 그때의 타원을 이심 근점각으로 고르게 나눈다
+    const o = elements(rawRelative(id, ms), velocityKms(id, ms), G * BODY.sun.mass), at = onOrbit(o), E0 = eccentric(o.mean, o.e), out = new Float64Array(3 * n)
+    for (let k = 0; k < n; k++) { const E = E0 + 2 * Math.PI * (k - (n >> 1)) / (n - 1); out.set(toKm(at(E - o.e * Math.sin(E))), 3 * k) }
     return out
   }
   const { orbitDays, orbitYears } = BODY[id], step = (orbitDays ?? orbitYears * 365.25) * DAY / (n - 1), mid = n >> 1
@@ -132,6 +138,7 @@ const SPIN = {
   haumea: { ra: [285.1, 0], dec: [-10.6, 0], w: [253.13, 2206.704346] },
   makemake: { ra: [276.5, 0], dec: [-9.2, 0], w: [0, 378.505777] },
   eris: { ra: [36.17, 0], dec: [44.51, 0], w: [291.84, 22.80516301] },
+  halley: { ra: [0, 0], dec: [90, 0], w: [0, 360 / 2.2] }, // 보기용. 실제 자전은 축이 흔들려 복잡하다
 }
 function poleAndSpin(id, t) { // [적경, 적위, W] 도
   const g = SPIN[id]

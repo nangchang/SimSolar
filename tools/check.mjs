@@ -1,4 +1,4 @@
-// npm test 로는 볼 수 없는 동작을 브라우저에서 확인한다: 탐사선의 초점, 기다림, 실패, 사건 단추, 날짜 칸, 카메라, 메뉴, 장면 주소, 볼거리와 사건 목록, 나비 그림, 자유 비행, 식과 위성의 그림자, 먼 미래와 옛 시대, 태양계의 탄생, 실시간 목성과 토성. --test-name-pattern 으로 네 묶음쯤 나눠 함께 돌리면 1분 반쯤 걸린다.
+// npm test 로는 볼 수 없는 동작을 브라우저에서 확인한다: 탐사선의 초점, 기다림, 실패, 사건 단추, 날짜 칸, 카메라, 메뉴, 장면 주소, 볼거리와 사건 목록, 핼리 혜성, 나비 그림, 자유 비행, 식과 위성의 그림자, 먼 미래와 옛 시대, 태양계의 탄생, 실시간 목성과 토성. --test-name-pattern 으로 네 묶음쯤 나눠 함께 돌리면 1분 반쯤 걸린다.
 // 사용: 개발 서버를 켜 두고 node tools/check.mjs [주소]
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -86,6 +86,14 @@ test('띠로 잘라 받은 그림을 이으면 통째로 받은 것과 같다', 
 })
 test('재생하다 자료의 끝을 지나면 가까운 천체로 옮긴다', () => {
   assert.equal(open('?focus=cassini&t=2017-08-25T00:00Z&rate=0', `state.set({ rate: 2629800, playing: true }); for (let i = 0; i < 300 && state.focusId === 'cassini'; i++) await frames(1); await frames(3); return now()`).focus, 'saturn')
+})
+test('핼리 혜성: 가까우면 꼬리를, 멀면 핵을 담고, 크기 배율이 꼬리를 보는 거리를 바꾸지 않으며, 다른 시대에서 고르면 1986년으로 간다', () => {
+  const s = open('?focus=halley&t=2026-01-01T00:00Z&play=0', `const out = [], far = () => view.controls.object.position.length() / view.controls.minDistance, look = async () => { await frames(4); out.push([state.focusId, new Date(state.timeMs).getUTCFullYear(), state.rate, far() > 500]) }
+    await look(); press('[data-event="1"]'); await look(); const was = view.controls.object.position.length(); state.set({ sizeScale: 1 }); await frames(4); state.set({ sizeScale: 2000 }); await frames(4); out.push(Math.abs(view.controls.object.position.length() / was - 1) < .01)
+    press('[data-body=earth]'); await look(); for (const q of ['[data-past="3"]', '[data-ahead="0"]']) { press(q); await frames(3); press('[data-body=halley]'); await look(); out.push(notice().includes('1900~2100년')) }
+    state.set({ timeMs: Date.UTC(2099, 11, 1), rate: 2629800, playing: true }); for (let i = 0; i < 300 && state.focusId === 'halley'; i++) await frames(1); return [...out, state.focusId]`, STILL)
+  const near = ['halley', 1986, 86400, true]
+  assert.deepEqual(s, [['halley', 2026, 3600, false], near, true, ['earth', 1986, 3600, false], near, true, near, true, 'sun'])
 })
 test('사건을 떠나면 손대지 않은 설정은 되돌린다', () => {
   const s = open('?t=2010-06-01T00:00Z', `const out = [], look = () => out.push([state.focusId, state.rate, state.sizeScale, state.playing]), event = k => press('[data-event="' + k + '"]')

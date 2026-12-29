@@ -54,12 +54,18 @@ export const PROBES = [
   { id: 'parker', name: L('파커 태양 탐사선', 'Parker Solar Probe'), color: '#ff7a5c', model: 'parker', reachM: 5.1, massKg: [635, 685], launchMs: at('2018-08-12T07:31'), show: 3, before: 'earth', after: 'sun', events: [
     event(L('발사', 'Launch'), '2018-08-12T08:16', 'earth'), event(L('첫 금성 통과', 'First Venus flyby'), '2018-10-03T08:44', 'venus'), event(L('첫 근일점', 'First perihelion'), '2018-11-06T03:28', 'sun'), event(L('22번째 근일점', '22nd perihelion'), '2024-12-24T11:41', 'sun')] },
 ].map(p => ({ ...p, kind: 'probe' }))
+// 혜성 표. 1900~2100년의 궤도 자료(src/comets.js)만 있어 BODIES 와 따로 둔다. sizeKm: 핵의 긴 지름과 짧은 지름, near·far: 태양 거리의 최소와 최대(AU), tilt: 궤도 기울기(도).
+// color 는 점과 궤도선의 색이다. 핵은 훨씬 어둡다(src/tail.js). events, show, before, after 는 탐사선과 같다. 근일점의 시각은 궤도 자료에서 구했다.
+export const COMETS = [
+  { id: 'halley', name: L('핼리 혜성', 'Halley’s Comet'), kind: 'comet', parent: 'sun', radiusKm: [7.45, 4.1], midKm: 4.1, sizeKm: [14.9, 8.2], color: '#8fdccb', rotationDays: 2.2, orbitYears: 76, near: 0.59, far: 35.1, tilt: 162, show: 1, before: 'sun', after: 'sun', events: [
+    event(L('1910년 근일점', '1910 perihelion'), '1910-04-20T04:17', 'sun'), event(L('1986년 근일점', '1986 perihelion'), '1986-02-09T11:00', 'sun'), event(L('2061년 근일점', '2061 perihelion'), '2061-07-28T17:15', 'sun')] },
+]
 // 옛 시대에만 있던 천체. 반지름과 질량은 가설에서 고른 어림값이다(reference/README.md 19번).
 export const GONE = [
   { id: 'lost', name: L('다섯째 거대 행성', 'Fifth giant planet'), kind: 'gone', parent: 'sun', radiusKm: [25000, 25000], color: '#b9a3e0', mass: 95.6 },
   { id: 'theia', name: L('테이아', 'Theia'), kind: 'gone', parent: 'earth', radiusKm: [3610, 3610], color: '#9a7c66', mass: 0.776 },
 ]
-export const BODY = Object.fromEntries([...BODIES, ...PROBES, ...GONE].map(b => [b.id, b]))
+export const BODY = Object.fromEntries([...BODIES, ...COMETS, ...PROBES, ...GONE].map(b => [b.id, b]))
 // 문장 안에서 부르는 이름. 영어에서는 관사가 붙는 것이 있다
 export const nameIn = ({ id, name }) => EN && ['sun', 'moon', 'lost'].includes(id) ? `the ${id === 'lost' ? name.toLowerCase() : name}` : name
 // 햇빛을 가려 그림자를 드리울 수 있는 천체: 모행성, 또는 위성들. 카론은 방향이 1~2° 어긋나 식의 때를 맞출 수 없어 뺀다.

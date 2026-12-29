@@ -107,7 +107,7 @@
 | `src/bodies.js` | `BODIES`(왜소행성은 `kind: 'dwarf'`) · `PROBES` 탐사선 표(`kind: 'probe'`, 모형, 질량, 사건, 대표 장면). 자료가 있는 기간에만 위치가 있어 따로 둔다 · `GONE` 옛 시대에만 있던 천체(`kind: 'gone'`) · `BODY` 셋을 합친 것 · `blockers(id)` 그 천체에 그림자를 드리울 수 있는 천체들. 명왕성과 카론은 방향이 1~2° 어긋나 뺀다 · `RING_KM`, `MIN_MS`, `MAX_MS` |
 | `src/geo.js` | `latLonToVec`, `createBodyGeometry` |
 | `src/patch.js` | `addPatch(material, key, fn)`: `MeshStandardMaterial` 셰이더를 함께 고치는 방법 |
-| `src/state.js` | `createState`, `DEFAULTS` · `hasFlow(id)` · `boostRate(state)` 표면 시점으로 목성·토성에 들어갈 때 속도를 6시간/초로 올리고 나올 때 되돌린다. `timeMs`와 `covered`(패널이 가린 자리)는 알림 없이 직접 고친다 |
+| `src/state.js` | `createState`, `DEFAULTS` · `hasFlow(id)` · `boostRate(state)` 표면 시점으로 목성·토성에 들어갈 때 속도를 6시간/초로 올리고 나올 때 되돌린다. `timeMs`와 `covered`(패널이 가린 자리), `room`(메뉴가 비워 둔 자리)은 알림 없이 직접 고친다 |
 | `src/ephemeris.js` | `positionKm(id, ms)` 태양 중심 황도 J2000 `[x,y,z]` km · `relativeKm(id, ms)` 모천체 기준 · `orientation(id, ms)` spin→scene 쿼터니언 `[x,y,z,w]` · `shadeKm(id, by, ms)` `id`에 닿는 햇빛을 `by`가 가린 자리(`id` 중심 기준) · `AIR_KM` 월식에서 지구 반지름에 더하는 대기의 두께 · `orbitPathKm(id, ms, n)` 모천체 기준 한 공전 궤도 `Float64Array(3n)` · `subsolarLonLat(id, ms)` `[동경, 행성중심위도]` · `sunL0(ms)` 지구를 향한 카링턴 경도 · `velocityKms(id, ms)` 모천체 기준 속도 · `info(id, ms)` `{ distSunKm, distEarthKm, speedKms }`. 탐사선은 `speedKms`가 태양 기준이고 `near`(영향권 안의 행성 `{ id, distKm, speedKms }` 또는 `null`)가 더 있다. 탐사선의 `positionKm`, `orientation`, `info`는 자료를 받기 전이거나 기간 밖이면 `null`이다 · `memo(fn)` 천체마다 마지막 시각의 결과 하나를 기억하는 `(id, ms)` 함수 (three.js와 DOM을 쓰지 않는다) |
 | `src/dwarfs.js` | `DWARF_TRACKS`. 만들어진 파일이라 손으로 고치지 않는다 |
 | `src/track.js` | `trackAt(times, states, first, count, tt)` → `[x, y, z, vx, vy, vz]` 또는 기간 밖이면 `null` · `unpackGrid`, `unpackTracks` |
@@ -127,6 +127,7 @@
 | `src/sun.js` | `createSun({ renderer, spin, mesh, state, flares, baseUrl })` → `{ ready, update(ms), failed }`. 지금 보는 파장의 지도를 먼저, 나머지와 고리를 그 뒤에 따로따로 받아 붙인다. 고른 파장을 아직 받는 중이면 앞의 파장을 그대로 보여 준다. `failed`는 못 받은 파장의 `Set` |
 | `src/lang.js` | 화면의 언어(한국어, 영어). `L(ko, en)` 문구 · `LANG`, `EN` · `plural(count, word)` · `langLink`, `setLangLink(root, query)` 언어를 바꾸는 단추. 언어는 페이지를 열 때 `?lang=`, 저장된 선택, 브라우저 언어 차례로 정하고, 바꾸면 다시 연다. **글을 더하거나 고칠 때는 두 언어를 함께 쓴다.** HTML에 적힌 글의 영어는 `data-en`에 둔다. 근거의 종류(`측정`, `모형`, `가설`, `보기용`)와 플레어의 `통계`는 열쇠라서 영어에서도 그대로다. 빠뜨린 영어는 `test/english.test.js`와 `tools/check.mjs`가 찾지만, 받기에 실패했을 때처럼 드물게 뜨는 알림은 둘 다 보지 못한다 |
 | `src/ui.js` | `createUI({ root, state, actions })` → `{ update(ms, extra), notify(text) }`. `extra()`는 정보 창을 다시 쓸 때(0.1초마다)만 불리고 `{ info, span, probesFailed, probesHere, flares, chart, flareNote, failedBands, flowStill, sizeTimes }`를 준다 · `SIGHTS` 볼거리 8개. 주소로 열고, 화면에 그 일이 보이는 것만 담는다 · 시간 속도와 숫자 표기, 탐사선 기간과 안내문 함수들 |
+| `src/menu.js` | 네 화면이 함께 쓴다. `hideButton`, `createMenu(ui, onChange)` → `{ hidden, room() }` 메뉴를 숨기는 단추와 메뉴가 비워 둔 자리 · `centerOf(room, width, height)` 천체를 둘 자리 · `createAim(glide)` → `aim(camera, room, width, height)` 카메라가 보는 점을 그 자리에 비치게 한다. 화면의 가운데가 천체의 가운데가 아니므로, 화면의 자리를 구할 때는 돌려받은 `[x, y]`를 쓴다 |
 | `src/main.js` | 전부 연결. 주소 매개변수 `t`(ISO 시각), `past`, `future`(백만 년. `t`보다 먼저다), `focus`, `view`, `cam`, `rate`, `play=0`, `size`, `dist`, `band`, `ui=0`. `actions.copyLink`가 지금 장면을 이 값들로 적는다. `cam`이 있으면 자료를 다 받거나 화면에 손댈 때까지 시간을 세워 둔다. 준비되면(탐사선에 초점이 있으면 그 모형까지) `window.__ready = true`, `window.__sim = { state, … }`. 천체로 갈 때는 `actions.focus(id)`를 쓴다. `state`의 `focusId`만 바꾸면 모형을 받지 않는다. 잘못된 값과 빈 값은 버린다. `rate=0`은 멈춘 채로 연다 |
 
 옛 시대. `src/ephemeris.js`와 `src/scale.js`가 `ms`를 보고 여기로 넘어오므로, 부르는 쪽은 시대를 가리지 않아도 된다. 다만 `info`, `velocityKms`, `subsolarLonLat`, `sunL0`은 1900년 뒤에만 맞고, `scaledRadii`와 `scaleRelative`는 `ms`를 주지 않으면 1900년의 값을 준다. 아직 없거나 사라진 천체의 위치는 `null`이다.
@@ -193,6 +194,7 @@
   - 날아가는 1.4초 동안 시간은 2분/초까지만 흐른다(`main.js` 의 `frame`). 그 사이 천체가 크게 움직이면 화면도 함께 홱 돌기 때문이다. 근목점의 주노는 한 시간/초에서 한 프레임에 67°까지, 유로파를 스치기 직전에는 10분/초에서도 116°까지 돌았다. 고른 속도(`state.rate`)는 그대로라 도착하면 이어서 흐른다.
 - 시간 속도가 너무 빨라 프레임을 따라갈 수 없으면 흐름 재생은 멈춘 그림으로 서서히 바뀐다. 멈춘 까닭(너무 빠름, 받는 중, 읽지 못함)을 화면에 적는다.
 - 좁은 화면(너비 720px 미만, 또는 세로로 세운 1000px 이하)에서는 패널이 서랍이 되고, 천체나 플레어를 고르면 닫힌다.
+- 천체는 메뉴가 비워 둔 자리의 가운데에 둔다(`menu.js`). 카메라의 방향과 거리는 그대로 두고 투영만 옮겨서(`setViewOffset`) 천체의 크기와 장면 주소는 메뉴와 상관없이 같다. 태양계 전체 보기만 그 자리에 맞춰 거리를 정한다. 옆의 창은 높이가 천체마다 달라서, 열려 있으면 그쪽 기둥을 통째로 비운다.
 
 ## 시뮬레이션의 뜻과 한계
 

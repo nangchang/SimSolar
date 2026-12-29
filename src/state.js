@@ -19,6 +19,7 @@ export const DEFAULTS = {
   showOrbits: true, showLabels: true,
   sunBand: 'visible', // 'visible' | '171' | '193' | '304'
   covered: [], // 화면에서 패널이 가린 자리(px 사각형). timeMs 처럼 ui.js 가 직접 고치고 알리지 않는다.
+  room: null, // 메뉴가 비워 둔 자리(px 사각형, menu.js). 그 가운데에 천체를 둔다. null 이면 화면 전체. covered 처럼 고친다
 }
 
 export const hasFlow = id => id === 'jupiter' || id === 'saturn'

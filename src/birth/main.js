@@ -10,6 +10,7 @@ import { createUI } from './ui.js'
 import { combine, decode, giantRoles, onOrbit, place } from './orbits.js'
 import { addKeys } from '../keys.js'
 import { L } from '../lang.js'
+import { createAim } from '../menu.js'
 
 const TURN = 1.3 // 1 AU 의 천체가 재생 1초에 도는 보기용 각(라디안)
 const GIANTS = [[L('목성', 'Jupiter'), '#dcb48a'], [L('토성', 'Saturn'), '#e6cf98'], [L('다섯째 거대 행성', 'Fifth giant planet'), '#c9a7e8'], [L('천왕성', 'Uranus'), '#9ed8dc'], [L('해왕성', 'Neptune'), '#6f93f0']].map(([name, c]) => ({ name, color: new THREE.Color(c) }))
@@ -89,6 +90,7 @@ function start(first, buffer, run, other, inner) {
     b.at.from -= b.at(b.stop).mean
   }
   let baseDistance = 1, shown = null
+  const aim = createAim(!matchMedia('(prefers-reduced-motion: reduce)').matches)
 
   function draw(s) {
     wide = canvas.clientWidth; high = canvas.clientHeight
@@ -104,6 +106,7 @@ function start(first, buffer, run, other, inner) {
     baseDistance = wanted
     controls.minDistance = wanted * .12; controls.maxDistance = wanted * 4
     controls.update()
+    aim(camera, ui.room(), innerWidth, innerHeight)
     camera.updateMatrixWorld() // 이름표가 이번 프레임의 카메라로 자리를 잡게 한다
     const near = part.scene === 'moon'
     space.visible = !near

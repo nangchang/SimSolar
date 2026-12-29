@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { latLonToVec } from '../geo.js'
 import { addKeys } from '../keys.js'
 import { L } from '../lang.js'
+import { createAim } from '../menu.js'
 import { createRing } from '../shading.js'
 import { createClouds } from './clouds.js'
 import { createFluid } from './fluid.js'
@@ -42,7 +43,8 @@ async function start() {
   let part = 0, since = 0 // part: 다음 걸음까지 온 몫, since: 처음부터 다시 한 때의 걸음 수
   const ui = createUI({ root: document.getElementById('ui'), planet, state, restart() { fluid.reset(); since = fluid.steps; part = 0 } })
 
-  const ray = new THREE.Raycaster()
+  const ray = new THREE.Raycaster(), aim = createAim(!matchMedia('(prefers-reduced-motion: reduce)').matches)
+  let mid = [0, 0] // 행성의 가운데가 비치는 자리(px)
   function create(x, y) { // 화면 좌표(-1~1)에 보이는 구름 위에 소용돌이를 만든다
     ray.setFromCamera(new THREE.Vector2(x, y), camera)
     const [hit] = ray.intersectObject(clouds.mesh)
@@ -56,7 +58,7 @@ async function start() {
     if (down && e.isPrimary && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < TAP_PX) create(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2)
     down = null
   })
-  canvas.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.repeat) create(0, 0) })
+  canvas.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.repeat) create(mid[0] / innerWidth * 2 - 1, 1 - mid[1] / innerHeight * 2) })
 
   function resize() {
     const w = innerWidth, h = innerHeight
@@ -86,6 +88,7 @@ async function start() {
       controls.update()
       light.position.copy(camera.position)
       clouds.update(part)
+      mid = aim(camera, ui.room(), innerWidth, innerHeight)
       renderer.render(scene, camera)
     }
     ui.update((fluid.steps - since + part) * head.dtHours)

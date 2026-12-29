@@ -1,6 +1,7 @@
 // 탄생 모드의 조작 화면. 장 고르기, 설명과 근거의 종류, 지금 값, 시간 막대.
 import { addSpace } from '../keys.js'
 import { L, langLink, plural, setLangLink } from '../lang.js'
+import { createMenu, hideButton } from '../menu.js'
 import { NOW, SUN_BORN } from './model.js'
 import { SOURCES, STORY, allHtml } from './text.js'
 import { NARROW, ageText, claimHtml, drawPlay, num, rowsHtml, sinceText, ticksHtml, yearsText } from './words.js'
@@ -30,6 +31,7 @@ export function createUI({ root, state, line, head, run, seek, allRuns }) {
     <div class="even" title="${L('고른 눈금으로 본 46억 년', '4.6 billion years on an even scale')}"><i data-el="even"></i></div></div>
   <label class="speed">${L('빠르기', 'Speed')} <select data-el="speed">${[.5, 1, 2, 4].map(x => `<option value="${x}"${x === 1 ? ' selected' : ''}>${x}${L('배', '×')}</option>`).join('')}</select></label>
   <button type="button" class="plain" data-el="credits">${L('근거', 'Sources')}</button>
+  ${hideButton}
 </section>
 <dialog aria-labelledby="sources-title" closedby="any"><form method="dialog"><h2 id="sources-title">${L('근거와 만든 방법', 'Sources and methods')}</h2><button>${L('닫기', 'Close')}</button></form>${SOURCES(head)}</dialog>
 <dialog aria-labelledby="all-title" closedby="any"><form method="dialog"><h2 id="all-title">${L(`${runs}가지 결과의 안쪽 행성`, `Inner planets in all ${runs} results`)}</h2><button>${L('닫기', 'Close')}</button></form>
@@ -83,6 +85,7 @@ export function createUI({ root, state, line, head, run, seek, allRuns }) {
   ].filter(r => r[1]))
 
   return {
+    room: createMenu(ui).room,
     update(f) {
       if (playing !== state.playing) {
         playing = state.playing

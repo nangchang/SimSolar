@@ -31,7 +31,7 @@ test('궤적을 받는 동안 다른 천체를 고르면 탐사선으로 끌려�
 })
 test('주소의 시점은 주소로 부른 탐사선에만 쓴다', () => {
   assert.equal(open('?focus=cassini&view=surface&t=2010-01-01T00:00Z&rate=0', 'return now()').view, 'surface')
-  const s = open('?focus=mars&view=surface&t=2010-01-01T00:00Z&rate=0', 'return now()', onFetch('tracks.bin', `press('[data-el=surface]'); press('[data-body=cassini]')`))
+  const s = open('?focus=mars&view=surface&t=2010-01-01T00:00Z&rate=0', 'return now()', onFetch('tracks.bin', `press('[data-el=free]'); press('[data-body=cassini]')`))
   assert.deepEqual([s.focus, s.view], ['cassini', 'free'])
 })
 test('장면 주소: 복사한 주소를 열면 화면 모양이 달라도 같은 때, 같은 설정, 같은 구도다', () => {
@@ -99,7 +99,7 @@ test('사건을 떠나면 손대지 않은 설정은 되돌린다', () => {
 })
 test('볼거리와 사건: 탐사선의 사건은 궤적을 받은 뒤에 켜지고 옛 시대에서 눌러도 그 장면으로 가며, 볼거리의 주소에는 쓸 수 있는 값만 있다', () => {
   const s = open('?past=2000&focus=earth', `press('[data-el=jump]'); press('[data-mission=newhorizons][data-k="2"]'); await frames(5)
-    return { ...now(), off: window.off, open: $('dialog.jump').open, ms: state.timeMs, links: [...document.querySelectorAll('.jump a')].map(a => a.search) }`,
+    return { ...now(), off: window.off, open: $('dialog.jump').open, ms: state.timeMs, links: [...document.querySelectorAll('.jump a[href^="?"]')].map(a => a.search) }`,
     onFetch('tracks.bin', `await frames(15); window.off = document.querySelectorAll('[data-mission]:disabled').length`))
   const { events } = PROBES.find(b => b.id === 'newhorizons')
   assert.deepEqual([s.off, s.open, s.focus, s.playing, s.ms], [PROBES.flatMap(b => b.events).length, false, 'newhorizons', false, events[2].ms])
@@ -108,6 +108,13 @@ test('볼거리와 사건: 탐사선의 사건은 궤적을 받은 뒤에 켜지
     const ok = { view: /^surface$/, rate: /^\d+$/, play: /^0$/, size: /^1$/, dist: /^1$/, band: /^171$/ }
     assert.ok(BODY[focus] && /^\d+,-?[0-8]?\d,[\d.]+$/.test(cam) && Date.parse(t) && Object.entries(rest).every(([k, v]) => ok[k]?.test(v)), link)
   }
+})
+test('다른 화면으로 가는 단추: 실시간 시뮬레이션은 목성과 토성에서만, 태양계의 탄생은 옛 시대에서만 정보 창에 나온다', () => {
+  const s = open('?focus=mars&rate=0', `const shown = async () => { await new Promise(r => setTimeout(r, 200)); await frames(3); return [...document.querySelectorAll('.info .go')].filter(a => a.offsetParent).map(a => a.getAttribute('href')).join() }, out = [await shown()]
+    for (const id of ['jupiter', 'saturn', 'io']) { press('[data-body=' + id + ']'); out.push(await shown()) }
+    press('[data-body=jupiter]'); for (const q of ['[data-past="14"]', '[data-ahead="0"]']) { press(q); press('[data-body=jupiter]'); out.push(await shown()) }
+    return out`, STILL)
+  assert.deepEqual(s, ['', 'jupiter.html', 'saturn.html', '', 'birth.html', ''])
 })
 test('빠르게 재생하거나 날아가도 카메라가 다른 천체 속에 들지 않고, 화면이 홱 돌지 않는다', () => {
   const s = open('?rate=0', `const { camera, bodies, controls: { object: rig } } = view, H = 3600e3, R = id => bodies.get(id).spin.scale.x, at = id => bodies.get(id).group.position, out = []
@@ -158,7 +165,7 @@ test('자유 비행: 보던 자리에서 시작해 천체를 뚫지 않고, 초�
       return row
     }
     step(100); const from = camera.position.clone(), pose = camera.quaternion.clone()
-    press('[data-el=roam]'); step(1); out.start = [state.view, from.distanceTo(camera.position) / from.length(), camera.quaternion.angleTo(pose), $('[data-el=roam]').getAttribute('aria-pressed')]
+    press('[data-el=roam]'); step(1); out.start = [state.view, from.distanceTo(camera.position) / from.length(), camera.quaternion.angleTo(pose), $('[data-el=roam]').checked]
     const wheel = d => canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: d, cancelable: true })); wheel(-9999); out.speed = [state.roamSpeed, $('[data-el=roamText]').textContent]
     key('down', 'KeyW', 'ㅈ'); out.moving = view.moving; out.down = step(300); key('up', 'KeyW', 'ㅈ'); out.still = [view.moving, step(30).jump]
     key('down', 'KeyS'); out.away = step(400); key('up', 'KeyS')
@@ -176,7 +183,7 @@ test('자유 비행: 보던 자리에서 시작해 천체를 뚫지 않고, 초�
     key('down', 'KeyD'); await new Promise(r => setTimeout(r, 2500)); const { render } = view.renderer.info, n = render.frame; await frames(10); out.drawn = render.frame - n; dispatchEvent(new Event('blur')); out.blur = view.moving
     return out`, FLY)
   const say = JSON.stringify(s)
-  assert.ok(s.start[0] === 'roam' && s.start[1] < 1e-9 && s.start[2] < 1e-3 && s.start[3] === 'true', say)
+  assert.ok(s.start[0] === 'roam' && s.start[1] < 1e-9 && s.start[2] < 1e-3 && s.start[3], say)
   assert.deepEqual([s.speed, s.moving, s.still, s.left, s.click], [[10, '지금 10배'], true, [false, 0], 'free', ['free', 'mars']], say)
   assert.ok(s.down.near >= 1.0499 && s.down.near < 1.06 && s.down.jump < 1, say)
   assert.ok(s.away.jump < 1 && s.away.near >= 1.0499 && s.away.seen[0] === 'earth' && s.away.seen.at(-1) === 'sun', say)
@@ -518,8 +525,8 @@ for (const [planet, name] of [['jupiter', '목성'], ['saturn', '토성']]) test
     press('[data-el=play]'); await frames(2)
     tap(700, 300, 760); out.push(look()); tap(1200, 60); out.push(look()); tap(700, 300); out.push(look()); fluid.step(); out.push(look()) // 만들던 다음 걸음에도 들어간다
     press('[data-el=restart]'); press('[name=spin][value="-1"]'); out.push(look()); c.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); out.push(look())
-    await frames(3); return { flows, out, passed: $('[data-el=passed]').textContent, notice: notice(), name: $('h2').textContent, here: $('nav [aria-current]').textContent }`)
-  assert.deepEqual(s, { name: `실시간 ${name}`, here: name, flows: true, out: [[false, 0], [false, 0], [false, 0], [true, 1], [true, 1], [false, 0], [true, -1]], passed: '0시간', notice: '' })
+    await frames(3); return { flows, out, passed: $('[data-el=passed]').textContent, notice: notice(), name: $('h2').textContent, here: $('nav [aria-current]').textContent, back: $('.go').getAttribute('href') }`)
+  assert.deepEqual(s, { name: `실시간 ${name}`, here: name, back: `./?focus=${planet}`, flows: true, out: [[false, 0], [false, 0], [false, 0], [true, 1], [true, 1], [false, 0], [true, -1]], passed: '0시간', notice: '' })
 })
 test('실시간 목성: 계산할 수 없는 기기와 받지 못한 자료를 알린다', () => {
   const wait = `const wait = setInterval(() => { if (document.querySelector('[role=alert]')) { clearInterval(wait); window.__ready = true } }, 50)`

@@ -14,12 +14,13 @@ export function createUI({ root, state, line, head, run, seek, allRuns }) {
   ui.innerHTML = `
 <div class="cols">
   <div class="side"><details class="panel list"><summary><h2>${document.title}</h2></summary><nav class="body" aria-label="${L('장 고르기', 'Choose a chapter')}"><a class="go" href="./">← ${L('지금의 태양계', 'The Solar System today')}</a>
+    <ol>${chapters.map((p, k) => `<li><button type="button" data-chapter="${k}">${k + 1}. ${p.name}</button></li>`).join('')}</ol>
+    <h3>${L('안쪽 행성의 다른 결과', 'Other results')}</h3>
+    <p class="hint">${L(`안쪽 행성은 처음 자리를 바꿔 ${runs}번 계산했습니다. 지금은 ${run}번 결과입니다${run === 1 ? '(실제와 가장 닮은 것)' : ''}.`,
+    `The inner planets were simulated ${runs} times from different starting positions. This is result ${run}${run === 1 ? ' (the closest match to reality)' : ''}.`)}</p>
     <a class="go" href="?run=${run % runs + 1}">${L('다른 결과 보기', 'See another result')} (${run}/${runs})</a>
     <button type="button" class="go" data-el="all">${L(`${runs}가지 결과 한눈에 보기`, `Compare all ${runs} results`)}</button>
-    ${langLink}
-    <ol>${chapters.map((p, k) => `<li><button type="button" data-chapter="${k}">${k + 1}. ${p.name}</button></li>`).join('')}</ol>
-    <p class="hint">${L(`안쪽 행성은 처음 자리를 바꿔 ${runs}번 계산했습니다. 지금은 ${run}번 결과입니다${run === 1 ? '(실제와 가장 닮은 것)' : ''}.`,
-    `The inner planets were simulated ${runs} times from different starting positions. This is result ${run}${run === 1 ? ' (the closest match to reality)' : ''}.`)}</p></nav></details></div>
+    ${langLink}</nav></details></div>
   <div class="side"><details class="panel info"><summary><h2 data-el="name"></h2></summary><div class="body">
     <dl data-el="facts"></dl><div data-el="text"></div></div></details></div>
 </div>

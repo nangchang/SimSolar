@@ -154,11 +154,10 @@ const actions = {
         `Copied the link to this scene.${state.view === 'roam' ? ` It opens at this spot, facing ${nameIn(BODY[state.focusId])}.` : ''}`))
     } catch { prompt(L('이 주소를 복사하세요.', 'Copy this link.'), url) } // https 가 아니거나 브라우저가 막으면 클립보드를 쓸 수 없다
   },
-  roam: byPointer => { // 자유 비행을 켜고 끈다
-    const on = state.view !== 'roam', canvas = view.renderer.domElement
+  roam: byPointer => { // 자유 비행을 켠다
+    const canvas = view.renderer.domElement
     stopWaiting()
-    state.set({ view: on ? 'roam' : 'free' })
-    if (!on) return
+    state.set({ view: 'roam' })
     canvas.focus() // 화살표와 +/− 를 바로 쓰게
     canvas.classList.toggle('pressed', byPointer) // 초점 테두리는 키보드로 켰을 때만(keys.js)
     ui?.notify(L('자유 비행: W·A·S·D로 움직이고, 끌어서 둘러보고, 휠로 빠르기를 바꿉니다.', 'Free flight: move with W, A, S and D, drag to look around, and scroll to change speed.'))

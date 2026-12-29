@@ -216,30 +216,41 @@ const SIGHTS = [
   ['측정', L('실제 크기와 거리로 본 지구와 달', 'Earth and the Moon at true size and distance'), L('둘은 지구 지름의 서른 배쯤 떨어져 있습니다.', 'They are about thirty Earth diameters apart.'), '', '?focus=earth&t=2025-03-10T00:00Z&size=1&dist=1&rate=43200&cam=320,35,170'],
   ['측정', L('마주 보고 도는 명왕성과 카론', 'Pluto and Charon, always face to face'), L('둘 다 6.4일에 한 바퀴씩 돌아 늘 같은 면을 마주 봅니다.', 'Both turn once every 6.4 days, so each always shows the other the same side.'), '', '?focus=pluto&size=1&dist=1&rate=43200&cam=130,15,50'],
 ]
+// 따로 여는 시뮬레이션. 고른 천체나 시대의 정보 창에서도 연다
+const SIMULATIONS = [
+  ['모형', L('태양계의 탄생', 'Birth of the Solar System'), L('구름이 무너져 행성이 자라기까지를 중력 계산으로 봅니다.', 'From a collapsing cloud to grown planets, with computed gravity.'), '', 'birth.html'],
+  ['모형', L('실시간 목성', 'Live Jupiter'), L('구름을 눌러 소용돌이를 만듭니다. 목성을 고르면 정보 창에도 있습니다.', 'Click the clouds to make a vortex. Also in the info panel when you choose Jupiter.'), '', 'jupiter.html'],
+  ['모형', L('실시간 토성', 'Live Saturn'), L('북극의 육각형 둘레로 소용돌이가 휘어 돕니다. 토성을 고르면 정보 창에도 있습니다.', 'Vortices bend around the north polar hexagon. Also in the info panel when you choose Saturn.'), '', 'saturn.html'],
+]
+const sightItems = list => list.map(([kind, name, what, when, url]) => `<li><a href="${url}"><span>${badge(kind)}${name}<br><small>${what}</small></span><small>${when}</small></a></li>`).join('')
 const MISSIONS = PROBES.flatMap(b => b.events.map((e, k) => ({ id: b.id, k, name: `${b.name}${L('', ':')} ${e.name}`, ms: k ? e.ms : b.launchMs }))).sort((a, b) => a.ms - b.ms)
 const timesText = k => { const n = num(k, k < 10 ? 1 : 0); return k < 1.05 ? '' : L(`실제의 ${n}배`, `${n}× actual size`) }
 const HTML = `
 <div class="cols">
   <div class="side"><details class="panel list"><summary><h2>${L('천체', 'Bodies')}</h2></summary>
-    <nav class="body" aria-label="${L('천체 고르기', 'Choose a body')}"><button type="button" data-el="overview">${L('태양계 전체 보기', 'Whole Solar System')}</button><button type="button" data-el="roam" aria-describedby="roam-hint">${L('자유 비행', 'Free flight')}</button>
-      <p class="hint" id="roam-hint" data-el="roamHint">${L('W·A·S·D로 움직이고 E·Q로 오르내립니다. 끌면 둘러보고, 휠로 빠르기(<span data-el="roamText"></span>)를 바꿉니다. 천체를 누르면 그 천체로 가며 끝납니다.', 'Move with W·A·S·D, and go up and down with E·Q. Drag to look around, and use the wheel to change speed (<span data-el="roamText"></span>). Click a body to fly to it and end free flight.')}</p>
-      <a class="go" href="birth.html">${L('태양계의 탄생 보기', 'Birth of the Solar System')}</a><a class="go" href="jupiter.html">${L('실시간 목성: 소용돌이 만들기', 'Live Jupiter: make a vortex')}</a><a class="go" href="saturn.html">${L('실시간 토성: 육각형과 고리', 'Live Saturn: hexagon, rings')}</a>${langLink}${bodyList(BODIES.filter(b => !b.kind && (!b.parent || b.parent === 'sun')))}
+    <nav class="body" aria-label="${L('천체 고르기', 'Choose a body')}"><button type="button" data-el="overview">${L('태양계 전체 보기', 'Whole Solar System')}</button>
+      ${bodyList(BODIES.filter(b => !b.kind && (!b.parent || b.parent === 'sun')))}
       <h3>${L('왜소행성', 'Dwarf planets')}</h3>${bodyList(BODIES.filter(b => b.kind === 'dwarf'))}<h3>${L('탐사선', 'Spacecraft')}</h3>${bodyList(PROBES)}<h3>${L('가설 속 천체', 'Hypothetical bodies')}</h3>${bodyList(GONE)}</nav></details>
-    <details class="panel view"><summary><h2>${L('보기 설정', 'View')}</h2></summary><div class="body">
+    <details class="panel view"><summary><h2>${L('보기 설정', 'Settings')}</h2></summary><div class="body">
+      <fieldset><legend>${L('시점', 'Camera')}</legend><div class="seg">${[['free', L('기본', 'Default')], ['surface', L('표면', 'Surface')], ['roam', L('자유 비행', 'Free flight')]].map(([v, name]) => `<label><input type="radio" name="view" value="${v}" data-el="${v}" aria-describedby="${v}-hint">${name}</label>`).join('')}</div></fieldset>
+      <div class="modes">
+        <p class="hint" id="free-hint" data-el="freeHint">${L('고른 천체를 따라가며 태양 빛에 따른 낮과 밤을 보여 줍니다.', 'Follows the chosen body, with day and night as lit by the Sun.')}</p>
+        <p class="hint" id="surface-hint" data-el="surfaceHint">${L('카메라가 천체와 함께 돌고, 밤인 쪽도 밝게 비춥니다.', 'The camera turns with the body, and the night side is lit up too.')}<span data-el="flowHint"> ${L('구름의 흐름은 6시간/초 이상일 때 잘 보입니다.', 'Cloud flow is easiest to see at 6 hours/s or more.')}</span></p>
+        <p class="hint" id="roam-hint" data-el="roamHint">${L('W·A·S·D 이동, E·Q 오르내리기, 끌어서 둘러보기, 휠로 빠르기(<span data-el="roamText"></span>). 천체를 누르면 끝납니다.', 'W·A·S·D to move, E·Q for up and down, drag to look, wheel for speed (<span data-el="roamText"></span>). Click a body to end.')}</p>
+      </div>
+      <h3>${L('크기와 거리', 'Size and distance')}</h3>
       <div class="pair"><button type="button" data-preset="1,1">${L('실제 비율', 'True scale')}</button><button type="button" data-preset="600,0.5">${L('보기 좋게', 'Easy to see')}</button></div>
       <label class="slider"><span>${L('천체 크기', 'Body size')} <b data-el="sizeText"></b></span><input type="range" min="0" max="100" data-el="size"></label>
       <label class="slider"><span>${L('행성 사이 거리', 'Spacing')} <b data-el="distText"></b></span><input type="range" min="0" max="65" data-el="dist"></label>
       <p class="hint" data-el="moonHint">${L('위성은 천체 크기에 맞춰 실제보다 더 떨어뜨려 그립니다.', 'Moons are drawn farther away than they really are, to match the body size.')}</p>
-      <div class="checks"><label><input type="checkbox" data-el="orbits">${L('궤도선', 'Orbit lines')}</label><label><input type="checkbox" data-el="labels">${L('이름표', 'Labels')}</label>
-        <label><input type="checkbox" data-el="surface" aria-describedby="surface-hint">${L('표면 시점', 'Surface view')}</label></div>
-      <p class="hint" id="surface-hint">${L('카메라가 천체와 함께 돌아 자전이 멈춘 것처럼 보이고, 밤인 쪽도 밝게 비춥니다.', 'The camera turns with the body, so its rotation seems to stop, and the night side is lit up too.')}<span data-el="flowHint"> ${L('구름의 흐름은 시간 속도가 6시간/초 이상일 때 잘 보입니다.', 'Cloud flow is easiest to see at a speed of 6 hours/s or more.')}</span></p>
-      <button type="button" data-el="share">${L('이 장면의 주소 복사', 'Copy link to this scene')}</button>
+      <div class="checks"><label><input type="checkbox" data-el="orbits">${L('궤도선', 'Orbit lines')}</label><label><input type="checkbox" data-el="labels">${L('이름표', 'Labels')}</label></div>
+      <button type="button" data-el="share">${L('이 장면의 주소 복사', 'Copy link to this scene')}</button>${langLink}
     </div></details>
   </div>
   <div class="side">
     <details class="panel info"><summary><h2><span data-el="name"></span> ${L('정보', 'info')}</h2></summary><div class="body">
-      <div data-el="old"><dl data-el="then"></dl><div data-el="claims"></div></div>
-      <div data-el="present">
+      <div data-el="old"><a class="go" data-el="birth" href="birth.html">${L('중력 계산으로 보는 태양계의 탄생', 'Birth of the Solar System, simulated')}</a><dl data-el="then"></dl><div data-el="claims"></div></div>
+      <div data-el="present"><a class="go" data-el="live">${L('실시간 시뮬레이션: 소용돌이 만들기', 'Live simulation: make a vortex')}</a>
       <dl data-el="facts"></dl>
       <dl>
         <div data-el="sunRow"><dt>${L('태양까지', 'To Sun')}</dt><dd data-el="sunDist"></dd></div>
@@ -293,7 +304,10 @@ const HTML = `
 <p class="notice" role="status" data-el="notice"></p>
 <dialog aria-labelledby="credits-title" closedby="any"><form method="dialog"><h2 id="credits-title">${L('자료 출처', 'Credits')}</h2><button>${L('닫기', 'Close')}</button></form>${CREDITS}</dialog>
 <dialog class="jump" aria-labelledby="jump-title" closedby="any"><form method="dialog"><h2 id="jump-title">${L('볼거리와 주요 사건', 'Highlights and key events')}</h2><button>${L('닫기', 'Close')}</button></form>
-  <ul class="events">${SIGHTS.map(([kind, name, what, when, url]) => `<li><a href="${url}"><span>${badge(kind)}${name}<br><small>${what}</small></span><small>${when}</small></a></li>`).join('')}</ul>
+  <h3>${L('시뮬레이션', 'Simulations')}</h3>
+  <ul class="events">${sightItems(SIMULATIONS)}</ul>
+  <h3>${L('볼거리', 'Highlights')}</h3>
+  <ul class="events">${sightItems(SIGHTS)}</ul>
   <h3>${L('옛 시대', 'Deep past')}</h3>
   <ul class="events">${eventItems('past', 'past')}</ul>
   <h3>${L('먼 미래', 'Far future')}</h3>
@@ -354,7 +368,8 @@ export function createUI({ root, state, actions }) {
       el.eventList.innerHTML = probe ? b.events.map((e, k) => `<li><button type="button" data-event="${k}">${e.name} <small>${listDay.format(k ? e.ms : b.launchMs)}</small></button></li>`).join('') : ''
       el.sun.hidden = s.focusId !== 'sun'
       el.eclipses.hidden = s.focusId !== 'earth' && s.focusId !== 'moon'
-      el.gas.hidden = el.flowHint.hidden = !hasFlow(s.focusId)
+      el.gas.hidden = el.flowHint.hidden = el.live.hidden = !hasFlow(s.focusId)
+      if (hasFlow(s.focusId)) el.live.href = `${s.focusId}.html`
       lastDraw = -Infinity
     }
     for (const r of all('[name=band]')) r.checked = r.value === s.sunBand
@@ -365,9 +380,8 @@ export function createUI({ root, state, actions }) {
     el.moonHint.hidden = s.sizeScale === 1
     el.orbits.checked = s.showOrbits
     el.labels.checked = s.showLabels
-    el.surface.checked = s.view === 'surface'
-    el.roam.setAttribute('aria-pressed', s.view === 'roam')
-    el.roamHint.hidden = s.view !== 'roam'
+    el[s.view].checked = true
+    for (const v of ['free', 'surface', 'roam']) el[`${v}Hint`].style.visibility = s.view === v ? '' : 'hidden'
     el.roamText.textContent = L(`지금 ${num(s.roamSpeed, 1)}배`, `now ${num(s.roamSpeed, 1)}×`)
     el.pace.value = Math.log2(s.pace)
     el.pace.setAttribute('aria-valuetext', L(`${s.pace}배`, `${s.pace}×`))
@@ -384,7 +398,7 @@ export function createUI({ root, state, actions }) {
     if (b) closeSheet(e), actions.probeEvent(state.focusId, +b.dataset.event)
   }
   el.overview.onclick = e => { closeSheet(e); actions.overview() }
-  el.roam.onclick = e => { closeSheet(e); actions.roam(e.detail > 0) }
+  el.roam.onclick = e => { if (state.view !== 'roam') closeSheet(e), actions.roam(e.detail > 0) }
   for (const r of all('[name=band]')) r.onchange = () => state.set({ sunBand: r.value })
   for (const b of all('[data-flare]')) b.onclick = e => { closeSheet(e); actions.nextFlare(+b.dataset.flare, +b.dataset.min) }
   for (const b of all('[data-eclipse]')) b.onclick = e => { closeSheet(e); actions.nextEclipse(b.dataset.eclipse, +b.dataset.dir) }
@@ -394,7 +408,7 @@ export function createUI({ root, state, actions }) {
   el.orbits.onchange = () => state.set({ showOrbits: el.orbits.checked })
   el.labels.onchange = () => state.set({ showLabels: el.labels.checked })
   const sign = () => state.rate < 0 ? -1 : 1
-  el.surface.onchange = () => state.set({ view: el.surface.checked ? 'surface' : 'free' })
+  for (const v of ['free', 'surface']) el[v].onchange = () => state.set({ view: v })
   el.rate.oninput = () => state.set({ rate: sign() * RATES[el.rate.value] })
   el.pace.oninput = () => state.set({ pace: 2 ** el.pace.value })
   el.reverse.onclick = () => state.set({ rate: -state.rate })
@@ -485,6 +499,7 @@ export function createUI({ root, state, actions }) {
       const { id, kind } = BODY[b.dataset.body], off = far ? kind === 'probe' || !era.exists(id, t) : kind === 'gone'
       if (b.classList.contains('unborn') !== off) b.classList.toggle('unborn', off), b.title = off ? L('이때는 없습니다. 누르면 볼 수 있는 때로 갑니다.', 'Does not exist at this time. Click to go to a time when you can see it.') : ''
     }
+    el.birth.hidden = era !== PAST
     const s = far ? era.line.placeOf(t) : 0, parts = far && ERAS[era.id], k = far && parts.findLastIndex(p => s >= p.s0), value = far ? text.key + k : 'now'
     if (el.era.value !== value) el.era.value = value
     if (document.activeElement !== el.ages || state.playing || !far) el.ages.value = NOW_AT * (era === PAST ? s : 1 + s)

@@ -24,14 +24,16 @@ export function createUI({ root, planet, state, restart }) {
   ui.className = 'ui live'
   ui.innerHTML = `
 <div class="cols"><div class="side"><details class="panel info"><summary><h2>${L('실시간', 'Live')} ${about.name}</h2></summary><div class="body">
+  <a class="go" href="./?focus=${planet}">← ${L('지금의 태양계', 'The Solar System today')}</a>
   <nav class="pair" aria-label="${L('행성', 'Planet')}">${Object.entries(PLANETS).map(([id, { name }]) => `<a class="go" href="${id}.html"${id === planet ? ' aria-current="page"' : ''}>${name}</a>`).join('')}</nav>
   <p>${L('구름을 누르면 그 자리에 소용돌이가 생깁니다. 끌면 돌아가고, Enter 키를 누르면 화면 가운데에 생깁니다.', 'Click the clouds to create a vortex there. Drag to rotate the view, or press Enter to create one at the center of the screen.')}</p>
   <fieldset><legend>${L('도는 방향', 'Spin direction')}</legend><div class="seg">${[[1, L('반시계', 'Counterclockwise')], [-1, L('시계', 'Clockwise')]].map(([v, name]) => `<label><input type="radio" name="spin" value="${v}"${v === state.spin ? ' checked' : ''}>${name}</label>`).join('')}</div></fieldset>
   <label class="slider"><span>${L('지름', 'Diameter')} <b data-el="sizeText"></b></span><input type="range" min="5000" max="20000" step="500" value="${state.sizeKm}" data-el="size"></label>
   <p class="hint">${L(`바람에 실려 떠다니며 서서히 약해져, 열흘이면 세기가 ${about.left}쯤 됩니다.`, `It drifts with the wind and slowly weakens, to about ${about.left} of its strength after ten days.`)}</p>
-  <div class="pair"><button type="button" data-el="restart">${L('처음부터 다시', 'Start over')}</button><a class="go" href="./">${L('태양계로', 'Solar System')}</a>${langLink}</div>
+  <button type="button" data-el="restart">${L('처음부터 다시', 'Start over')}</button>
   ${claims(about).map(claimHtml).join('')}
   <p class="hint">${about.credit}</p>
+  ${langLink}
 </div></details></div></div>
 <section class="panel bar" aria-label="${L('시간 조절', 'Time controls')}">
   <div class="play"><button type="button" class="round" data-el="play"><svg viewBox="0 0 20 20" aria-hidden="true"><path/></svg></button></div>

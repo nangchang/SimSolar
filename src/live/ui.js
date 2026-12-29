@@ -1,7 +1,7 @@
 // 실시간 목성과 토성의 조작 화면
 import { addSpace } from '../keys.js'
-import { EN, L, langLink, plural, setLangLink } from '../lang.js'
-import { createMenu, hideButton } from '../menu.js'
+import { EN, L, plural, setLangLink } from '../lang.js'
+import { appTools, createMenu } from '../menu.js'
 import { NARROW, claimHtml, drawPlay, num } from '../birth/words.js'
 
 const EARTH_KM = 12742
@@ -34,13 +34,12 @@ export function createUI({ root, planet, state, restart }) {
   <button type="button" data-el="restart">${L('처음부터 다시', 'Start over')}</button>
   ${claims(about).map(claimHtml).join('')}
   <p class="hint">${about.credit}</p>
-  ${langLink}
 </div></details></div></div>
 <section class="panel bar" aria-label="${L('시간 조절', 'Time controls')}">
   <div class="play"><button type="button" class="round" data-el="play"><svg viewBox="0 0 20 20" aria-hidden="true"><path/></svg></button></div>
   <p class="passed">${L('흐른 시간', 'Elapsed')} <b data-el="passed"></b></p>
   <label class="speed">${L('빠르기', 'Speed')} <select data-el="rate">${[1, 3, 6, 12, 24].map(r => `<option value="${r}"${r === state.rate ? ' selected' : ''}>${L(`${r}시간/초`, `${plural(r, 'hour')}/s`)}</option>`).join('')}</select></label>
-  ${hideButton}
+  ${appTools}
 </section>
 <p class="notice" role="status"></p>`
   root.replaceChildren(ui)

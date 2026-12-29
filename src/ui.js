@@ -1,3 +1,4 @@
+import { ABOUT } from './about.js'
 import { BODIES, BODY, GONE, MIN_MS, MAX_MS, PROBES, blockers, nameIn } from './bodies.js'
 import { NARROW, badge, claimHtml, drawPlay, rowsHtml, ticksHtml } from './birth/words.js'
 import { orbitOf } from './ephemeris.js'
@@ -5,9 +6,9 @@ import { AHEAD, PAST, eraOf } from './era.js'
 import { drawButterfly, pick, timeline } from './butterfly.js'
 import { flareLabel } from './flares.js'
 import { addSpace } from './keys.js'
-import { L, LANG, langLink, plural, setLangLink } from './lang.js'
+import { L, LANG, plural, setLangLink } from './lang.js'
 import * as aheadText from './future/text.js'
-import { createMenu, hideButton } from './menu.js'
+import { appTools, createMenu } from './menu.js'
 import { bornAt } from './past/history.js'
 import * as pastText from './past/text.js'
 import { hasFlow } from './state.js'
@@ -157,6 +158,7 @@ const CREDITS = `
 <ul>
 <li>${L('위치 검증, 세레스·하우메아·마케마케·에리스의 위치', 'Position checks, and the positions of Ceres, Haumea, Makemake and Eris')}: ${link('https://ssd-api.jpl.nasa.gov/doc/horizons.html', 'NASA/JPL Horizons')}</li>
 <li>${L('자전과 반지름', 'Rotation and radii')}: ${link('https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc', 'NASA/JPL NAIF pck00011')}, ${link('https://doi.org/10.1007/s10569-017-9805-5', `Archinal ${ETAL}, 2018`)}</li>
+<li>${L('천체와 탐사선 소개', 'Introductions to the bodies and spacecraft')}: ${link('https://science.nasa.gov/solar-system/', 'NASA Science')}</li>
 <li>${L('행성과 왜소행성 물리량', 'Physical data for planets and dwarf planets')}: ${link('https://ssd.jpl.nasa.gov/planets/phys_par.html', 'NASA/JPL SSD')}</li>
 <li>${L('하우메아', 'Haumea')}: ${link('https://arxiv.org/abs/2006.03113', `Ortiz ${ETAL}, 2017`)}, ${L('질량은', 'mass from')} ${link('https://arxiv.org/abs/2403.12782', `Proudfoot ${ETAL}, 2024`)}, ${L('자전 주기는', 'rotation period from')} Lellouch ${ETAL}, 2010. ${L('마케마케', 'Makemake')}: ${link('https://arxiv.org/abs/1304.1041', 'Brown, 2013')}, ${link('https://arxiv.org/abs/1904.03679', `Hromakina ${ETAL}, 2019`)}. ${L('에리스', 'Eris')}: ${link('https://arxiv.org/abs/2009.13733', `Holler ${ETAL}, 2021`)}, ${L('반지름은', 'radius from')} Sicardy ${ETAL}, 2011</li>
 <li>${L('', 'Figures for ')}${link('https://nssdc.gsfc.nasa.gov/planetary/factsheet/sunfact.html', L('태양', 'the Sun'))}, ${link('https://nssdc.gsfc.nasa.gov/planetary/factsheet/moonfact.html', L('달', 'the Moon'))}, ${L('', 'and ')}${link('https://nssdc.gsfc.nasa.gov/planetary/factsheet/satringfact.html', L('토성 고리', 'Saturn’s rings'))}${L(' 수치', '')}: NASA NSSDC</li>
@@ -245,13 +247,14 @@ const HTML = `
       <label class="slider"><span>${L('행성 사이 거리', 'Spacing')} <b data-el="distText"></b></span><input type="range" min="0" max="65" data-el="dist"></label>
       <p class="hint" data-el="moonHint">${L('위성은 천체 크기에 맞춰 실제보다 더 떨어뜨려 그립니다.', 'Moons are drawn farther away than they really are, to match the body size.')}</p>
       <div class="checks"><label><input type="checkbox" data-el="orbits">${L('궤도선', 'Orbit lines')}</label><label><input type="checkbox" data-el="labels">${L('이름표', 'Labels')}</label></div>
-      <button type="button" data-el="share">${L('이 장면의 주소 복사', 'Copy link to this scene')}</button>${langLink}
+      <button type="button" data-el="share">${L('이 장면의 주소 복사', 'Copy link to this scene')}</button>
     </div></details>
   </div>
   <div class="side">
     <details class="panel info"><summary><h2><span data-el="name"></span> ${L('정보', 'info')}</h2></summary><div class="body">
       <div data-el="old"><a class="go" data-el="birth" href="birth.html">${L('중력 계산으로 보는 태양계의 탄생', 'Birth of the Solar System, simulated')}</a><dl data-el="then"></dl><div data-el="claims"></div></div>
       <div data-el="present"><a class="go" data-el="live">${L('실시간 시뮬레이션: 소용돌이 만들기', 'Live simulation: make a vortex')}</a>
+      <p class="claim" data-el="about"></p>
       <dl data-el="facts"></dl>
       <dl>
         <div data-el="sunRow"><dt>${L('태양까지', 'To Sun')}</dt><dd data-el="sunDist"></dd></div>
@@ -292,7 +295,7 @@ const HTML = `
   <div class="track">${barTicks}<input type="range" min="0" max="${2 * NOW_AT}" step="10" data-el="ages" aria-label="${L('태양계의 처음부터 끝까지', 'The Solar System from beginning to end')}"></div>
   <button type="button" data-el="jump">${L('볼거리와 사건', 'Highlights')}</button>
   <span class="sure" data-el="sure"></span>
-  ${hideButton}
+  ${appTools}
 </div>
 <div class="bar">
   <div class="when"><input type="datetime-local" step="1" data-el="date" aria-label="${L('날짜와 시각(현지 시각)', 'Date and time (local time)')}"><p class="age" data-el="age"></p><button type="button" data-el="now">${L('지금', 'Now')}</button>
@@ -350,7 +353,7 @@ export function createUI({ root, state, actions }) {
   // 이름표와 천체가 패널을 비켜 가게 자리를 알린다
   const menu = createMenu(ui, () => cover())
   const cover = () => {
-    state.covered = all(menu.hidden ? '.hide' : narrow.matches ? '.dock, .hide, .cols, .cols details[open] .body' : '.panel').map(e => e.getBoundingClientRect())
+    state.covered = all(menu.hidden ? '.hide' : narrow.matches ? '.dock, .app, .cols, .cols details[open] .body' : '.panel').map(e => e.getBoundingClientRect())
     state.room = menu.room()
   }
   // 서랍은 고른 천체를 가리므로 닫는다. 안에 있던 초점은 서랍의 이름으로 옮긴다.
@@ -367,6 +370,7 @@ export function createUI({ root, state, actions }) {
       shownBody = s.focusId
       const b = BODY[s.focusId], probe = b.kind === 'probe'
       el.name.textContent = b.name
+      el.about.textContent = ABOUT[s.focusId] ?? '' // 옛 시대에만 있던 천체에는 없다
       el.facts.innerHTML = rowsHtml(probe ? probeRows(b) : bodyRows(b))
       el.speedName.textContent = probe ? L('속도(태양 기준)', 'Speed (relative to the Sun)') : L('공전 속도', 'Orbital speed')
       el.events.hidden = !probe

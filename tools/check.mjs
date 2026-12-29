@@ -235,11 +235,13 @@ test('가로로 든 작은 전화기: 알림이 떠도 사라져도 열린 서�
 test('메뉴: 천체는 메뉴가 비워 둔 자리의 가운데에 있고, 숨기면 화면 가운데로 온다', () => {
   for (const size of ['390x844', '844x390', '1280x720']) {
     const s = open('?focus=earth&rate=0', `const at = async () => { await new Promise(r => setTimeout(r, 400)); await frames(3); const p = view.bodies.get('earth').group.position.clone().project(view.camera), x = (p.x + 1) * innerWidth / 2, y = (1 - p.y) * innerHeight / 2
-      return { x, y, clear: document.elementFromPoint(x, y).id, picked: view.pick(x, y), dock: getComputedStyle($('.dock')).visibility } }
+      return { x, y, clear: document.elementFromPoint(x, y).id, picked: view.pick(x, y), says: $('.hide').textContent, spot: JSON.stringify($('.hide').getBoundingClientRect()), dock: getComputedStyle($('.dock')).visibility } }
       const out = [await at()]; $('.info').open = true; out.push(await at()); press('.hide'); out.push(await at()); press('.hide'); out.push(await at()); return out`, "const real = matchMedia; matchMedia = q => q.includes('reduced-motion') ? { matches: true, addEventListener() {} } : real.call(window, q)", false, size), [w, h] = size.split('x')
     assert.ok(s.every(p => p.clear === 'view' && p.picked === 'earth'), JSON.stringify(s))
     assert.ok(Math.abs(s[2].x - w / 2) < 1 && Math.abs(s[2].y - h / 2) < 1 && s[2].dock === 'hidden', JSON.stringify(s))
     assert.ok(Math.hypot(s[3].x - s[1].x, s[3].y - s[1].y) < 1 && s[3].dock === 'visible', JSON.stringify(s))
+    assert.deepEqual([s[1].says, s[2].says, s[3].says], ['메뉴 숨기기', '메뉴 보이기', '메뉴 숨기기'])
+    assert.equal(s[2].spot, s[1].spot) // 되돌리는 단추가 누른 자리에 그대로 있다
   }
 })
 test('사건 단추: 시간을 멈추고, 함께 볼 천체가 패널에 가리지 않은 곳에 보이며 10초 재생해도 남는다', t => {

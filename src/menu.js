@@ -1,8 +1,8 @@
-// 네 화면이 함께 쓴다: 메뉴를 숨기는 단추와, 메뉴가 비워 둔 자리의 가운데에 천체를 두는 카메라.
+// 네 화면이 함께 쓴다: 언어와 메뉴 숨기기 단추와, 메뉴가 비워 둔 자리의 가운데에 천체를 두는 카메라.
 import { NARROW } from './birth/words.js'
-import { L } from './lang.js'
+import { L, langLink } from './lang.js'
 
-export const hideButton = '<button type="button" class="hide"><svg viewBox="0 0 20 20" aria-hidden="true"><path/></svg></button>' // 시간 막대 안에 둔다. 자리는 style.css
+export const appTools = `<div class="app">${langLink}<button type="button" class="hide"><svg viewBox="0 0 20 20" aria-hidden="true"><path/></svg><span></span></button></div>` // 앱 전체에 대한 것: 언어와 메뉴 숨기기. 시간 막대 안에 둔다. 자리는 style.css
 
 // 단추를 잇는다. room(): 메뉴가 비워 둔 자리(px 사각형). hidden: 메뉴를 숨겼는가
 export function createMenu(ui, onChange = () => {}) {
@@ -10,9 +10,9 @@ export function createMenu(ui, onChange = () => {}) {
   let hidden = false
   const show = () => {
     ui.classList.toggle('bare', hidden)
-    button.title = hidden ? L('메뉴 보이기', 'Show menus') : L('메뉴 숨기기', 'Hide menus')
+    button.title = button.querySelector('span').textContent = hidden ? L('메뉴 보이기', 'Show menus') : L('메뉴 숨기기', 'Hide menus')
     button.setAttribute('aria-label', button.title)
-    button.querySelector('path').setAttribute('d', hidden ? 'M3 5h14M3 10h14M3 15h14' : 'M5 5l10 10M15 5L5 15')
+    button.querySelector('path').setAttribute('d', hidden ? 'M3 5h14M3 10h14M3 15h14' : 'M2 10s3-5.5 8-5.5 8 5.5 8 5.5-3 5.5-8 5.5-8-5.5-8-5.5zM10 7.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM3.5 16.5l13-13')
   }
   show()
   button.onclick = () => { hidden = !hidden; show(); onChange() }

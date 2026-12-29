@@ -15,7 +15,7 @@ export const plural = (count, word) => `${count} ${word}${`${count}` === '1' ? '
 
 // 같은 화면을 다른 언어로 여는 단추. query: 이어서 보일 장면의 주소 매개변수
 const swap = query => { const q = new URLSearchParams(query); q.set('lang', L('en', 'ko')); return `?${q}` }
-export const langLink = `<a class="go" data-lang lang="${L('en', 'ko')}" href="">${L('English', '한국어')}</a>`
+export const langLink = `<a data-lang lang="${L('en', 'ko')}" href="" title="${L('English', '한국어')}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM2 10h16M10 2c-4.5 5-4.5 11 0 16 4.5-5 4.5-11 0-16z"/></svg><span>${L('English', '한국어')}</span></a>`
 // 누르는 때의 장면으로 가게 query() 는 누를 때 묻는다. 화면을 만드는 동안에는 아직 장면이 없다
 export function setLangLink(root, query = () => location.search) {
   const a = root.querySelector('[data-lang]')

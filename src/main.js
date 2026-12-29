@@ -221,7 +221,7 @@ const ui = q.get('ui') === '0' ? null : createUI({ root: document.getElementById
 // 멈춰 둔 화면은 손대거나 상태가 바뀐 뒤 2초까지만 매번 그리고, 그 뒤에는 늦게 온 그림이 나타날 만큼만 그린다
 let awake = 0, drawn = 0
 const wake = () => { awake = performance.now() + 2000 }
-for (const type of ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'keydown', 'input', 'resize']) addEventListener(type, wake, { capture: true, passive: true })
+for (const type of ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'keydown', 'input', 'resize', 'toggle']) addEventListener(type, wake, { capture: true, passive: true })
 state.subscribe(wake)
 
 let last = performance.now(), held = !!camAsked // 구도까지 적힌 주소는 보여 줄 때가 정해져 있다. 자료를 받는 동안 지나가지 않게 다 받은 뒤부터 흐른다

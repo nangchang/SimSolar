@@ -17,6 +17,8 @@ const onFetch = (name, js) => `const real = fetch; let first = true
 const FLY = 'matchMedia = () => ({ matches: false, addEventListener() {} })' // 움직임 줄이기를 켠 컴퓨터에서도 날아가게
 const STILL = `matchMedia = q => ({ matches: q.includes('reduced-motion'), addEventListener() {} })` // 날아가지 않고 바로 도착하게
 const KEEP = 'const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, o) { return get.call(this, k, { ...o, preserveDrawingBuffer: true }) }' // 그린 그림을 나중에 읽을 수 있게
+// 고해상도 별 지도는 준비된 뒤에 갈아 끼워진다. 그 앞뒤로 별이 조금 달라 보이므로, 그림을 견주려면 끼워질 때까지 기다린다
+const SHARP = `const sky = view.scene.children.find(o => o.renderOrder === -1).material; for (let i = 0; i < 200 && sky.map.image.width < 8192; i++) await new Promise(r => setTimeout(r, 50))`
 // 주소를 열고 js 의 결과를 받는다. before: 페이지가 시작하기 전에 할 일. 한국어 문구를 견주므로, 주소에 lang 이 없으면 컴퓨터의 언어와 상관없이 한국어로 연다
 function open(query, js, before = '', errors = false, size = '1280x720') {
   const { stdout, stderr } = spawnSync(process.execPath, [join(import.meta.dirname, 'shot.mjs'), BASE + query, join(tmpdir(), 'simsolar-check.png'), '--size', size,
@@ -184,7 +186,8 @@ test('자유 비행: 보던 자리에서 시작해 천체를 뚫지 않고, 초�
     return out`, FLY)
   const say = JSON.stringify(s)
   assert.ok(s.start[0] === 'roam' && s.start[1] < 1e-9 && s.start[2] < 1e-3 && s.start[3], say)
-  assert.deepEqual([s.speed, s.moving, s.still, s.left, s.click], [[10, '지금 10배'], true, [false, 0], 'free', ['free', 'mars']], say)
+  assert.deepEqual([s.speed, s.moving, s.still[0], s.left, s.click], [[10, '지금 10배'], true, false, 'free', ['free', 'mars']], say)
+  assert.ok(s.still[1] < 1e-12, say) // 소수 계산의 끝자리만큼은 다를 수 있다
   assert.ok(s.down.near >= 1.0499 && s.down.near < 1.06 && s.down.jump < 1, say)
   assert.ok(s.away.jump < 1 && s.away.near >= 1.0499 && s.away.seen[0] === 'earth' && s.away.seen.at(-1) === 'sun', say)
   assert.ok(s.ride[1] < 1e-6 && s.ride[0].seen.join() === 'mars' && s.back.turn < 12, say)
@@ -373,7 +376,7 @@ test('옛 시대: 막대의 맨 앞도 보이고, 날아가는 동안 천체가 
   assert.deepEqual([s.hit, s.ride, s.newborn], [['earth', [0.8, 0.4, 0.5]], ['earth', [0.8, 0.4, 0.5]], true], JSON.stringify(s))
 })
 test('옛 시대: 앞에서 오든 뒤에서 오든 같은 시각이면 같은 그림이고, 다녀와도 지금 화면은 그대로다', () => {
-  const s = open('?focus=earth&t=2026-03-01T00:00Z&rate=0', `await new Promise(r => setTimeout(r, 2500)); const { START_MS, toMs } = await import('/src/past/clock.js')
+  const s = open('?focus=earth&t=2026-03-01T00:00Z&rate=0', `${SHARP}; const { START_MS, toMs } = await import('/src/past/clock.js')
     const shot = async (id, ms) => { state.timeMs = ms; __sim.draw(); view.lookAt(id); __sim.draw(); await frames(2); __sim.draw()
       const c = new OffscreenCanvas(480, 270).getContext('2d'); c.drawImage($('#view'), 0, 0, 480, 270); return c.getImageData(0, 0, 480, 270).data }
     const list = [['earth', Date.UTC(2026, 2, 1)], ['sun', toMs(-.1)], ['jupiter', toMs(4.5)], ['neptune', toMs(20)], ['earth', toMs(60 + 1e-8)], ['earth', toMs(61)], ['earth', toMs(3880)], ['saturn', toMs(4500)]]
@@ -430,7 +433,7 @@ test('먼 미래: 주요 사건을 고르면 그 무렵으로 가서 앞으로 �
   assert.deepEqual(s, [])
 })
 test('먼 미래: 앞에서 오든 뒤에서 오든 같은 시각이면 같은 그림이고, 다녀와도 지금과 옛 화면은 그대로다', () => {
-  const s = open('?focus=earth&t=2026-03-01T00:00Z&rate=0', `await new Promise(r => setTimeout(r, 2500)); const { AHEAD, PAST } = await import('/src/era.js'), at = AHEAD.toMs
+  const s = open('?focus=earth&t=2026-03-01T00:00Z&rate=0', `${SHARP}; const { AHEAD, PAST } = await import('/src/era.js'), at = AHEAD.toMs
     const shot = async (id, ms) => { state.timeMs = ms; __sim.draw(); view.lookAt(id); __sim.draw(); await frames(2); __sim.draw()
       const c = new OffscreenCanvas(480, 270).getContext('2d'); c.drawImage($('#view'), 0, 0, 480, 270); return c.getImageData(0, 0, 480, 270).data }
     await shot('jupiter', at(1)); await new Promise(r => setTimeout(r, 2500)) // 지구 뒤에 보이는 목성의 그림을 먼저 받아 둔다

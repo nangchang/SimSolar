@@ -16,6 +16,8 @@ npm run dev
 
 터미널에 나오는 주소(보통 http://localhost:5173)를 브라우저로 연다. 배포할 때는 `npm run build`로 만든 `dist/`를 정적 웹 서버에 올린다(하위 경로도 된다). GitHub Pages는 저장소 Settings → Pages의 Source를 **GitHub Actions**로 바꾸면 `main`에 올릴 때마다 [pages.yml](.github/workflows/pages.yml)이 시험하고 배포한다. 시험은 `npm test`.
 
+claude.ai 아티팩트로 올릴 때는 `npm run build` 뒤에 `node tools/artifact.mjs`를 돌려 `dist/`를 바꾼 다음 올린다. 공개 링크로는 `.bin`과 `.glb`가 전달되지 않아 `.json`으로 바꾼다. 게시는 하지 않으므로 Claude에게 맡긴다.
+
 ## 볼거리
 
 | 보고 싶은 것 | 방법 |

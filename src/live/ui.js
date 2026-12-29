@@ -1,6 +1,7 @@
 // 실시간 목성과 토성의 조작 화면
 import { addSpace } from '../keys.js'
 import { EN, L, langLink, plural, setLangLink } from '../lang.js'
+import { createMenu, hideButton } from '../menu.js'
 import { NARROW, claimHtml, drawPlay, num } from '../birth/words.js'
 
 const EARTH_KM = 12742
@@ -26,7 +27,7 @@ export function createUI({ root, planet, state, restart }) {
 <div class="cols"><div class="side"><details class="panel info"><summary><h2>${L('실시간', 'Live')} ${about.name}</h2></summary><div class="body">
   <a class="go" href="./?focus=${planet}">← ${L('지금의 태양계', 'The Solar System today')}</a>
   <nav class="pair" aria-label="${L('행성', 'Planet')}">${Object.entries(PLANETS).map(([id, { name }]) => `<a class="go" href="${id}.html"${id === planet ? ' aria-current="page"' : ''}>${name}</a>`).join('')}</nav>
-  <p>${L('구름을 누르면 그 자리에 소용돌이가 생깁니다. 끌면 돌아가고, Enter 키를 누르면 화면 가운데에 생깁니다.', 'Click the clouds to create a vortex there. Drag to rotate the view, or press Enter to create one at the center of the screen.')}</p>
+  <p>${L('구름을 누르면 그 자리에 소용돌이가 생깁니다. 끌면 돌아가고, Enter 키를 누르면 보이는 면의 가운데에 생깁니다.', 'Click the clouds to create a vortex there. Drag to rotate the view, or press Enter to create one at the center of the visible side.')}</p>
   <fieldset><legend>${L('도는 방향', 'Spin direction')}</legend><div class="seg">${[[1, L('반시계', 'Counterclockwise')], [-1, L('시계', 'Clockwise')]].map(([v, name]) => `<label><input type="radio" name="spin" value="${v}"${v === state.spin ? ' checked' : ''}>${name}</label>`).join('')}</div></fieldset>
   <label class="slider"><span>${L('지름', 'Diameter')} <b data-el="sizeText"></b></span><input type="range" min="5000" max="20000" step="500" value="${state.sizeKm}" data-el="size"></label>
   <p class="hint">${L(`바람에 실려 떠다니며 서서히 약해져, 열흘이면 세기가 ${about.left}쯤 됩니다.`, `It drifts with the wind and slowly weakens, to about ${about.left} of its strength after ten days.`)}</p>
@@ -39,6 +40,7 @@ export function createUI({ root, planet, state, restart }) {
   <div class="play"><button type="button" class="round" data-el="play"><svg viewBox="0 0 20 20" aria-hidden="true"><path/></svg></button></div>
   <p class="passed">${L('흐른 시간', 'Elapsed')} <b data-el="passed"></b></p>
   <label class="speed">${L('빠르기', 'Speed')} <select data-el="rate">${[1, 3, 6, 12, 24].map(r => `<option value="${r}"${r === state.rate ? ' selected' : ''}>${L(`${r}시간/초`, `${plural(r, 'hour')}/s`)}</option>`).join('')}</select></label>
+  ${hideButton}
 </section>
 <p class="notice" role="status"></p>`
   root.replaceChildren(ui)
@@ -60,6 +62,7 @@ export function createUI({ root, planet, state, restart }) {
   if (narrow.matches) notice.textContent = L('구름을 누르면 그 자리에 소용돌이가 생깁니다.', 'Tap the clouds to create a vortex there.') // 설명이 접혀 있어 보이지 않는다
   let playing = null, passed = null
   return {
+    room: createMenu(ui).room,
     made() { notice.textContent = '' },
     update(hours) {
       if (playing !== state.playing) drawPlay(el.play, playing = state.playing)

@@ -7,6 +7,7 @@ import { flareLabel } from './flares.js'
 import { addSpace } from './keys.js'
 import { L, LANG, langLink, plural, setLangLink } from './lang.js'
 import * as aheadText from './future/text.js'
+import { createMenu, hideButton } from './menu.js'
 import { bornAt } from './past/history.js'
 import * as pastText from './past/text.js'
 import { hasFlow } from './state.js'
@@ -291,6 +292,7 @@ const HTML = `
   <div class="track">${barTicks}<input type="range" min="0" max="${2 * NOW_AT}" step="10" data-el="ages" aria-label="${L('태양계의 처음부터 끝까지', 'The Solar System from beginning to end')}"></div>
   <button type="button" data-el="jump">${L('볼거리와 사건', 'Highlights')}</button>
   <span class="sure" data-el="sure"></span>
+  ${hideButton}
 </div>
 <div class="bar">
   <div class="when"><input type="datetime-local" step="1" data-el="date" aria-label="${L('날짜와 시각(현지 시각)', 'Date and time (local time)')}"><p class="age" data-el="age"></p><button type="button" data-el="now">${L('지금', 'Now')}</button>
@@ -345,8 +347,12 @@ export function createUI({ root, state, actions }) {
     if (sheet) sheet.scrollTop += sheet.getBoundingClientRect().top - top
   }
   for (const p of panels) p.querySelector('summary').addEventListener('click', () => { if (!el.notice.textContent) makeRoom(false) })
-  // 이름표와 전체 보기 구도가 패널을 비켜 가게 자리를 알린다
-  const cover = () => { state.covered = all(narrow.matches ? '.dock, .cols, .cols details[open] .body' : '.panel').map(e => e.getBoundingClientRect()) }
+  // 이름표와 천체가 패널을 비켜 가게 자리를 알린다
+  const menu = createMenu(ui, () => cover())
+  const cover = () => {
+    state.covered = all(menu.hidden ? '.hide' : narrow.matches ? '.dock, .hide, .cols, .cols details[open] .body' : '.panel').map(e => e.getBoundingClientRect())
+    state.room = menu.room()
+  }
   // 서랍은 고른 천체를 가리므로 닫는다. 안에 있던 초점은 서랍의 이름으로 옮긴다.
   const closeSheet = e => {
     const sheet = narrow.matches && e.currentTarget.closest('details')

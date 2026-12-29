@@ -125,6 +125,13 @@ details.panel { min-height: 40px; overflow: auto; scrollbar-width: thin; scroll-
 .play { display: flex; align-items: center; gap: 8px }
 .ui .round { width: 40px; height: 40px; padding: 0; border-radius: 50%; background: var(--text); color: #0d1017 }
 .ui .round:hover { background: #fff }
+
+/* 메뉴를 숨기는 단추. 숨겨도 제자리에 남아 다시 누르면 메뉴가 돌아온다. 알림은 숨기지 않는다 */
+.ui .hide { flex: none; width: 30px; margin-left: auto; padding: 0; border-radius: 50% }
+.hide svg { display: block; width: 14px; height: 14px; margin: auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round }
+.ui.bare > :not(.notice) { visibility: hidden }
+.ui.bare .hide { visibility: visible; border-color: var(--line); background: var(--panel); opacity: .7 }
+.ui.bare .hide:is(:hover, :focus-visible) { opacity: 1 }
 .round svg { width: 18px; height: 18px; display: block; margin: auto; fill: currentColor }
 .bar .slider { width: 250px; min-width: 0 } /* 폭이 속도 이름의 길이를 따라가면 끄는 동안 값이 튄다 */
 .ui .plain { background: none; color: var(--dim); text-decoration: underline; text-underline-offset: 3px; padding-inline: 4px }
@@ -181,10 +188,13 @@ dialog form { position: sticky; top: 0; display: flex; justify-content: space-be
   .ui button { min-height: 36px }
   .ui a.go { padding-block: 9px }
   .ui .minor button { min-height: 34px }
+  .ui .hide { width: 36px }
 }
 @media (max-width: 639.98px), (max-width: 1000px) and (orientation: portrait) { /* 가로로 들면 낮아서 막대를 한 줄로 둔다 */
   .bar { width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px 14px; padding: 10px 12px }
   .when { display: contents }
+  .ui .hide { position: fixed; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); width: 44px; height: 44px; border-color: var(--line); background: var(--panel) } /* 막대에는 자리가 없다 */
+  .ui .notice { left: 10px; right: 64px; translate: none; width: fit-content; margin-inline: auto } /* 그 단추를 덮지 않게 */
   .eras { flex-wrap: wrap; gap: 4px 12px; padding: 10px 12px 0 } /* 막대는 다음 줄에 길게 */
   .eras select { flex: 1; min-width: 0; height: 36px }
   .eras .track { order: 1; flex: 1 0 100% }
@@ -194,6 +204,9 @@ dialog form { position: sticky; top: 0; display: flex; justify-content: space-be
   .when [data-el=zone] { display: none }
   .ui .bar .plain { grid-area: 2 / 3; min-height: 0; padding-block: 2px }
   .bar .slider { grid-column: 2 / 4; width: auto }
+}
+@media (max-width: 639.98px) and (orientation: landscape) { /* 낮은 화면에서는 그 단추가 열린 창을 덮는다. 시대 줄에는 자리가 있다 */
+  .eras .hide { position: static; width: 36px; height: 36px }
 }
 @media (min-width: 640px) and (max-width: 719.98px) and (orientation: landscape) { /* 가로로 든 작은 전화기 */
   .eras { padding: 4px 10px 0 }

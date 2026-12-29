@@ -6,6 +6,7 @@ import { AIR_KM, orbitOf, orbitPathKm, orientation, positionKm, shadeKm } from '
 import { beside, carry, clearLift, dodge, flightAt, gaze, hidden, turnTo, unwrap } from './flight.js'
 import { createBodyGeometry } from './geo.js'
 import { addKeys } from './keys.js'
+import { centerOf, createAim } from './menu.js'
 import { eraOf } from './era.js'
 import { extrasAt as extrasAhead, faceAt as faceAhead, lightAt, starsAt, sunFace } from './future/look.js'
 import { createStage as createStageAhead } from './future/stage.js'
@@ -259,6 +260,8 @@ export function createScene({ canvas, state, onPick, early }) {
   controls.enableDamping = true
   controls.zoomSpeed = WHEEL_ZOOM
   let focus = null, view = state.view, frame = IDENTITY, fly = null, roll = 0, movedAt = 0, systemR = 1, width = 0, height = 0
+  let midX = 0, midY = 0 // 카메라가 보는 점이 비치는 자리(px). 메뉴가 비워 둔 자리의 가운데다
+  const aim = createAim(FLY_MS > 0)
   let anchor = null // 자유 비행에서 다음에 초점으로 삼을 천체. 그 밖에는 null
   let asked = null, home = null // asked: 초점은 그대로 두고 새로 잡을 구도, home: 표면 시점에서 처음 선 낮 쪽 자리(밤 쪽이었으면 null)
   const changed = new Set(['sizeScale'])
@@ -287,12 +290,11 @@ export function createScene({ canvas, state, onPick, early }) {
     })
     return views.find(eye => !hidden(eye, rest)) ?? views[0]
   }
-  function frameSystem() { // 태양계 끝과 그 이름표가 양옆 패널 사이에 들어오게
+  function frameSystem() { // 태양계 끝과 그 이름표가 메뉴가 비워 둔 자리에 들어오게
     const dir = new THREE.Vector3(0, 0.55, 1).normalize(), focal = height / 2 / TAN
-    const beside = state.covered.filter(r => r.top < height * 0.7 && r.bottom > height * 0.3)
-      .map(r => r.left > width / 2 ? r.left - width / 2 : r.right < width / 2 ? width / 2 - r.right : Infinity)
-    const half = Math.max(40, Math.min(width / 2, ...beside) - 26)
-    return dir.setLength(systemR * Math.max(Math.hypot(focal / half, dir.z), focal * dir.y / (height * 0.4) + dir.z))
+    const room = state.room ?? { left: 0, top: 0, right: width, bottom: height }, [x, y] = centerOf(room, width, height)
+    const half = Math.max(40, Math.min(x - room.left, room.right - x) - 26), tall = Math.max(40, 0.8 * Math.min(y - room.top, room.bottom - y))
+    return dir.setLength(systemR * Math.max(Math.hypot(focal / half, dir.z), focal * dir.y / tall + dir.z))
   }
 
   const pilot = createPilot({ canvas, state, radPerPx: () => 2 * TAN / height })
@@ -333,8 +335,7 @@ export function createScene({ canvas, state, onPick, early }) {
     const gap = Math.min(...items.filter(i => i.here).map(i => camera.position.distanceTo(i.group.position) - i.r))
     camera.near = Math.max(1e-3, gap * 0.02)
     camera.far = camera.position.length() + Math.hypot(...item[focus].pos) + edge
-    camera.aspect = width / height
-    camera.updateProjectionMatrix()
+    ;[midX, midY] = aim(camera, state.room, width, height)
     camera.updateMatrixWorld()
   }
 
@@ -410,7 +411,7 @@ export function createScene({ canvas, state, onPick, early }) {
   const v = new THREE.Vector3()
   // 화면의 (x, y) 를 지나는 시선이 천체에 닿는가. 가장자리에 걸린 큰 행성은 길쭉하게 비쳐서 화면의 원으로 재면 틀린다.
   function covers({ screen: { eye }, r }, x, y) {
-    v.set(x - width / 2, height / 2 - y, -height / 2 / TAN).normalize()
+    v.set(x - midX, midY - y, -height / 2 / TAN).normalize()
     const t = eye.dot(v)
     return t > 0 && eye.lengthSq() - t * t < r * r
   }
@@ -421,8 +422,8 @@ export function createScene({ canvas, state, onPick, early }) {
       if (!it.here) { Object.assign(s, { depth: -1, r: 0, away: 0, own: 0 }); continue }
       const eye = s.eye = it.group.position.clone().applyMatrix4(camera.matrixWorldInverse), d = eye.length()
       s.depth = -eye.z
-      s.x = width / 2 + eye.x / s.depth * px
-      s.y = height / 2 - eye.y / s.depth * px
+      s.x = midX + eye.x / s.depth * px
+      s.y = midY - eye.y / s.depth * px
       // 탐사선은 붐이 바깥 절반이고, 반지름 안까지 다가간다
       s.r = it.b.kind === 'probe' ? it.r / 2 * px / d : it.r * px / Math.sqrt(Math.max(d * d - it.r * it.r, 1e-12))
       s.world = d / px // 화면 1px 의 길이

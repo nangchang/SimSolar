@@ -1,4 +1,4 @@
-// npm test 로는 볼 수 없는 동작을 브라우저에서 확인한다: 탐사선의 초점, 기다림, 실패, 사건 단추, 날짜 칸, 카메라, 장면 주소, 볼거리와 사건 목록, 나비 그림, 자유 비행, 식과 위성의 그림자, 먼 미래와 옛 시대, 태양계의 탄생, 실시간 목성과 토성. --test-name-pattern 으로 네 묶음쯤 나눠 함께 돌리면 1분 반쯤 걸린다.
+// npm test 로는 볼 수 없는 동작을 브라우저에서 확인한다: 탐사선의 초점, 기다림, 실패, 사건 단추, 날짜 칸, 카메라, 메뉴, 장면 주소, 볼거리와 사건 목록, 나비 그림, 자유 비행, 식과 위성의 그림자, 먼 미래와 옛 시대, 태양계의 탄생, 실시간 목성과 토성. --test-name-pattern 으로 네 묶음쯤 나눠 함께 돌리면 1분 반쯤 걸린다.
 // 사용: 개발 서버를 켜 두고 node tools/check.mjs [주소]
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -228,6 +228,16 @@ test('가로로 든 작은 전화기: 알림이 떠도 사라져도 열린 서�
     press('.list summary'); press('.list summary'); await look(); return out`, '', false, '640x280')
   const [before, during, after, again] = s, still = a => Math.abs(a[0] - before[0]) <= 1
   assert.ok(s.every(still) && during[1] > 66 && after[1] === during[1] && again[1] === before[1] && before[1] < 30, JSON.stringify(s))
+})
+test('메뉴: 천체는 메뉴가 비워 둔 자리의 가운데에 있고, 숨기면 화면 가운데로 온다', () => {
+  for (const size of ['390x844', '844x390', '1280x720']) {
+    const s = open('?focus=earth&rate=0', `const at = async () => { await new Promise(r => setTimeout(r, 400)); await frames(3); const p = view.bodies.get('earth').group.position.clone().project(view.camera), x = (p.x + 1) * innerWidth / 2, y = (1 - p.y) * innerHeight / 2
+      return { x, y, clear: document.elementFromPoint(x, y).id, picked: view.pick(x, y), dock: getComputedStyle($('.dock')).visibility } }
+      const out = [await at()]; $('.info').open = true; out.push(await at()); press('.hide'); out.push(await at()); press('.hide'); out.push(await at()); return out`, "const real = matchMedia; matchMedia = q => q.includes('reduced-motion') ? { matches: true, addEventListener() {} } : real.call(window, q)", false, size), [w, h] = size.split('x')
+    assert.ok(s.every(p => p.clear === 'view' && p.picked === 'earth'), JSON.stringify(s))
+    assert.ok(Math.abs(s[2].x - w / 2) < 1 && Math.abs(s[2].y - h / 2) < 1 && s[2].dock === 'hidden', JSON.stringify(s))
+    assert.ok(Math.hypot(s[3].x - s[1].x, s[3].y - s[1].y) < 1 && s[3].dock === 'visible', JSON.stringify(s))
+  }
 })
 test('사건 단추: 시간을 멈추고, 함께 볼 천체가 패널에 가리지 않은 곳에 보이며 10초 재생해도 남는다', t => {
   const list = PROBES.flatMap(({ id, events }) => events.map((e, k) => [id, k, e.near, e.name]))

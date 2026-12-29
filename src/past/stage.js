@@ -1,14 +1,13 @@
-// 옛 시대에만 보이는 것: 무너지는 구름, 기체 원반, 분출류, 행성이 되고 남은 미행성, 달을 만든 충돌의 파편. 옛 시대에 처음 들어갈 때 만든다.
+// 옛 시대에만 보이는 것: 무너지는 구름, 기체 원반, 분출류, 행성이 되고 남은 미행성, 달을 만든 충돌(src/birth/impact.js). 옛 시대에 처음 들어갈 때 만든다.
 import * as THREE from 'three'
 import { createBase, createGas, createRandom } from '../birth/gas.js'
-import { approach } from '../birth/model.js'
-import { createDebris, createHalo } from '../birth/moon.js'
+import { FROM, canDraw, createImpact, loadImpact } from '../birth/impact.js'
+import { createHalo, vaporGlow } from '../birth/moon.js'
 import { createDust } from '../birth/shaders.js'
-import { BODY } from '../bodies.js'
-import { IMPACT, SHAKE, TURN, secondsAt } from './clock.js'
-import { TOUCH } from './history.js'
+import { IMPACT, SHAKE, TURN, secondsAt, toMs } from './clock.js'
+import { faceAt } from './look.js'
 
-const AU_UNIT = 149597.8707, HOUR = 1 / 8766e6, smooth = THREE.MathUtils.smoothstep
+const AU_UNIT = 149597.8707, HOUR = 1 / 8766e6, toSun = new THREE.Vector3()
 
 // 미행성: 안쪽 고리와 바깥 원반. 점마다 사라지는 때가 다르다(앞 고리는 행성에 합쳐지고, 바깥 원반은 불안정 뒤에 흩어진다). 수와 자리는 보기용이다.
 const createRubble = (random, uniforms) => createDust(5200, [['aSeed', 4, () => [random(), random() * 2 * Math.PI, 2 * random() - 1, random()]]], uniforms, /* glsl */`
@@ -28,19 +27,31 @@ const createRubble = (random, uniforms) => createDust(5200, [['aSeed', 4, () => 
     float size = (inner ? 0.011 : 0.03) * (0.6 + aSeed.x);`, /* glsl */`
     gl_FragColor = vec4(mix(vec3(0.42, 0.55, 0.85), vec3(0.85, 0.55, 0.34), vHeat), soft * vAlpha);`)
 
-export function createStage(scene, earth) { // earth: 지구의 group(자리만 있다)
+// 충돌의 계산은 약 6MB 라 옛 시대에 들어갈 때 받는다
+export const IMPACT_FROM = IMPACT + FROM * HOUR
+export function createStage(scene, earth, { renderer, spinAt }) { // earth: 지구의 group(자리만 있다), spinAt(ms): 지구의 자세
   const random = createRandom(), base = createBase(), gas = createGas(random, base), group = new THREE.Group()
   const rubble = createRubble(random, { ...base, uShake: { value: SHAKE }, uPlough: { value: 0 } })
-  const hitU = { ...base, uH: { value: 0 }, uTouch: { value: new THREE.Vector2(...approach(0, TOUCH / BODY.earth.radiusKm[0])) }, uNear: { value: 1 } }
-  const hit = new THREE.Group().add(createDebris(random, hitU), createHalo()), halo = hit.children[1]
+  const halo = createHalo()
   group.add(...gas.parts, rubble)
   group.scale.setScalar(AU_UNIT) // 셰이더의 거리는 AU 의 지수라, 화면의 1 AU 만 곱하면 src/scale.js 의 식과 같다
   scene.add(group)
-  earth.add(hit)
+  earth.add(halo)
+  let impact = null, state = 'loading', covers = false
+  const spin = spinAt(toMs(IMPACT_FROM)), heat0 = faceAt('earth', IMPACT_FROM).heat
+  if (!canDraw(renderer)) state = 'failed'
+  const ready = state === 'failed' ? null : loadImpact(import.meta.env.BASE_URL).then(data => {
+    impact = createImpact({ renderer, parent: earth, random, base, data, clock: h => secondsAt(IMPACT + h * HOUR) })
+    impact.group.visible = false
+    state = 'ready'
+  }).catch(e => { console.error('충돌 계산', e); state = 'failed' })
   return {
-    hide() { group.visible = hit.visible = false },
-    // sun: 태양의 화면 자리, giants: gas.js 와 같다, unit: 지금 지구 반지름이 화면에서 차지하는 길이, times: 지구의 크기 배수, px: 화소 비, view: 화면 높이(화소) / (2 tan(시야각 / 2))
-    update(t, { sun, giants, distPower, unit, times, px, view }) {
+    ready,
+    get impact() { return state }, // 'loading', 'ready', 'failed'(두 천체의 원래 모습만 보인다)
+    get covers() { return covers }, // 지구와 테이아를 입자로 그리는 동안인가
+    hide() { group.visible = halo.visible = covers = false; if (impact) impact.group.visible = false },
+    // sun: 태양의 화면 자리, giants: gas.js 와 같다, unit: 지금 지구 반지름이 화면에서 차지하는 길이, times: 지구의 크기 배수, px: 화소 비, view: 화면 높이(화소) / (2 tan(시야각 / 2)), moon: impact.js 와 같다, pull: 달의 거리를 줄이는 지수
+    update(t, { sun, giants, distPower, unit, times, px, view, moon, pull }) {
       Object.entries({ uT: t, uTurn: TURN * secondsAt(t), uPx: px, uView: view, uPow: distPower }).forEach(([k, v]) => { base[k].value = v })
       group.visible = t < 400
       group.position.copy(sun)
@@ -48,13 +59,13 @@ export function createStage(scene, earth) { // earth: 지구의 group(자리만 
       rubble.visible = t > .1
       rubble.material.uniforms.uPlough.value = giants.at(-1)[0]
       const h = (t - IMPACT) / HOUR
-      hit.visible = h > 0 && t < IMPACT + 1.5
-      hit.scale.setScalar(unit)
-      hitU.uH.value = h
-      hitU.uNear.value = 1 / times
-      halo.scale.setScalar(1.12)
-      halo.material.uniforms.uGlow.value = .9 * smooth(h, 0, 1) * (1 - smooth(Math.log10(1 + Math.max(h, 0)), 6.2, 7.2)) // 암석 증기의 빛은 약 1000년 간다
+      covers = !!impact && impact.covers(h)
+      impact?.update(h, { unit, near: 1 / times, pull, sun: toSun.copy(sun).sub(earth.position).normalize(), moon, spin, heat0, earth: faceAt('earth', t), theia: faceAt('theia', t) })
+      halo.visible = h > 2 && t < IMPACT + 1.5
+      halo.scale.setScalar(1.12 * unit)
+      halo.material.uniforms.uGlow.value = vaporGlow(h)
     },
+    prepare(camera) { impact?.prepare(camera) },
     get gassy() { return group.visible && gas.parts.some(p => p.visible) },
   }
 }

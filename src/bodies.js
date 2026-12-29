@@ -63,7 +63,7 @@ export const COMETS = [
 // 옛 시대에만 있던 천체. 반지름과 질량은 가설에서 고른 어림값이다(reference/README.md 19번).
 export const GONE = [
   { id: 'lost', name: L('다섯째 거대 행성', 'Fifth giant planet'), kind: 'gone', parent: 'sun', radiusKm: [25000, 25000], color: '#b9a3e0', mass: 95.6 },
-  { id: 'theia', name: L('테이아', 'Theia'), kind: 'gone', parent: 'earth', radiusKm: [3610, 3610], color: '#9a7c66', mass: 0.776 },
+  { id: 'theia', name: L('테이아', 'Theia'), kind: 'gone', parent: 'earth', radiusKm: [3440, 3440], color: '#9a7c66', mass: 0.776 },
 ]
 export const BODY = Object.fromEntries([...BODIES, ...COMETS, ...PROBES, ...GONE].map(b => [b.id, b]))
 // 문장 안에서 부르는 이름. 영어에서는 관사가 붙는 것이 있다

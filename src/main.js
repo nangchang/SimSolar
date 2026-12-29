@@ -11,6 +11,7 @@ import { eatenBy, goneAt } from './future/history.js'
 import { goneText, whenText } from './future/text.js'
 import { IMPACT, START_MS, line, myr } from './past/clock.js'
 import { bornAt } from './past/history.js'
+import { IMPACT_FROM } from './past/stage.js'
 import { agoText } from './past/text.js'
 import { scaledRadii } from './scale.js'
 import { createScene } from './scene.js'
@@ -114,7 +115,7 @@ const MOON_FROM = line.parts.find(p => p.id === 'moon').from
 function toImpact() { // 부딪치는 자리가 보이는 쪽에서 지구를 본다
   stopWaiting()
   leaveScene('earth')
-  view.lookAt('earth', latLonToVec(23, -31), 7.3)
+  view.lookAt('earth', latLonToVec(35, 5), 9)
 }
 const actions = {
   focus: id => {
@@ -256,9 +257,20 @@ function playAhead(dt) {
     ui?.notify(L('약 1000조 년 뒤, 차갑게 식은 태양만 남았습니다. 더 뒤는 볼 수 없습니다.', 'About 1 quadrillion years from now, only the cold remains of the Sun are left. This is as far ahead as you can go.'))
   } else if (state.timeMs === MAX_MS) ui?.notify(L('2100년입니다. 여기부터는 계산한 실제 위치입니다.', 'The year 2100. From here, the positions shown are the real ones, as calculated.'))
 }
+let impactLate = false // 충돌의 자료를 기다린다고 알렸는가
 function playPast(dt) {
-  const before = myr(state.timeMs)
+  const before = myr(state.timeMs), was = state.timeMs
   state.timeMs = PAST.advance(state.timeMs, dt, Math.sign(state.rate) * state.pace * (view.flying ? 0.25 : 1))
+  if (before < IMPACT_FROM && myr(state.timeMs) >= IMPACT_FROM) { // 충돌의 계산을 다 받을 때까지 닿기 직전에서 기다린다
+    if (view.impact === 'loading') {
+      state.timeMs = was
+      if (!impactLate) ui?.notify(L('충돌을 계산한 자료를 받는 중입니다. 다 받으면 이어집니다.', 'Loading the impact simulation. Playback will continue when it is ready.'))
+      return void (impactLate = true)
+    }
+    if (view.impact === 'failed') ui?.notify(L('충돌을 계산한 자료를 읽지 못해 단순하게 보여 줍니다.', 'The impact simulation could not be loaded, so a simplified view is shown.'))
+    else if (impactLate) ui?.notify('')
+    impactLate = false
+  }
   if (state.timeMs === START_MS && state.rate < 0) {
     state.set({ playing: false })
     ui?.notify(L('태양이 생기기 전, 구름이 무너지기 직전입니다. 더 앞은 볼 수 없습니다.', 'Before the Sun, just as the cloud is about to collapse. This is as far back as you can go.'))
@@ -284,7 +296,7 @@ function leaveMissing() {
   const id = state.focusId, { name, parent } = BODY[id]
   if (there(id, ms)) return
   if (state.view === 'roam') return state.set({ focusId: 'sun' }) // 카메라는 그 자리에 둔다
-  if (parent !== 'sun' && there(parent, ms)) id === 'theia' && Math.abs(myr(ms) - MOON_FROM) < 1e-8 ? toImpact() : visit(parent) // 1e-8: 나흘. 테이아는 닿고 2.5시간 뒤에 사라진다
+  if (parent !== 'sun' && there(parent, ms)) id === 'theia' && Math.abs(myr(ms) - MOON_FROM) < 1e-8 ? toImpact() : visit(parent) // 1e-8: 나흘. 테이아는 닿고 30분 뒤에 사라진다
   else actions.overview()
   ui?.notify(`${name}: ${eraOf(ms) === PAST && myr(ms) < bornAt(id) ? L('아직 생기지 않은 때입니다.', 'it has not formed yet.') : eraOf(ms) === AHEAD && BODY[id].kind !== 'gone' ? goneText(id) : L('이제 없습니다.', 'it no longer exists.')} ${state.focusId === 'sun' ? WHOLE : movedTo(parent)}`)
 }
@@ -323,5 +335,6 @@ requestAnimationFrame(frame)
 Promise.all([view.ready, sun.ready, flaresReady, probesReady, ...Object.values(flows).map(f => f.ready)])
   .then(all => { if (all.includes(false)) ui?.notify(L('일부 자료를 읽지 못했습니다. 새로고침해 보세요.', 'Some data could not be loaded. Try reloading the page.')) })
 await Promise.all([view.ready, sun.ready, flaresReady, flows[state.focusId]?.ready, probesReady.then(() => view.loadModel(state.focusId))])
+if (Math.abs(myr(state.timeMs) - IMPACT) < 1e-2) await view.impactReady // 충돌 무렵을 여는 주소
 held = false
 window.__ready = true

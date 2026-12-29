@@ -33,15 +33,15 @@ export function createSun(uniforms) {
   return { group, ball, glow, u }
 }
 
-// 행성과 원시 행성. 태양(원점, 지구 곁 장면에서는 light 방향의 먼 곳)에서 빛을 받고, 막 부딪친 천체는 달아올라 빛난다.
-export function createBalls(max, light = [0, 0, 0]) {
+// 행성과 원시 행성. 태양(원점)에서 빛을 받고, 막 부딪친 천체는 달아올라 빛난다.
+export function createBalls(max) {
   const g = new THREE.SphereGeometry(1, 32, 16)
   const heat = new THREE.InstancedBufferAttribute(new Float32Array(max), 1).setUsage(THREE.DynamicDrawUsage)
   g.setAttribute('aHeat', heat)
-  const mesh = new THREE.InstancedMesh(g, new THREE.ShaderMaterial({ uniforms: { uLight: { value: new THREE.Vector3(...light) } },
-    vertexShader: `#include <common>\n${LOG[0]}\nattribute float aHeat; uniform vec3 uLight; varying vec3 vN, vL, vC, vP; varying float vHeat, vMu;
+  const mesh = new THREE.InstancedMesh(g, new THREE.ShaderMaterial({ 
+    vertexShader: `#include <common>\n${LOG[0]}\nattribute float aHeat; varying vec3 vN, vL, vC, vP; varying float vHeat, vMu;
       void main() { vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0); vec3 o = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-        vN = normalize(mat3(modelMatrix) * normal); vL = normalize(uLight * 1e6 - o); vC = instanceColor; vHeat = aHeat; vP = position; vec4 mv = viewMatrix * w; vMu = dot(normalize(mat3(viewMatrix) * vN), normalize(-mv.xyz)); gl_Position = projectionMatrix * mv; ${LOG[1]}\n}`,
+        vN = normalize(mat3(modelMatrix) * normal); vL = normalize(-o); vC = instanceColor; vHeat = aHeat; vP = position; vec4 mv = viewMatrix * w; vMu = dot(normalize(mat3(viewMatrix) * vN), normalize(-mv.xyz)); gl_Position = projectionMatrix * mv; ${LOG[1]}\n}`,
     fragmentShader: `#include <common>\n${LOG[2]}\nvarying vec3 vN, vL, vC, vP; varying float vHeat, vMu;
       void main() { float day = max(dot(normalize(vN), vL), 0.0), crust = 0.75 + 0.25 * sin(vP.x * 9.0 + sin(vP.y * 13.0) * 2.0) * sin(vP.z * 11.0 + sin(vP.x * 7.0));
         vec3 lava = mix(vec3(0.35, 0.02, 0.0), vec3(1.0, 0.38, 0.07), clamp((vHeat * 1.7 - 0.7) * crust, 0.0, 1.0)); // 2500 K 흑체의 빛깔까지

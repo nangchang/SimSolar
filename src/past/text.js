@@ -89,7 +89,7 @@ export const EVENTS = [
   { t: 5, kind: '모형', name: L('원반의 기체가 걷히다', 'The disk’s gas clears'), focus: 'sun', lead: 6 },
   { t: 8, kind: '가설', name: L('카론이 생기다', 'Charon forms'), focus: 'pluto' },
   { t: SHAKE, kind: '가설', name: L('다섯째 거대 행성이 튕겨 나가다', 'The fifth giant planet is ejected'), focus: 'sun', lead: 4 },
-  { t: IMPACT, kind: '가설', name: L('달을 만든 충돌', 'The Moon-forming impact'), focus: 'earth', lead: 2 },
+  { t: IMPACT, kind: '가설', name: L('달을 만든 충돌', 'The Moon-forming impact'), focus: 'earth', lead: 4 },
   { t: IMPACT + 2, kind: '모형', name: L('지구에 바다가 생기다', 'Oceans form on Earth'), focus: 'earth' },
   { t: 767, kind: '측정', name: L('달의 ‘바다’에 용암이 흐르다', 'Lava flows into the Moon’s “seas”'), focus: 'moon', lead: -.5 }, // 앞면이 햇빛을 받는 때에 닿게
   { t: 867, kind: '측정', name: L('화성의 강과 호수가 마르다', 'Mars’s rivers and lakes dry up'), focus: 'mars' },

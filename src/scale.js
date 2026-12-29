@@ -2,7 +2,6 @@ import { BODIES, BODY, COMETS, GONE, MAX_MS, MIN_MS, PROBES, RING_KM } from './b
 import { memo, orbitOf, positionKm, relativeKm } from './ephemeris.js'
 import { AHEAD, eraOf, isNow } from './era.js'
 import { isPast } from './past/clock.js'
-import { TOUCH } from './past/history.js'
 
 // 크기 배율 s, 거리 압축 지수 p. s=1, p=1 이면 모든 배수가 정확히 1 이라 실제 값 그대로다.
 //  · 행성 거리: r' = 1au·(r/1au)^p, 방향 유지.
@@ -15,7 +14,7 @@ import { TOUCH } from './past/history.js'
 //  · 옛 시대(1900년보다 앞): 궤도가 지금과 달라 이웃과의 한계를 그 시각의 궤도로 다시 구하고, C 의 dmax 도 그때의 거리로 줄인다. 1900년에 지금 값과 같아진다.
 //  · 먼 미래(2100년보다 뒤): 이웃과의 한계는 태양이 가벼워지며 고르게 넓어진 궤도로 구한다. 흩어지는 궤도는 서로 엇갈려 한계를 정할 수 없다.
 //    태양은 지금 크기의 GIANT 배까지 부푸는 동안 그려 온 배수를 서서히 버리고, 그 뒤로는 거리와 똑같이 압축한다. 그래야 삼켜지는 행성의 궤도에 정확히 닿는다.
-//    테이아는 닿을 때 정확히 닿아 보이게 C 의 R 자리에 두 반지름의 합을 쓴다.
+//    충돌하는 동안은 실제 비율대로 보이게 테이아의 C 는 d 그대로다. 옛 달의 C 는 거리의 0.058제곱으로만 줄여, 갓 생긴 달이 지구 반지름의 2.4배(실제 3.8배)에 놓인다.
 //  · 탐사선: 늘 반지름 100km. 커진 천체 속으로 들어가지 않게 민다(아래 scaleProbe).
 const AU = 149597870.7
 // 1900~2100년 태양 거리의 최소·최대(au), 위성 거리의 최대(km). ephemeris.js 로 훑어 바깥쪽으로 반올림했다. 너무 좁으면 scale.test.js 의 껍질 간격 검사가 실패한다.
@@ -30,7 +29,7 @@ const radius = id => BODY[id].radiusKm[0]
 const radiusAt = (id, ms) => radius(id) * (eraOf(ms)?.sizeAt(id, eraOf(ms).t(ms)) ?? 1)
 const ends = {}, endOf = id => ends[id] ??= orbitOf(id, MIN_MS) // 1900년의 궤도. orbitOf 는 마지막 시각만 기억하므로, 번갈아 물으면 둘 다 매번 다시 구한다
 const grown = (id, ms) => ms < MIN_MS ? orbitOf(id, ms).a / endOf(id).a : 1 // 지금 궤도에 대한 크기의 비
-const spacing = memo((id, ms) => { const R = radiusAt(BODY[id].parent, ms); return Math.max(R * (MOON_MAX_KM[id] * grown(id, ms) / R) ** 0.25, 1.1 * (R + radius(id))) }) // C. 궤도선을 그릴 때 꼭짓점마다 묻는다. 갓 생긴 카론은 아주 가까워서, 닿지 않게 두 반지름의 합보다 조금 크게 둔다
+const spacing = memo((id, ms) => { const R = radiusAt(BODY[id].parent, ms); if (id === 'moon') return R * (MOON_MAX_KM.moon / R) ** 0.25 * grown(id, ms) ** 0.058; return Math.max(R * (MOON_MAX_KM[id] * grown(id, ms) / R) ** 0.25, 1.1 * (R + radius(id))) }) // C. 궤도선을 그릴 때 꼭짓점마다 묻는다. 갓 생긴 카론은 아주 가까워서, 닿지 않게 두 반지름의 합보다 조금 크게 둔다
 const extent = (id, ms = MIN_MS) => { // 계의 끝 [A, K]
   const far = Object.keys(MOON_MAX_KM).findLast(m => BODY[m].parent === id)
   return far ? [MOON_MAX_KM[far] * grown(far, ms) - spacing(far, ms), spacing(far, ms) + radius(far)] : [0, id === 'saturn' ? RING_KM[1] : radiusAt(id, ms)]
@@ -74,7 +73,7 @@ export function scaledRadii(opts, ms = MIN_MS) {
 }
 export function scaleRelative(id, vecKm, opts, ms = MIN_MS) {
   const d = Math.hypot(...vecKm)
-  const C = () => id === 'theia' ? TOUCH * (d / TOUCH) ** 0.25 : spacing(id, ms)
+  const C = () => id === 'theia' ? d : spacing(id, ms)
   const k = BODY[id].parent === 'sun' ? (d / AU) ** (opts.distPower - 1) : 1 + (multipliers(opts, ms)[id] - 1) * C() / d
   return vecKm.map(x => x * k)
 }

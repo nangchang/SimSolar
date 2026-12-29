@@ -2,7 +2,7 @@
 // 계산이 아니라 가설에서 고른 몇 점을 매끄럽게 이은 것이고, 끝은 1900년의 실제 궤도와 정확히 맞는다.
 // 궤도 위의 어디에 있었는지는 아무도 모른다. 막대를 따라 보기 좋은 빠르기로 돌리되, 1900년에 실제 자리에 오게 한다.
 import { place } from '../birth/orbits.js'
-import { approach, ease, giantMass, radiusOf, starMass, sunRadius } from '../birth/model.js'
+import { MOONRISE, approach, ease, giantMass, radiusOf, starMass, sunRadius } from '../birth/model.js'
 import { BODY } from '../bodies.js'
 import { IMPACT, SHAKE, TURN, line, secondsAt } from './clock.js'
 import { curve } from './curve.js'
@@ -36,7 +36,7 @@ const HISTORY = {
   venus: { born: .5, path: [[.5, .75, .02, .5], [S, .745, .04, 1], [30, .735, .05, 2], [200]] },
   earth: { born: .5, path: [[.5, 1, .02, .5], [S, 1, .04, 1], [30, 1, .05, 2], [200]] },
   mars: { born: .5, path: [[.5, 1.12, .02, .5], [4, 1.12, .02, .5], [10, 1.52, .08], [200]] },
-  moon: { born: M + 3e-7, path: [[M, 3.8, .02], [M + 1e-4, 4, .02], [M + .001, 4.86, .02], [M + .01, 6.7, .03], [M + .1, 9.55, .03], [M + 1, 13.6, .04], [M + 10, 19.4], [217, 29.57], [267, 31.24], [367, 32.85], [567, 34.85], [767, 36.61], [1067, 39.56], [1157, 41.01], [1217, 43.72], [1267, 45.49], [1367, 46.66], [1567, 48.09], [2107, 50.25], [2567, 51.57], [3167, 53.19], [3567, 54.49], [3947, 55.94], [4067, 57.43], [4167, 57.64], [4467, 59.55], [4567.3]] },
+  moon: { born: M + 250 * HOUR, path: [[M, 3.8, .02], [M + 1e-4, 4, .02], [M + .001, 4.86, .02], [M + .01, 6.7, .03], [M + .1, 9.55, .03], [M + 1, 13.6, .04], [M + 10, 19.4], [217, 29.57], [267, 31.24], [367, 32.85], [567, 34.85], [767, 36.61], [1067, 39.56], [1157, 41.01], [1217, 43.72], [1267, 45.49], [1367, 46.66], [1567, 48.09], [2107, 50.25], [2567, 51.57], [3167, 53.19], [3567, 54.49], [3947, 55.94], [4067, 57.43], [4167, 57.64], [4467, 59.55], [4567.3]] },
   io: { born: 4, path: [[4, 8, .002], [4.15]] },
   europa: { born: 4.15, path: [[4.15, 10, .002], [4.3]] },
   ganymede: { born: 4.3, path: [[4.3, 17, .002], [4.6]] },
@@ -48,7 +48,7 @@ const HISTORY = {
   haumea: { born: 3.5, path: [[3.5, 27, .015, 1], [8, 27.2, .03, 1], [S + 1, 31, .2, 7], [16, 40, .27, 18], [22, 43.1, .12, 28], [150, 43.1, .12, 28], [3650]] },
   makemake: { born: 3.5, path: [[3.5, 28.5, .015, 1], [S, 28.7, .03, 2], [15, 38, .28, 12], [19, 45.2, .26, 27], [26, 45.5, .16, 29], [200]] },
   charon: { born: 8, path: [[8, 4, .2], [8.01, 8.1, .2], [8.1, 11.6, .2], [8.6, 15.2, .15], [9]] },
-  theia: { born: M - 6 * HOUR, gone: M + 2.5 * HOUR },
+  theia: { born: M - 6 * HOUR, gone: M + .5 * HOUR },
 }
 export const bornAt = id => HISTORY[id].born
 export const exists = (id, t) => id === 'sun' || t >= HISTORY[id].born && t < (HISTORY[id].gone ?? Infinity) // 태양의 자리는 구름의 가운데라 막대의 맨 앞에도 있다
@@ -76,12 +76,14 @@ export function orbitAt(id, s, end) { // s: 막대의 처음부터 잰 초 → {
 // ---- 도는 자리: 1900년의 자리에서 거꾸로 각속도를 쌓은 표 ----
 export const LAP = 3, STEP = 1 / 30 // 가장 빠른 각속도(라디안/초), 표의 간격(초)
 export const MOONS = { moon: 1, io: 2.4, europa: 1.2, ganymede: .6, callisto: .26, charon: .8 } // 지금 거리에서 위성이 재생 1초에 도는 각. 갈릴레이 위성은 실제의 비를 따른다
+const [STILL, STIR] = [-6 * HOUR, 3e4 * HOUR].map(x => secondsAt(IMPACT + x)), still = s => 1 - .95 * ease((s - STILL) / 3 + 1) * (1 - ease((s - STIR) / 3)) // 충돌은 몇 시간에서 몇 년 사이의 일이라 그동안 행성은 거의 나아가지 않는다. 햇빛의 방향도 그대로다
 const tables = {}
 let knots // 표의 매듭마다의 초. 모든 천체가 함께 쓴다
 function meanAt(id, s, end) {
   const n = Math.ceil(line.total / STEP), speed = k => {
     const { a } = orbitAt(id, knots[k], end)
-    return Math.min(LAP, MOONS[id] ? MOONS[id] * (a / end.a) ** -1.5 : TURN * (a / AU) ** -1.5)
+    if (id === 'moon') return Math.min(MOONRISE, MOONS.moon * (a / end.a) ** -1.5)
+    return Math.min(LAP, MOONS[id] ? MOONS[id] * (a / end.a) ** -1.5 : still(knots[k]) * TURN * (a / AU) ** -1.5)
   }
   let q = tables[id]
   if (!q) {
@@ -144,8 +146,8 @@ export function leavingKm(t) {
   return toKm(place(o, o.mean)).map(x => x * (1 + 50 * u * u))
 }
 // 테이아: 지구에서 본 자리. 탈출 속도로 45° 스치는 포물선이고, 닿은 뒤에는 묻힌다
-export const TOUCH = (sizeAt('earth', IMPACT) + BODY.theia.radiusKm[0] / BODY.earth.radiusKm[0]) * BODY.earth.radiusKm[0]
+const TOUCH = (sizeAt('earth', IMPACT) + BODY.theia.radiusKm[0] / BODY.earth.radiusKm[0]) * BODY.earth.radiusKm[0]
 export function theiaKm(t) {
-  const h = (t - IMPACT) / HOUR, R = BODY.earth.radiusKm[0], sink = 1 - ease(h / 2.5)
+  const h = (t - IMPACT) / HOUR, R = BODY.earth.radiusKm[0], sink = 1 - ease(h / .5)
   return [...approach(h, TOUCH / R).map(x => x * R * sink), 0]
 }

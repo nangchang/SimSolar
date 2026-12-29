@@ -51,7 +51,7 @@ function start(first, buffer, run, other, inner) {
 
   const random = createRandom(), base = createBase(), gas = createGas(random, base)
   const sun = createSun({}), balls = createBalls(64), orbits = createOrbits(48), swarm = createSwarm(head.disk.bodies.length * 6, base), ring = createRing()
-  const moon = createMoonScene(random, base), space = new THREE.Group()
+  const hour = 1 / 8766e6, moon = createMoonScene({ renderer, random, base, clock: h => line.placeOf(head.moon.t + h * hour) * line.total }), space = new THREE.Group()
   space.add(...gas.parts, sun.group, balls.mesh, orbits.lines, swarm.points, ring)
   scene.add(space, moon.group)
 
@@ -224,6 +224,7 @@ function start(first, buffer, run, other, inner) {
     }
     if (state.playing || state.s !== drawnAt || now < awake || now - drawn > 250) { // 멈춰 두면 거의 그리지 않는다
       draw(state.s)
+      moon.prepare(camera)
       renderer.render(scene, camera)
       drawnAt = state.s; drawn = now
     }

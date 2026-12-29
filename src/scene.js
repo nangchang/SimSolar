@@ -10,7 +10,8 @@ import { centerOf, createAim } from './menu.js'
 import { eraOf } from './era.js'
 import { extrasAt as extrasAhead, faceAt as faceAhead, lightAt, starsAt, sunFace } from './future/look.js'
 import { createStage as createStageAhead } from './future/stage.js'
-import { LEAVE, massAt } from './past/history.js'
+import { place } from './birth/orbits.js'
+import { LEAVE, massAt, sizeAt, toKm } from './past/history.js'
 import { createLook, extrasAt, faceAt, sunAtT } from './past/look.js'
 import { createStage } from './past/stage.js'
 import { probeState } from './probes.js'
@@ -599,9 +600,12 @@ export function createScene({ canvas, state, onPick, early }) {
     const common = { sun: item.sun.group.position, distPower: opts.distPower, px: ratio, view: height * ratio / 2 / TAN }
     if (era.id === 'ahead') return (stages.ahead ??= createStageAhead(scene)).update(t, common)
     const mass = id => item[id].here ? massAt(id, t) * BODY[id].mass / BODY.earth.mass : 0
-    ;(stages.past ??= createStage(scene, earth.group)).update(t, {
-      ...common, giants: GIANTS.map(id => [orbitOf(id, ms).a / AU_KM, mass(id)]), unit: item.earth.r, times: item.earth.r * UNIT_KM / BODY.earth.radiusKm[0],
-    })
+    const km = BODY.earth.radiusKm[0], unit = item.earth.r / sizeAt('earth', t), times = unit * UNIT_KM / km
+    // 달이 놓일 자리(생기기 전에도 구한다)와, 원반의 거리도 달과 같이 줄어들게 하는 지수
+    const o = orbitOf('moon', ms), at = toKm(place(o, o.mean)), real = Math.hypot(...at) / km, moonAt = toScene(scaleRelative('moon', at, opts, ms)).map(x => x / unit), shown = Math.hypot(...moonAt)
+    const pull = times > 1.001 ? Math.log((shown - real / times) / (1 - 1 / times)) / Math.log(real) : 1
+    const stage = stages.past ??= createStage(scene, earth.group, { renderer, spinAt: ms => new THREE.Quaternion(...orientation('earth', ms)) })
+    stage.update(t, { ...common, giants: GIANTS.map(id => [orbitOf(id, ms).a / AU_KM, mass(id)]), unit, times, moon: { at: moonAt, real }, pull })
   }
 
   new ResizeObserver(() => changed.add('resize')).observe(canvas)
@@ -668,6 +672,8 @@ export function createScene({ canvas, state, onPick, early }) {
     for (const it of items) if (it.shade && it.spin.visible) drawShade(it, ms)
     for (const it of items) if (it.line?.visible) drawOrbit(it, ms, opts)
     drawTrail(item[focus], ms, opts)
+    if (stages.past?.covers) earth.spin.visible = item.theia.spin.visible = false // 입자가 대신한다
+    if (era?.id === 'past') stages.past.prepare(camera)
     renderer.render(scene, camera)
   }
 
@@ -687,7 +693,7 @@ export function createScene({ canvas, state, onPick, early }) {
     asked = frameSystem
     state.set({ focusId: 'sun', view: 'free' }) // 표면 시점이면 태양계가 태양의 자전을 따라 돈다
   }
-  return { renderer, scene, camera, controls, bodies, update, pick, lookAt, shot, overview, loadModel, ready, get flying() { return !!fly }, get moving() { return pilot.moving }, get anchor() { return anchor } }
+  return { renderer, scene, camera, controls, bodies, update, pick, lookAt, shot, overview, loadModel, ready, get impact() { return stages.past?.impact }, get impactReady() { return stages.past?.ready }, get flying() { return !!fly }, get moving() { return pilot.moving }, get anchor() { return anchor } }
 }
 
 function radialTexture(stops) {

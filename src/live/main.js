@@ -1,5 +1,6 @@
 // 실시간 목성과 토성: 계산(fluid.js), 구름(clouds.js), 조작 화면(ui.js)을 잇는다. 본 화면과 달리 시각만의 함수가 아니라 앞 상태에서 이어 가는 계산이다.
 import * as THREE from 'three'
+import { BODY } from '../bodies.js'
 import { L } from '../lang.js'
 import { createRing } from '../shading.js'
 import { createClouds } from './clouds.js'
@@ -21,11 +22,13 @@ launch(async () => {
 
   const scene = new THREE.Scene(), light = new THREE.DirectionalLight('#fff', .45 * Math.PI)
   scene.add(clouds.mesh, new THREE.AmbientLight('#fff', .6 * Math.PI), light) // 본 화면의 표면 시점과 같은 고른 조명
+  let rings
   if (planet === 'saturn') { // 고른 조명이라 고리와 본체가 서로 드리우는 그림자는 없다
     const ring = await new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}textures/ring_hi.png`)
     ring.colorSpace = THREE.SRGBColorSpace
     ring.anisotropy = renderer.capabilities.getMaxAnisotropy()
-    scene.add(createRing({ sun: { value: new THREE.Vector3(0, 1, 0) }, even: { value: 1 }, ring: { value: ring }, rings: { value: 1 } }))
+    rings = createRing({ sun: { value: new THREE.Vector3(0, 1, 0) }, even: { value: 1 }, ring: { value: ring }, rings: { value: 1 } })
+    scene.add(rings.mesh)
   }
 
   const state = { playing: new URLSearchParams(location.search).get('play') !== '0', rate: 6, spin: 1, sizeKm: 12000 }
@@ -43,7 +46,14 @@ launch(async () => {
       clouds.work(part) // 한 걸음을 여러 프레임에 나눠 만들어 화면이 끊기지 않게 한다
       part = Math.min(part, 1) // 기기가 못 따라가면 시간이 천천히 흐른다
     },
-    draw(camera) { light.position.copy(camera.position); clouds.update(part) },
+    draw(camera) {
+      light.position.copy(camera.position)
+      clouds.update(part)
+      if (rings) {
+        const hours = (fluid.steps - since + part) * head.dtHours
+        rings.update(camera, hours * 3600, canvas.height, state.playing ? state.rate * 3600 : 0, 2 * Math.PI * hours / (24 * BODY.saturn.rotationDays))
+      }
+    },
     after() { ui.update((fluid.steps - since + part) * head.dtHours) },
   })
   window.__live = { state, renderer, head, fluid, clouds, ...stage }

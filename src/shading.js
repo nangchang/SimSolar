@@ -2,6 +2,7 @@
 import * as THREE from 'three'
 import { BODY, RING_KM } from './bodies.js'
 import { addPatch } from './patch.js'
+import { createRingIce, ICE_GLSL } from './ringIce.js'
 
 const [REQ, RPOL] = BODY.saturn.radiusKm
 const f = x => x.toFixed(6)
@@ -28,12 +29,28 @@ export function patchSky(material) {
 const RING_GLSL = /* glsl */`
 uniform sampler2D uScRing;
 uniform float uScRings; // 고리가 있는 정도. 옛 시대에만 1보다 작다
-// r 은 토성 적도 반지름 단위. a 는 수직으로 본 불투명도(0.98 에서 자름: 광학 깊이가 무한대가 되지 않게).
-vec4 scRing(float r) {
-  float u = (r - ${f(RING_KM[0] / REQ)}) / ${f((RING_KM[1] - RING_KM[0]) / REQ)};
+// 화소가 띠보다 넓어지면 덮는 몫만 남긴다. 거리와 폭은 km (reference/README.md 2번).
+float scBand(float r, float center, float width, float px) {
+  return clamp((0.5 * (width + px) - abs(r - center)) / px, 0.0, min(1.0, width / px));
+}
+vec4 scRing(float r, float px) {
+  // 지도에서 엔케 간극의 중심은 약 133,520 km. 그 둘레만 옮긴다.
+  float at = r + 110.0 * (1.0 - smoothstep(250.0, 1800.0, abs(r - 133410.0)));
+  float u = (at - ${f(RING_KM[0])}) / ${f(RING_KM[1] - RING_KM[0])};
   vec4 c = texture2D(uScRing, vec2(u, 0.5));
-  c.a = min(c.a, 0.98) * step(0.0, u) * step(u, 1.0) * uScRings;
-  c.rgb *= 2.2; // 지도의 색은 검은 바탕에 겹쳐 그리는 용도라 어둡다. B 고리가 본체와 비슷한 밝기가 되게 한다.
+  float b = scBand(r, 104741.0, 25532.0, px), a = scBand(r, 129560.0, 14440.0, px);
+  float division = scBand(r, 119923.5, 4833.0, px);
+  // 지도에는 B 고리의 색조만 남아 있다. C와 카시니 간극은 옅게, B는 모래색과 상아색, A는 회백색으로.
+  vec3 tint = mix(vec3(0.98, 0.98, 1.06), vec3(0.95, 1.06, 1.24), a);
+  tint = mix(tint, mix(vec3(1.18, 0.98, 0.78), vec3(1.04, 1.07, 1.07), smoothstep(0.12, 0.31, c.r)), b);
+  c.rgb *= 2.25 * tint;
+  c.a *= 0.44 + 0.58 * b + 0.37 * a - 0.19 * division;
+  c.a *= 1.0 - scBand(r, 133410.0, 325.0, px) - scBand(r, 136530.0, 35.0, px);
+  // A 고리 바깥의 흐릿한 지도 대신 F 고리의 가는 중심과 양옆 먼지 띠를 따로 표본화한다.
+  float dust = scBand(r, 139826.0, 90.0, px) * 0.45 + scBand(r, 139826.0, 550.0, px) * 0.036;
+  c.a *= 1.0 - smoothstep(136780.0, 136780.0 + min(px, 500.0), r);
+  c.rgb = mix(c.rgb, vec3(0.32, 0.31, 0.29), dust / max(c.a + dust, 1e-5));
+  c.a = clamp(c.a + dust, 0.0, 0.98) * step(0.0, u) * step(u, 1.0) * uScRings;
   return c;
 }
 `
@@ -171,9 +188,13 @@ export function patchSaturn(material, u) {
     .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       {
         // 태양이 고리면 가까이 있으면 그림자가 화소보다 가늘어지므로 화소 안에서 네 번 재어 평균한다
-        float sy = abs(uScSun.y) < 1e-4 ? 1e-4 : uScSun.y, w = fwidth(vScPos.y), shade = 0.0;
+        float sy = abs(uScSun.y) < 1e-4 ? 1e-4 : uScSun.y, shade = 0.0;
+        float w = fwidth(vScPos.y) + 0.00095 * abs(vScPos.y / sy);
+        float px = max(fwidth(length(vScPos.xz - vScPos.y / sy * uScSun.xz)) * ${f(REQ)}, 1.0);
         for (int i = 0; i < 4; i++) {
-          float t = -(vScPos.y + (float(i) - 1.5) * 0.25 * w) / sy, a = scRing(length(vScPos.xz + t * uScSun.xz)).a;
+          float t = -(vScPos.y + (float(i) - 1.5) * 0.25 * w) / sy;
+          float r = length(vScPos.xz + t * uScSun.xz) * ${f(REQ)};
+          float a = scRing(r, px).a;
           shade += t > 0.0 ? 0.25 * pow(1.0 - a, 1.0 / max(abs(sy), 0.01)) : 0.25;
         }
         reflectedLight.directDiffuse *= mix(shade, 1.0, uScEven);
@@ -206,16 +227,32 @@ const FRAGMENT_TAIL = /* glsl */`
 }`
 
 export function createRing(u) {
-  const geometry = new THREE.RingGeometry(RING_KM[0] / REQ, RING_KM[1] / REQ, 256, 1).rotateX(-Math.PI / 2)
+  const geometry = new THREE.RingGeometry(RING_KM[0] / REQ, RING_KM[1] / REQ, 512, 1).rotateX(-Math.PI / 2)
+  const uniforms = {
+    uScSun: u.sun, uScEven: u.even, uScRing: u.ring, uScRings: u.rings,
+    uScEye: { value: new THREE.Vector3() }, uScDrift: { value: new THREE.Vector3() },
+  }
+  const shadow = /* glsl */`
+// 본체 그림자: 극축을 늘려 타원체를 구로 만든다. 태양의 겉보기 반지름만큼 반그림자가 생긴다.
+float scShadow(vec3 pos, float px) {
+  vec3 k = vec3(1.0, ${f(REQ / RPOL)}, 1.0), p = pos * k, s = uScSun * k;
+  float b = dot(p, s) / dot(s, s), d = length(p - s * b), w = px + 0.00048 * abs(b);
+  return b < 0.0 ? smoothstep(1.0 - w, 1.0 + w, d) : 1.0;
+}
+`
   const ring = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
-    uniforms: { uScSun: u.sun, uScEven: u.even, uScRing: u.ring, uScRings: u.rings },
+    uniforms,
     side: THREE.DoubleSide, transparent: true, depthWrite: false,
     vertexShader: VERTEX,
-    fragmentShader: FRAGMENT_HEAD + RING_GLSL + /* glsl */`
+    fragmentShader: FRAGMENT_HEAD + RING_GLSL + shadow + ICE_GLSL + /* glsl */`
+uniform vec3 uScEye;
 void main() {
-  vec4 c = scRing(length(vScPos.xz));
+  float r = length(vScPos.xz) * ${f(REQ)}, px = max(fwidth(r), 1.0);
+  vec4 c = scRing(r, px);
+  c.rgb *= scIce(vScPos.xz * ${f(REQ)}, r);
   float tau = -log(1.0 - c.a);
-  float mu = dot(normalize(vScNormal), normalize(vScView)), mu0 = uScSun.y;
+  vec3 view = normalize(uScEye - vScPos);
+  float mu = view.y, mu0 = uScSun.y;
   bool lit = mu * mu0 > 0.0;
   mu = max(abs(mu), 0.01); mu0 = max(abs(mu0), 1e-3);
   float opacity = 1.0 - exp(-tau / mu);
@@ -223,16 +260,20 @@ void main() {
   float scatter = lit ? mu0 / (mu0 + mu) * (1.0 - exp(-tau * (1.0 / mu + 1.0 / mu0)))
     : abs(mu - mu0) < 1e-3 ? tau / mu * exp(-tau / mu)
     : mu0 / (mu0 - mu) * (exp(-tau / mu0) - exp(-tau / mu));
-  // 본체 그림자: y 를 극 반지름 비로 나누면 타원체가 단위 구가 된다.
-  vec3 k = vec3(1.0, ${f(REQ / RPOL)}, 1.0), p = vScPos * k, s = uScSun * k;
-  float b = dot(p, s) / dot(s, s), d = length(p - s * b), w = max(fwidth(d), 1e-3);
-  float shade = b < 0.0 ? smoothstep(1.0 - w, 1.0 + w, d) : 1.0;
-  float light = mix(min(2.0 * scatter / max(opacity, 1e-4), 1.4) * shade + 0.01, 1.0, uScEven);
-  gl_FragColor = vec4(c.rgb * light, opacity);
+  // 큰 얼음은 태양 쪽으로, 가는 먼지는 역광에서 밝다. 특히 F 고리에 먼지가 많다.
+  float phase = clamp(dot(view, uScSun), -1.0, 1.0), forward = pow(0.5 - 0.5 * phase, 6.0);
+  float dust = smoothstep(137000.0, 139000.0, r);
+  float gain = 0.78 + 0.34 * max(phase, 0.0) + forward * (0.35 + 1.2 * (1.0 - c.a) + 5.0 * dust);
+  float shade = scShadow(vScPos, 0.6 * length(fwidth(vScPos)));
+  float direct = min(2.0 * scatter / max(opacity, 1e-4), 1.45) * gain * shade;
+  // 고리에서 보이는 토성의 낮 면이 반사한 빛. 본체가 차지하는 입체각에 비례하는 근사.
+  float day = 0.5 + 0.5 * dot(normalize(vScPos), uScSun);
+  vec3 bounce = vec3(1.0, 0.82, 0.58) * (0.012 + 0.29 * day * day / dot(vScPos, vScPos));
+  gl_FragColor = vec4(c.rgb * mix(vec3(direct) + bounce, vec3(1.0), uScEven), opacity);
 ` + FRAGMENT_TAIL,
   }))
   ring.renderOrder = 1
-  return ring
+  return { mesh: ring, update: createRingIce(ring, uniforms, RING_GLSL + shadow) }
 }
 
 const SHELL = 1.045

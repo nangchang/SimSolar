@@ -140,8 +140,10 @@ export function createScene({ canvas, state, onPick, early }) {
 
   const saturn = bodies.get('saturn'), ringMap = { value: null }
   slot('saturn', 'ring', [0, 0, 0, 0], t => { ringMap.value = t }, { srgb: true })
-  patchSaturn(saturn.mesh.material, { sun: item.saturn.sun, even, ring: ringMap, rings })
-  saturn.spin.add(createRing({ sun: item.saturn.sun, even, ring: ringMap, rings }))
+  const ringUniforms = { sun: item.saturn.sun, even, ring: ringMap, rings }
+  patchSaturn(saturn.mesh.material, ringUniforms)
+  const ring = createRing(ringUniforms)
+  saturn.spin.add(ring.mesh)
   for (const it of solid) if (it.id !== 'sun' && it.b.kind !== 'comet') it.look = createLook(it.id, bodies.get(it.id).mesh.material)
 
   // ---- 배경: 카메라를 따라다니는 안쪽 면. z 를 뒤집으면 uv 가 DESIGN.md 의 별 지도 식과 같아진다. ----
@@ -351,7 +353,9 @@ export function createScene({ canvas, state, onPick, early }) {
     if (controls.enabled) orbit(resize)
     else roam(resize)
     const gap = Math.min(...items.filter(i => i.here).map(i => camera.position.distanceTo(i.group.position) - i.r))
-    camera.near = Math.max(1e-3, gap * 0.02)
+    // 고리 사이에서는 본체까지의 거리로 절단면을 잡으면 눈앞의 얼음이 잘린다.
+    camera.near = item.saturn.here && camera.position.distanceTo(saturn.group.position) < 2.7 * item.saturn.r
+      ? item.saturn.r * 1e-6 : Math.max(1e-3, gap * 0.02)
     camera.far = camera.position.length() + Math.hypot(...item[focus].pos) + edge
     ;[midX, midY] = aim(camera, state.room, width, height)
     camera.updateMatrixWorld()
@@ -693,6 +697,7 @@ export function createScene({ canvas, state, onPick, early }) {
     stars.scale.setScalar(camera.far / 2)
 
     drawMarks(largest)
+    if (item.saturn.here && saturn.spin.visible) ring.update(camera, ms / 1000, height * ratio, state.playing ? Math.abs(state.rate) : 0)
     for (const it of comets) if (it.here) it.tail.face(it.screen.world * height / 2 / TAN, it.screen.world)
     for (const it of items) if (it.shade && it.spin.visible) drawShade(it, ms)
     for (const it of items) if (it.line?.visible) drawOrbit(it, ms, opts)

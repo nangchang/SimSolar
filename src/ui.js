@@ -536,7 +536,7 @@ export function createUI({ root, state, actions }) {
     el.age.textContent = text.whenText(t)
     el.local.textContent = text.momentText(t)
     el.ages.setAttribute('aria-valuetext', `${text.whenText(t)}, ${el.local.textContent}, ${parts[k].name}`)
-    el.paceText.textContent = `${state.pace}${L('배', '×')} · ${text.flowText(t, state.pace)}`
+    el.paceText.textContent = `${state.pace}${L('배', '×')} · ${text.flowText(t, state.pace * actions.eventSpeed())}`
     const id = state.focusId
     const then = !era.exists(id, t) || era === PAST && t < bornAt(id) ? '' : rowsHtml([...text.factsAt(id, t, id !== 'sun' && id !== 'theia' && orbitOf(id, ms)), ...timesText(sizeTimes) ? [[L('화면 속 크기', 'Size on screen'), timesText(sizeTimes)]] : []])
     if (then !== shownThen) el.then.innerHTML = shownThen = then

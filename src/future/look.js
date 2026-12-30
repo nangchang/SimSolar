@@ -17,7 +17,13 @@ const LOOKS = {
   ceres: BARED('#3a3633', '#55504b', TIP - 14), pluto: BARED('#4a3a30', '#7a6350', TIP - 3), charon: BARED('#45413c', '#67615a', TIP - 3),
   haumea: BARED('#4a4540', '#6e675f', TIP - 3), makemake: BARED('#4d372c', '#76584a', TIP - 3), eris: BARED('#4a4744', '#6d6964', TIP - 1.5),
 }
-export const faceAt = (id, t) => LOOKS[id] ? at(LOOKS[id], t, secondsAt) : null
+export function faceAt(id, t) {
+  if (!LOOKS[id]) return null
+  const face = at(LOOKS[id], t, secondsAt)
+  if (id === 'earth' && t > DRY && t < DRY + 1500)
+    return { ...face, steam: smooth(t, DRY, DRY + 400) * (1 - smooth(t, DRY + 500, DRY + 1500)), seconds: secondsAt(t) }
+  return face
+}
 // clouds, air: 지구의 구름과 대기, rings: 토성의 고리, lights: 지구의 불빛. 불빛은 앞날을 알 수 없어 곧 지운다
 const EXTRAS = [{ t: 0, clouds: 1, air: 1, rings: 1, lights: 1 }, { t: 15, lights: 0 }, { t: 60 }, { t: 290, rings: 0 }, { t: DRY + 100 }, { t: DRY + 500, clouds: 1.6 }, { t: DRY + 1500, clouds: .25 }, { t: SPENT }, { t: 7540, clouds: 0 }, { t: TIP - 5, air: 0 }]
   .reduce((out, r) => [...out, { ...out.at(-1), ...r }], [])
@@ -25,7 +31,7 @@ export const extrasAt = t => at(EXTRAS, t, secondsAt)
 const smooth = THREE.MathUtils.smoothstep
 // 태양: tint 빛깔에 밝기를 곱한 것(3000 K 부터 눈에 띄게 어두워지고 600 K 아래에서는 보이는 빛이 없다), giant 큰 대류 무늬의 정도, bare 흑점과 쌀알무늬가 사라진 정도, boil 대류가 끓는 자리
 export function sunFace(t) {
-  const { R, T } = sunAhead(t), shine = .012 + .988 * smooth(T, 600, 3000 - 900 * smooth(R, 1, 20))
+  const { R, T } = sunAhead(t), shine = .0002 + .0118 * smooth(T, 5, 600) + .988 * smooth(T, 600, 3000 - 900 * smooth(R, 1, 20))
   const tint = tintOf(Math.max(T, 1100)).multiplyScalar(shine), bare = 1 - smooth(R, .05, .8)
   tint.g *= 1 + .2 * bare; tint.b *= 1 + 1.35 * bare // src/sun.js 의 바탕색은 노랗게 그린 태양이다. 드러난 핵은 그 노란빛을 걷어 온도의 색대로 보인다
   return { tint, giant: smooth(Math.log(Math.max(R, 1)), Math.log(3), Math.log(40)), bare, boil: .35 * secondsAt(t), shine }

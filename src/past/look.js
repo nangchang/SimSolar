@@ -41,6 +41,8 @@ const GLSL = /* glsl */`
 uniform vec4 uOld;    // 덮는 정도, 뜨거움(oldLava), 거대 행성이면 1, 얼음이 덮은 넓이
 uniform vec4 uOldSea; // 바다의 색과 넓이
 uniform vec3 uOldA, uOldB;
+uniform vec4 uClimate; // 달의 용암 또는 원시 목성의 가스, 화성의 물, 수증기, 재생 초
+vec3 oldGlow = vec3(0.0);
 varying vec3 vOldPos;
 ${ROCK}
 float oldSea = 0.0, oldBig = 0.5, oldFine = 0.5;
@@ -66,10 +68,42 @@ if (uOld.x + uOld.y > 0.0) {
     #else // 다섯째 행성에는 사진이 없다
       face = uOldA * (0.8 + 0.4 * oldNoise(vec3(p.y * 9.0, 3.0, 7.0)));
     #endif
+    if (uClimate.x > 0.0) {
+      // 자라는 원시 목성의 불규칙한 기체 무늬가 서서히 띠로 정돈된다.
+      float swirl = oldFbm(p * vec3(3.0, 10.0, 3.0) + n + uClimate.w * 0.08);
+      face = mix(face, vec3(0.46, 0.22, 0.105) * (0.4 + 1.2 * swirl), uClimate.x);
+      oldGlow = vec3(0.42, 0.105, 0.02) * uClimate.x * smoothstep(0.39, 0.84, swirl);
+    }
   } else {
     face = oldFace(uOldA, uOldB, n, fine);
-    if (uOldSea.a > 0.0) { float h = mix(0.3, 0.72, uOldSea.a); oldSea = (1.0 - smoothstep(h - 0.012, h + 0.012, n)) * min(1.0, uOldSea.a * 10.0); face = mix(face, uOldSea.rgb, oldSea); }
-    float ice = smoothstep(1.02 - uOld.w * 1.1, 1.08 - uOld.w * 1.1, abs(p.y) + 0.12 * (fine - 0.5));
+    if (uClimate.x > 0.0) {
+      // 어두운 현무암 평원 쪽으로 흘러든다. 굳은 껍질 사이의 가는 균열이 마지막까지 빛난다.
+      float basin = 1.0 - smoothstep(0.085, 0.19, diffuseColor.g);
+      float flow = oldFbm(p * 5.0 + 1.6 * fine);
+      float age = uClimate.x * 1.55 - (0.7 * flow + 0.3 * n + 0.25 * (1.0 - basin));
+      float hot = smoothstep(0.0, 0.055, age) * (1.0 - smoothstep(0.1, 0.42, age));
+      float fissure = 1.0 - smoothstep(0.004, 0.03, abs(fine + 0.25 * flow - 0.615));
+      oldGlow = vec3(1.6, 0.19 + 0.32 * fissure, 0.014) * hot * (0.12 + 0.88 * basin)
+        * (fissure + 1.0 - smoothstep(0.055, 0.23, age + 0.3 * (fine - 0.5)));
+      face *= 1.0 - 0.6 * basin * smoothstep(0.0, 0.12, age);
+    }
+    if (uOldSea.a > 0.0 || uClimate.y > 0.0) {
+      float h = mix(0.3, 0.72, uOldSea.a), floorH = n + 0.105 * (fine - 0.5);
+      oldSea = (1.0 - smoothstep(h - 0.009, h + 0.009, floorH)) * min(1.0, uOldSea.a * 10.0);
+      if (uClimate.y > 0.0) {
+        float channel = (1.0 - smoothstep(0.0, 0.014, abs(oldFbm(p * 3.8 + fine * 0.4) - 0.45))) * (1.0 - smoothstep(0.43, 0.57, n));
+        float bed = max(channel, 1.0 - smoothstep(0.43, 0.46, floorH));
+        face = mix(face, vec3(0.38, 0.17, 0.067) * (fine + 0.55), uClimate.y);
+        face *= 1.0 - 0.48 * bed * uClimate.y;
+        oldSea = max(oldSea, channel * smoothstep(0.06, 0.32, uOldSea.a) * uClimate.y);
+      }
+      face = mix(face, uOldSea.rgb * (0.64 + 0.8 * fine) + vec3(0.014, 0.08, 0.11) * smoothstep(h - 0.045, h, floorH), oldSea);
+    }
+    if (uClimate.z > 0.0) {
+      float storm = oldFbm(p * 5.0 + vec3(fine, 0.0, uClimate.w * 0.19));
+      face = mix(face, vec3(0.96, 0.92, 0.83), uClimate.z * smoothstep(0.24, 0.78, storm));
+    }
+    float ice = smoothstep(1.02 - uOld.w * 1.26, 1.08 - uOld.w * 1.26, abs(p.y) + 0.23 * (fine - 0.5) + 0.11 * (n - 0.5));
     face = mix(face, vec3(0.78, 0.83, 0.88) * (0.8 + 0.4 * fine), uOld.w > 0.0 ? ice : 0.0);
     oldSea *= 1.0 - ice * step(1e-3, uOld.w);
   }
@@ -78,7 +112,7 @@ if (uOld.x + uOld.y > 0.0) {
       .replace('#include <lights_physical_fragment>', /* glsl */`
 if (uOld.x + uOld.y > 0.0) {
   normal = normalize(mix(normal, nonPerturbedNormal, uOld.x));
-  totalEmissiveRadiance = totalEmissiveRadiance * (1.0 - max(uOld.x, min(uOld.y, 1.0))) + oldLava(uOld.y, oldBig, oldFine, max(dot(normal, normalize(vViewPosition)), 0.0));
+  totalEmissiveRadiance = totalEmissiveRadiance * (1.0 - max(uOld.x, min(uOld.y, 1.0))) + oldGlow + oldLava(uOld.y, oldBig, oldFine, max(dot(normal, normalize(vViewPosition)), 0.0));
 }
 #include <lights_physical_fragment>`)
       .replace('roughnessFactor = 0.42;', 'roughnessFactor = 0.42; scOcean = mix(scOcean, oldSea * (1.0 - uScEven), uOld.x);') // 지구: 반사하는 바다도 그때의 것으로
@@ -127,7 +161,15 @@ export function at(rows, t, clock = secondsAt) { // clock: 그 시대의 재생 
   for (const key in p) out[key] = p[key].isColor ? p[key].clone().lerp(q[key], u) : p[key] + (q[key] - p[key]) * u
   return out
 }
-export const faceAt = (id, t) => at(LOOKS[id], t)
+export function faceAt(id, t) {
+  const face = at(LOOKS[id], t)
+  if (id === 'jupiter' && t < 4) return { ...face, gas: 1 - THREE.MathUtils.smoothstep(t, .7, 4), seconds: secondsAt(t) }
+  if (id === 'moon' && t > 767 && t < 1267) return { ...face, lava: 1 - face.cover }
+  if (id === 'mars' && t > 350 && t < 1567) return { ...face, dust: THREE.MathUtils.smoothstep(t, 350, 480) }
+  if (id === 'earth' && t > IMPACT + 1 && t < IMPACT + 8)
+    return { ...face, steam: THREE.MathUtils.smoothstep(t, IMPACT + 1, IMPACT + 2) * (1 - face.sea / 1.2), seconds: secondsAt(t) }
+  return face
+}
 export const extrasAt = t => t === null ? EXTRAS.at(-1) : at(EXTRAS, t)
 // 태양의 빛깔: 지금에 대한 비
 const white = blackbody(5772, new THREE.Color())
@@ -138,12 +180,13 @@ export function tintOf(T) {
 export const sunAtT = t => ({ tint: t === null ? new THREE.Color(1, 1, 1) : tintOf(sunAt(t).T) })
 // 천체의 재질에 조각을 붙이고, 그때의 모습(표의 한 줄. 지금 그대로면 null)을 넣는 함수를 돌려준다
 export function createLook(id, material) {
-  const u = { uOld: { value: new THREE.Vector4() }, uOldSea: { value: new THREE.Vector4() }, uOldA: { value: new THREE.Color(1, 1, 1) }, uOldB: { value: new THREE.Color() } }
+  const u = { uClimate: { value: new THREE.Vector4() }, uOld: { value: new THREE.Vector4() }, uOldSea: { value: new THREE.Vector4() }, uOldA: { value: new THREE.Color(1, 1, 1) }, uOldB: { value: new THREE.Color() } }
   const giant = ['jupiter', 'saturn', 'neptune', 'lost'].includes(id) ? 1 : 0
   patchOld(material, u)
   return face => {
     if (!face) return u.uOld.value.set(0, 0, 0, 0)
     const { cover, heat, ice, sea, a, b, water } = face
+    u.uClimate.value.set(face.lava ?? face.gas ?? 0, face.dust ?? 0, face.steam ?? 0, face.seconds ?? 0)
     u.uOld.value.set(cover, heat, giant, ice)
     u.uOldA.value.copy(a); u.uOldB.value.copy(b)
     u.uOldSea.value.set(water.r, water.g, water.b, sea)

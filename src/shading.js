@@ -28,6 +28,7 @@ export function patchSky(material) {
 
 const RING_GLSL = /* glsl */`
 uniform sampler2D uScRing;
+uniform float uScFormation; // 갓 생긴 고리는 B 고리 주변에서 양쪽으로 퍼진다
 uniform float uScRings; // 고리가 있는 정도. 옛 시대에만 1보다 작다
 // 화소가 띠보다 넓어지면 덮는 몫만 남긴다. 거리와 폭은 km (reference/README.md 2번).
 float scBand(float r, float center, float width, float px) {
@@ -51,6 +52,10 @@ vec4 scRing(float r, float px) {
   c.a *= 1.0 - smoothstep(136780.0, 136780.0 + min(px, 500.0), r);
   c.rgb = mix(c.rgb, vec3(0.32, 0.31, 0.29), dust / max(c.a + dust, 1e-5));
   c.a = clamp(c.a + dust, 0.0, 0.98) * step(0.0, u) * step(u, 1.0) * uScRings;
+  if (uScFormation < 1.0) {
+    float spread = abs(r - 104500.0) / 41000.0;
+    c.a *= smoothstep(0.48 * spread, 0.48 * spread + 0.45, uScFormation);
+  }
   return c;
 }
 `
@@ -184,7 +189,7 @@ export function patchClouds(material) {
 
 // 고리가 본체에 드리우는 그림자. 직사광에만 곱한다.
 export function patchSaturn(material, u) {
-  patchLocal(material, 'scene-saturn', { uScSun: u.sun, uScEven: u.even, uScRing: u.ring, uScRings: u.rings }, RING_GLSL, fs => fs
+  patchLocal(material, 'scene-saturn', { uScSun: u.sun, uScEven: u.even, uScRing: u.ring, uScRings: u.rings, uScFormation: u.formation }, RING_GLSL, fs => fs
     .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       {
         // 태양이 고리면 가까이 있으면 그림자가 화소보다 가늘어지므로 화소 안에서 네 번 재어 평균한다
@@ -229,7 +234,7 @@ const FRAGMENT_TAIL = /* glsl */`
 export function createRing(u) {
   const geometry = new THREE.RingGeometry(RING_KM[0] / REQ, RING_KM[1] / REQ, 512, 1).rotateX(-Math.PI / 2)
   const uniforms = {
-    uScSun: u.sun, uScEven: u.even, uScRing: u.ring, uScRings: u.rings,
+    uScSun: u.sun, uScEven: u.even, uScRing: u.ring, uScRings: u.rings, uScFormation: u.formation ?? { value: 1 },
     uScEye: { value: new THREE.Vector3() }, uScDrift: { value: new THREE.Vector3() },
   }
   const shadow = /* glsl */`

@@ -14,7 +14,8 @@ export const isAhead = ms => ms > MAX_MS
 // 장마다 흐르는 빠르기가 다르다. bend 는 timeline.js 에 있다(음수면 뒤로 갈수록 느리다). 이름이 없는 것은 앞 장에 이어진다.
 export const line = createTimeline([
   { id: 'warm', name: L('밝아지는 태양', 'The brightening Sun'), from: 0, to: DRY, seconds: 20, bend: 1.5 },
-  { id: 'dry', name: L('바다를 잃은 지구', 'Earth without oceans'), from: DRY, to: SPENT, seconds: 16, bend: 1.5 },
+  { id: 'dry', name: L('바다를 잃은 지구', 'Earth without oceans'), from: DRY, to: DRY + 1300, seconds: 11 },
+  { id: 'dry', from: DRY + 1300, to: SPENT, seconds: 5 },
   { id: 'swell', name: L('부푸는 태양', 'The swelling Sun'), from: SPENT, to: 7540, seconds: 16, bend: -3 },
   { id: 'giant', name: L('적색거성', 'Red giant'), from: 7540, to: TIP - 5, seconds: 8, bend: -2 },
   { id: 'giant', from: TIP - 5, to: TIP, seconds: 22, bend: -1.5 },

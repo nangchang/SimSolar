@@ -7,6 +7,8 @@ import { beside, carry, clearLift, dodge, flightAt, gaze, hidden, turnTo, unwrap
 import { createBodyGeometry } from './geo.js'
 import { addKeys } from './keys.js'
 import { centerOf, createAim } from './menu.js'
+import { cassiniParts, createEventDust } from './eventDust.js'
+import { eventShot } from './eventShot.js'
 import { eraOf } from './era.js'
 import { extrasAt as extrasAhead, faceAt as faceAhead, lightAt, starsAt, sunFace } from './future/look.js'
 import { createStage as createStageAhead } from './future/stage.js'
@@ -121,6 +123,7 @@ export function createScene({ canvas, state, onPick, early }) {
   }
   const item = Object.fromEntries(items.map(i => [i.id, i]))
 
+  const dust = createEventDust(item)
   const earth = bodies.get('earth'), earthMaterial = earth.mesh.material
   slot('earth', 'earth_spec', [0, 0, 0, 255], t => { earthMaterial.roughnessMap = t }, { gray: true })
   slot('earth', 'earth_night', [0, 0, 0, 255], t => { earthMaterial.emissiveMap = t }, { srgb: true })
@@ -140,7 +143,7 @@ export function createScene({ canvas, state, onPick, early }) {
 
   const saturn = bodies.get('saturn'), ringMap = { value: null }
   slot('saturn', 'ring', [0, 0, 0, 0], t => { ringMap.value = t }, { srgb: true })
-  const ringUniforms = { sun: item.saturn.sun, even, ring: ringMap, rings }
+  const ringUniforms = { sun: item.saturn.sun, even, ring: ringMap, rings, formation: { value: 1 } }
   patchSaturn(saturn.mesh.material, ringUniforms)
   const ring = createRing(ringUniforms)
   saturn.spin.add(ring.mesh)
@@ -238,10 +241,11 @@ export function createScene({ canvas, state, onPick, early }) {
   }
 
   // ---- 탐사선의 궤적선: 초점을 둔 것만. 꼭짓점이 초점(원점)에서 뺀 값이라 장면에 바로 놓는다. ----
+  const enteringSaturn = (id, ms) => id === 'cassini' && ms >= BODY.cassini.events.at(-1).ms
   const trailOf = createTrail()
   let trail = null, traced = null // traced: 궤적선에 든 탐사선과 시각과 배율
   function drawTrail(it, ms, opts) {
-    const key = state.showOrbits && it.b.kind === 'probe' && [it.id, ms, opts.sizeScale, opts.distPower].join()
+    const key = state.showOrbits && !enteringSaturn(it.id, ms) && it.b.kind === 'probe' && [it.id, ms, opts.sizeScale, opts.distPower].join()
     if (key && key === traced) return
     const t = key ? trailOf(it.id, ms, opts) : null
     traced = t && key
@@ -281,6 +285,11 @@ export function createScene({ canvas, state, onPick, early }) {
   const changed = new Set(['sizeScale'])
   state.subscribe(keys => { for (const k of keys) changed.add(k) })
 
+  let directed = null, eventEye = null
+  const direct = (event, era) => { directed = eventShot(event, era) }
+  const release = () => { directed = null }
+  controls.addEventListener('start', release)
+  canvas.addEventListener('keydown', e => { if (e.key.startsWith('Arrow') || ['+', '=', '-'].includes(e.key)) release() })
   const narrow = () => Math.min(1, width / height)
   const others = it => solid.filter(o => o !== it && o.here).map(o => {
     const c = o.group.position.clone(), [eq, pole] = o.b.radiusKm, sin = UP.clone().applyQuaternion(o.spin.quaternion).dot(c) / c.length()
@@ -391,8 +400,9 @@ export function createScene({ canvas, state, onPick, early }) {
 
     const probe = it.b.kind === 'probe'
     controls.minDistance = it.r * (probe ? 0.5 : 1.15) // 탐사선은 붐이 길어 본체가 작다
-    controls.maxDistance = reach(it)
+    controls.maxDistance = Math.max(reach(it), eventEye?.length() ?? 0)
     controls.rotateSpeed = probe ? 1 : Math.min(1, 0.7 * (rig.position.length() / it.r - 1)) // 표면에 가까울수록 천천히
+    if (eventEye) rig.position.copy(eventEye)
     controls.update()
     const walls = others(it).map(o => ({ ...o, c: o.c.applyQuaternion(toFrame) })), eye = rig.position.clone()
     if (!dodge(rig.position, walls).equals(eye)) {
@@ -424,6 +434,10 @@ export function createScene({ canvas, state, onPick, early }) {
       const turn = new THREE.Quaternion().setFromUnitVectors(path.normalize(), camera.position.clone().normalize())
       const leave = fly.id === it.id ? carry(quat, new THREE.Vector3().setFromSpherical(from), path).premultiply(turn) : quat
       camera.quaternion.copy(turnTo(leave, gaze(path).premultiply(turn), Math.min(1, 2 * s), fly.rel))
+    }
+    if (directed?.aim) {
+      const look = gaze(camera.position.clone().sub(directed.aim))
+      camera.quaternion.slerp(look, fly ? smooth((now - fly.t0) / FLY_MS, .5, 1) : 1)
     }
     camera.position.applyQuaternion(frame)
     camera.quaternion.premultiply(frame)
@@ -461,8 +475,46 @@ export function createScene({ canvas, state, onPick, early }) {
         && (s === front || !(Math.hypot(s.x - front.x, s.y - front.y) < 0.6 * front.r))
     }
   }
+  let escape, beacon
+  const trailSeconds = 5, samples = 16, tail = trailSeconds * samples
+  function drawEscape(opts) {
+    if (escape) escape.visible = beacon.visible = false
+    if (!directed?.target || directed.sink || !state.showOrbits) return
+    const { s, end, point } = directed
+    const n = Math.ceil((trailSeconds + (directed.event.lead ?? 1)) * samples)
+    if (!escape) {
+      escape = createLine(tail + 2, scene)
+      beacon = new THREE.Sprite(glow.material.clone())
+      beacon.material.color.set('#ffc680')
+      scene.add(beacon)
+    }
+    const { position, color } = escape.geometry.attributes
+    // 이미 지나온 길은 고정된다. 같은 막대 눈금을 다시 계산하지 않는다.
+    const key = [directed.target, opts.distPower].join()
+    if (escape.userData.key !== key) {
+      escape.userData.key = key
+      escape.userData.points = Array.from({ length: n + 1 }, (_, i) => point((i - n) / samples, opts))
+    }
+    const last = Math.max(tail, n + Math.floor(Math.min(s, 0) * samples)), at = point(s, opts)
+    for (let i = 0; i <= tail; i++) {
+      const p = escape.userData.points[last - tail + i]
+      position.setXYZ(i, p.x, p.y, p.z)
+      color.setXYZW(i, 1, .65, .23, (i / tail) ** 2)
+    }
+    position.setXYZ(tail + 1, at.x, at.y, at.z)
+    color.setXYZW(tail + 1, 1, .65, .23, 1)
+    position.needsUpdate = color.needsUpdate = escape.visible = true
+    escape.material.opacity = 1 - smooth(s, 0, end)
+    const body = item[directed.target]
+    beacon.visible = body.here && s < 0
+    if (!beacon.visible) return
+    beacon.position.copy(at)
+    beacon.scale.setScalar(32 * body.screen.world)
+    beacon.material.opacity = body.fade * (1 - smooth(body.screen.r, 2, 9))
+  }
   function drawMarks(largest) {
     const close = smooth(largest, 0.07, 0.22)
+    const entering = enteringSaturn(focus, drawnMs)
     items.forEach((it, i) => {
       // 점이 제 천체의 밤 쪽에 가려 구멍이 나지 않게 반지름만큼 카메라 쪽으로 당긴다
       v.copy(camera.position).sub(it.group.position)
@@ -470,11 +522,14 @@ export function createScene({ canvas, state, onPick, early }) {
       // 모형을 아직 못 받은 탐사선은 가까이에서도 점이다
       dotColor.array[4 * i + 3] = it.screen.own * (it.spin.children.length ? 1 - smooth(it.screen.r, 1.5, 2.5) : 1) * (1 - (it.tail?.act ?? 0)) // 빛나는 코마 위에는 찍지 않는다
       it.spin.visible = (it.id !== 'sun' || it.fade > 0) && it.screen.r > 0.5 // 태양은 생기기 전에도 자리가 있다
+      const related = (!directed && !entering) || it.id === focus || it.id === directed?.target ||
+        focus !== 'sun' && it.b.parent === focus && (focus !== 'earth' || it.id === 'theia' || stages.past?.covers)
+      it.quiet = !related
       if (it.line) {
         it.line.visible = state.showOrbits && it.screen.own > 0 && !it.leaving
         // 가까이에서는 제 궤도를 감추고 다른 선도 옅게 해 표면의 결을 가리지 않는다
         const own = smooth(it.screen.r / Math.min(width, height), 0.07, 0.22)
-        it.line.material.opacity = it.screen.own * (1 - Math.max(own, 0.65 * close))
+        it.line.material.opacity = (related ? 1 : .06) * it.screen.own * (1 - Math.max(own, 0.65 * close))
       }
     })
     dotPos.needsUpdate = dotColor.needsUpdate = true
@@ -482,12 +537,17 @@ export function createScene({ canvas, state, onPick, early }) {
     glow.scale.setScalar(Math.max(10 * item.sun.r, 72 * item.sun.screen.world))
     glow.material.opacity = (1 - smooth(item.sun.screen.r, 5, 80)) * item.sun.fade
 
+    if (directed?.event.t < 0) {
+      const newborn = smooth(directed.s, .1, 2.8) * (1 - smooth(directed.s, 4, 11))
+      glow.scale.multiplyScalar(1 + 1.35 * newborn)
+      glow.material.opacity *= 1 + 1.8 * newborn
+    }
     const placed = []
     const rank = it => it.id === focus ? 0 : it.b.kind === 'probe' ? 3 : it.b.kind ? 2 : 1 // 행성과 위성의 이름표가 왜소행성과 탐사선에 밀리지 않게
     for (const it of [...items].sort((a, b) => rank(a) - rank(b) || b.screen.r - a.screen.r)) {
       const s = it.screen, w = it.labelWidth, x = s.x - w / 2, gap = Math.max(s.r, 3) + 4
       const big = it.b.kind === 'probe' && it.spin.children.length ? 0.1 * Math.min(width, height) : 0.3 * height // 모형이 크게 보이는 탐사선의 이름표는 접시나 옆의 점에 겹친다
-      const y = state.showLabels && s.seen && s.away > 50 && s.r < big && x >= 0 && x + w <= width
+      const y = !it.quiet && state.showLabels && s.seen && s.away > 50 && s.r < big && x >= 0 && x + w <= width
         ? [s.y + gap, s.y - gap - 16].find(y => y >= 0 && y + 16 <= height
           && !solid.some(({ screen: o }) => o !== s && o.seen && o.r > 3
             && (o.x - clamp(o.x, x, x + w)) ** 2 + (o.y - clamp(o.y, y, y + 16)) ** 2 < (o.r + 2) ** 2)
@@ -584,7 +644,11 @@ export function createScene({ canvas, state, onPick, early }) {
   function loadModel(id) {
     const it = item[id]
     if (it.b.kind !== 'probe') return Promise.resolve(true)
-    return it.model ??= craft(it.b.model).then(m => { it.spin.add(m); return true },
+    return it.model ??= craft(it.b.model).then(m => {
+      it.spin.add(m)
+      if (id === 'cassini') it.entry = cassiniParts(m)
+      return true
+    },
       e => { console.error('탐사선 모형을 읽지 못했습니다:', e); it.model = null; return false })
   }
 
@@ -617,6 +681,7 @@ export function createScene({ canvas, state, onPick, early }) {
     cloudCover.value = clouds.material.opacity = x.clouds
     air.value = x.air
     rings.value = x.rings
+    ringUniforms.formation.value = past ? x.rings : 1
     earthMaterial.emissiveIntensity = x.lights
     glow.material.color.copy(sunColor).multiply(tint)
   }
@@ -676,6 +741,8 @@ export function createScene({ canvas, state, onPick, early }) {
     }
     // 배율을 바꿔도 보던 천체의 화면 크기를 지킨다. 태양은 멀리서 보면 태양계 전체의 크기를 지킨다.
     // 옛 시대에 자라는 천체는 자란 만큼 카메라도 물러나되, 자라는 것이 보이게 조금 덜 물러난다.
+    if (directed && (era !== directed.era || state.focusId !== directed.event.focus || state.view !== 'free' || !directed.update(t))) release()
+    eventEye = directed?.eye(item[state.focusId], opts, narrow(), systemR)
     moveCamera((rescaled || aged && state.view !== 'roam') && old && ((id, far) => id === 'sun'
       ? keepSunView(far, { r: old.radii.sun / UNIT_KM, system: old.system }, { r: item.sun.r, system: systemR })
       : item[id].tail && far > 100 * old.radii[id] / UNIT_KM ? far // 혜성의 꼬리는 크기 배율과 상관없다
@@ -697,6 +764,8 @@ export function createScene({ canvas, state, onPick, early }) {
     stars.scale.setScalar(camera.far / 2)
 
     drawMarks(largest)
+    drawEscape(opts)
+    dust(era, t, ms, ratio, height * ratio / 2 / TAN)
     if (item.saturn.here && saturn.spin.visible) ring.update(camera, ms / 1000, height * ratio, state.playing ? Math.abs(state.rate) : 0)
     for (const it of comets) if (it.here) it.tail.face(it.screen.world * height / 2 / TAN, it.screen.world)
     for (const it of items) if (it.shade && it.spin.visible) drawShade(it, ms)
@@ -709,6 +778,7 @@ export function createScene({ canvas, state, onPick, early }) {
 
   // 천체로 간다. dir(화면 좌표의 방향)과 radii(중심까지의 거리, 반지름의 배수)를 주면 그쪽에서 본다. onBody: dir 가 천체 고정 좌표다. 돌려주는 것은 loadModel 의 결과다.
   function lookAt(id, dir, radii, onBody) {
+    release()
     asked = dir ? it => dir.clone().setLength(it.r * radii / narrow()).applyQuaternion(onBody ? it.spin.quaternion : IDENTITY) : frameBody
     state.set({ focusId: id, view: state.view === 'roam' ? 'free' : state.view })
     return loadModel(id)
@@ -720,10 +790,12 @@ export function createScene({ canvas, state, onPick, early }) {
   }
   // 태양계 전체가 보이는 자리로 간다.
   function overview() {
+    release()
     asked = frameSystem
     state.set({ focusId: 'sun', view: 'free' }) // 표면 시점이면 태양계가 태양의 자전을 따라 돈다
   }
-  return { renderer, scene, camera, controls, bodies, update, pick, lookAt, shot, overview, loadModel, ready, get impact() { return stages.past?.impact }, get impactReady() { return stages.past?.ready }, get flying() { return !!fly }, get moving() { return pilot.moving }, get anchor() { return anchor } }
+  return { direct, get event() { return directed?.event }, get eventSpeed() { return directed?.speed ?? 1 },
+    renderer, scene, camera, controls, bodies, update, pick, lookAt, shot, overview, loadModel, ready, get impact() { return stages.past?.impact }, get impactReady() { return stages.past?.ready }, get flying() { return !!fly }, get moving() { return pilot.moving }, get anchor() { return anchor } }
 }
 
 function radialTexture(stops) {

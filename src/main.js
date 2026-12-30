@@ -8,11 +8,11 @@ import { latLonToVec } from './geo.js'
 import { AHEAD, PAST, eraOf } from './era.js'
 import { END, END_MS } from './future/clock.js'
 import { eatenBy, goneAt } from './future/history.js'
-import { goneText, whenText } from './future/text.js'
+import { EVENTS as futureEvents, goneText, whenText } from './future/text.js'
 import { IMPACT, START_MS, line, myr } from './past/clock.js'
 import { bornAt } from './past/history.js'
 import { IMPACT_FROM } from './past/stage.js'
-import { agoText } from './past/text.js'
+import { EVENTS as pastEvents, agoText } from './past/text.js'
 import { scaledRadii } from './scale.js'
 import { createScene } from './scene.js'
 import { createFlow } from './flow.js'
@@ -53,6 +53,10 @@ try { view = createScene({ canvas: document.getElementById('view'), state, onPic
 const sunBody = view.bodies.get('sun')
 if (!given.focusId) view.overview()
 else if (camAsked) view.lookAt(given.focusId, ...camAsked)
+if (q.has('event')) {
+  const era = eraOf(state.timeMs), event = (era === PAST ? pastEvents : futureEvents).find(e => e.t === Number(q.get('event')) && e.focus === state.focusId)
+  if (era && event) view.direct(event, era)
+}
 const sunFiles = import.meta.env.BASE_URL + 'sun/'
 // 기록은 2MB 라 기다리지 않고 빈 목록으로 시작해, 다 받으면 그 자리를 채운다
 const flares = { active: () => [], next: () => null }
@@ -142,14 +146,15 @@ const actions = {
       return ui?.notify([why, playing && L('재생을 누르면 꼬리가 태양의 반대쪽으로 돌아갑니다.', 'Press play to watch the tail swing around, away from the Sun.')].filter(Boolean).join(' '))
     }
     openScene(id, ms, was => ({ rate: eventRate(was.rate, pace(id, near, ms)), sizeScale: Math.min(was.sizeScale, 100) }), () => visit(id))
-    ui?.notify([why, sizeScale > 100 && L('천체 크기를 100배로 낮췄습니다.', 'Body size was lowered to 100×.'), playing && L('재생을 누르면 천천히 움직입니다.', 'Press play to watch it in slow motion.')].filter(Boolean).join(' '))
+    const entry = id === 'cassini' && ms === BODY.cassini.events.at(-1).ms
+    ui?.notify([why, entry && L('재생하면 대기 진입과 분해 과정을 상상도로 보여 줍니다.', 'Press play for an illustration of atmospheric entry and breakup.'), sizeScale > 100 && L('천체 크기를 100배로 낮췄습니다.', 'Body size was lowered to 100×.'), !entry && playing && L('재생을 누르면 천천히 움직입니다.', 'Press play to watch it in slow motion.')].filter(Boolean).join(' '))
   },
   overview: () => { stopWaiting(); leaveScene('sun'); view.overview() },
   // 지금 장면을 여는 주소 매개변수. 자유 비행의 자세는 주소에 담지 않아서, 같은 자리에서 초점을 바라보는 장면이 된다.
   sceneQuery: () => {
     const { timeMs: ms, focusId: focus, rate, playing, sizeScale: size, distPower: dist } = state, [lon, lat, far] = view.shot()
     const era = eraOf(ms), p = new URLSearchParams({ ...era ? { [era === PAST ? 'past' : 'future']: era.t(ms) } : { t: new Date(ms).toISOString() }, focus, view: state.view === 'surface' ? 'surface' : 'free',
-      cam: [lon.toFixed(2), lat.toFixed(2), +far.toPrecision(5)], rate, ...!playing && { play: 0 }, size, dist, band: state.sunBand })
+      ...view.event && { event: view.event.t }, cam: [lon.toFixed(2), lat.toFixed(2), +far.toPrecision(5)], rate, ...!playing && { play: 0 }, size, dist, band: state.sunBand })
     return `${p}`.replaceAll('%2C', ',').replaceAll('%3A', ':')
   },
   copyLink: async () => {
@@ -168,6 +173,7 @@ const actions = {
     canvas.classList.toggle('pressed', byPointer) // 초점 테두리는 키보드로 켰을 때만(keys.js)
     ui?.notify(L('자유 비행: W·A·S·D로 움직이고, 끌어서 둘러보고, 휠로 빠르기를 바꿉니다.', 'Free flight: move with W, A, S and D, drag to look around, and scroll to change speed.'))
   },
+  eventSpeed: () => view.eventSpeed,
   setTime: ms => { state.timeMs = clamp(ms); seen = NaN },
   scrub: ms => { // 시간 막대를 끈다. 사건 장면을 떠나며 재생을 되살리지 않게 한다.
     if (scene) delete scene.now.playing
@@ -184,14 +190,17 @@ const actions = {
     state.set({ rate: Math.abs(state.rate), playing: true })
   },
   // 옛 시대나 먼 미래의 사건(text.js 의 EVENTS) 무렵으로 가서 앞으로 재생한다
-  farEvent: ({ t, name, focus, lead = 1 }, era) => {
+  farEvent: (event, era) => {
+    const { t, name, focus, lead = 1 } = event
     leaveScene()
+    state.set({ view: 'free' })
     if (era === PAST && t === IMPACT) toImpact()
     else if (focus === 'sun') actions.overview()
     else visit(focus)
     actions.setTime(era.toMs(era.line.timeAt((era.secondsAt(t) - lead) / era.line.total)))
     state.set({ rate: Math.abs(state.rate), playing: true })
-    ui?.notify(`${(era === PAST ? agoText : whenText)(t)}: ${name}`)
+    view.direct(event, era)
+    ui?.notify(`${(era === PAST ? agoText : whenText)(t)}: ${name}` + (event.note ?? ''))
   },
   // 이전·다음 일식('solar')이나 월식('lunar')이 최대인 때로 간다. 크게 그린 달은 지구 곁으로 당겨져 그림자와 한 줄로 보이지 않으므로 실제 크기로 바꾼다.
   nextEclipse: (kind, dir) => {
@@ -251,7 +260,7 @@ function playNow(dt) {
   else if (state.timeMs === MIN_MS && state.rate < 0) ui?.notify(L('여기부터는 이론과 가설로 재구성한 옛 시대입니다. 시간이 훨씬 빠르게 흐릅니다.', 'From here back, this is the deep past, reconstructed from theories and hypotheses. Time runs much faster.'))
 }
 function playAhead(dt) {
-  state.timeMs = AHEAD.advance(state.timeMs, dt, Math.sign(state.rate) * state.pace * (view.flying ? 0.25 : 1))
+  state.timeMs = AHEAD.advance(state.timeMs, dt, Math.sign(state.rate) * state.pace * view.eventSpeed * (view.flying ? 0.25 : 1))
   if (state.timeMs === END_MS) {
     state.set({ playing: false })
     ui?.notify(L('약 1000조 년 뒤, 차갑게 식은 태양만 남았습니다. 더 뒤는 볼 수 없습니다.', 'About 1 quadrillion years from now, only the cold remains of the Sun are left. This is as far ahead as you can go.'))
@@ -260,7 +269,7 @@ function playAhead(dt) {
 let impactLate = 0 // 충돌의 자료를 기다린다고 마지막으로 알린 때. 0 이면 기다리지 않는다
 function playPast(dt) {
   const before = myr(state.timeMs), was = state.timeMs
-  state.timeMs = PAST.advance(state.timeMs, dt, Math.sign(state.rate) * state.pace * (view.flying ? 0.25 : 1))
+  state.timeMs = PAST.advance(state.timeMs, dt, Math.sign(state.rate) * state.pace * view.eventSpeed * (view.flying ? 0.25 : 1))
   if (before < IMPACT_FROM && myr(state.timeMs) >= IMPACT_FROM) { // 충돌의 계산을 다 받을 때까지 닿기 직전에서 기다린다
     if (view.impact === 'loading') {
       state.timeMs = was
@@ -292,7 +301,9 @@ function leaveMissing() {
     if (!side) return
     const to = side < 0 ? b.before : b.after
     visit(to)
-    ui?.notify(`${spanText(b, span)} ${movedTo(to)}`)
+    ui?.notify(b.id === 'cassini' && side > 0 && ms - span.endMs < 60000
+      ? L('카시니의 마지막 신호가 끊겼습니다. 토성 탐사를 마칩니다.', 'Cassini’s signal has been lost. Its mission at Saturn has ended.')
+      : `${spanText(b, span)} ${movedTo(to)}`)
   }
   const id = state.focusId, { name, parent } = BODY[id]
   if (there(id, ms)) return
@@ -319,7 +330,7 @@ function draw() {
     if (id === k) steady = full
   }
   if (steady) steadyAt = performance.now()
-  sun.update(ms)
+  sun.update(ms, view.event)
   view.update(ms)
   leaveSwallowed(ms)
   ui?.update(ms, () => ({ // 정보 창은 0.1초마다만 다시 쓰므로 그때만 구한다

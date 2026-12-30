@@ -55,7 +55,7 @@ export function createStage(scene, earth, { renderer, spinAt }) { // earth: 지�
       Object.entries({ uT: t, uTurn: TURN * secondsAt(t), uPx: px, uView: view, uPow: distPower }).forEach(([k, v]) => { base[k].value = v })
       group.visible = t < 400
       group.position.copy(sun)
-      gas.update(t, giants)
+      gas.update(t, giants, 1.8) // 먼 시점에서도 분출류의 매듭이 보이게 한다
       rubble.visible = t > .1
       rubble.material.uniforms.uPlough.value = giants.at(-1)[0]
       const h = (t - IMPACT) / HOUR

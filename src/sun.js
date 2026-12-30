@@ -3,7 +3,9 @@
 import * as THREE from 'three'
 import { latLonToVec } from './geo.js'
 import { mapAges } from './flares.js'
-import { eraOf } from './era.js'
+import { orientation, relativeKm } from './ephemeris.js'
+import { SPENT } from './future/clock.js'
+import { AHEAD, eraOf } from './era.js'
 import { sunFace } from './future/look.js'
 import { sunAtT } from './past/look.js'
 import { DRIFT, GRANULES, NOISE, OUT } from './sunglsl.js'
@@ -28,6 +30,8 @@ uniform vec2 uTone;
 uniform vec3 uAges;  // 앞 지도의 나이(일), 뒤 지도의 나이(일), 뒤 지도의 비중
 uniform vec3 uPhase; // 0~1 로 되감은 시각: 40분, 30분, 1일 주기
 uniform vec3 uTint;  // 옛 시대와 먼 미래의 빛깔(지금에 대한 비)
+uniform vec4 uWake; // 접촉 지점(태양 고정 좌표)과 열기
+uniform float uCore;
 uniform vec3 uAged;  // 먼 미래: 큰 대류 무늬, 무늬가 사라진 정도, 대류가 끓는 자리
 uniform vec3 uCalm;  // 시간이 너무 빨리 흐르면 0 으로 줄어 깜빡임을 막는다: 쌀알무늬, 고리의 흐름, 고리의 밝기 변화
 struct Flare { vec3 c, t; vec4 shape; vec4 glow; }; // 중심, 중성선 방향 / 반길이, 띠 반간격, 고리 높이, 띠 폭 / 띠, 고리, 섬광 밝기, 자란 정도
@@ -101,11 +105,32 @@ ${GRANULES}void main() {
       vec3 b = vec3(0, uAged.z, 0), q = p * 2.6 + 0.9 * (vec3(noise(p * 3.1 + b), noise(p * 3.1 + b.yxz + 17.0), noise(p * 3.1 - b + 41.0)) - 0.5);
       float big = 0.6 * noise(q + 0.6 * b.yxz) + 0.28 * noise(q * 2.3 - b) + 0.12 * noise(q * 5.1 + b);
       g *= (1.0 - 0.75 * uAged.x) * (1.0 - uAged.y);
+      // 가장자리를 따라 행성까지 다가갔을 때 큰 대류 덩이 사이에 작은 결이 보인다.
+      float fine = noise(q * 21.0 - b) * 0.65 + noise(q * 57.0 + b) * 0.35;
+      big += 0.15 * (fine - 0.5) * (1.0 - smoothstep(0.002, 0.009, px));
       cells = mix(cells, 0.52 + 0.92 * smoothstep(0.22, 0.74, big), uAged.x);
     }
     // 어두운 곳은 온도가 낮아 더 붉다.
     col = vec3(1.0, 0.92, 0.68) * mix(limb, vec3(limb.g), uAged.y) * pow(vec3((0.97 + 0.24 * g) * cells), vec3(0.6, 1.0, 1.5));
     col += vec3(1.0, 0.97, 0.92) * min(ribbons, 1.2) * 0.13; // 가시광 플레어는 가장 강한 것도 희미하다
+    if (uWake.w > 0.0) {
+      vec3 d = (p - uWake.xyz) * 16.0;
+      float eddy = noise(d * 3.5 + uAged.z);
+      float hot = exp(-dot(d,d) * (0.8 + eddy));
+      col += vec3(1.2, 1.1, 0.55) * uWake.w * hot * (0.28 + eddy);
+    }
+    if (uCore > -2.0 && uCore < 7.0) {
+      // 중심의 수소 소진을 설명하는 단면. 얇은 수소 연소층은 보이게 넓혔다.
+      vec2 xy = normalize(vN).xy;
+      float r = length(xy), spent = smoothstep(-1.4, 2.8, uCore);
+      float open = smoothstep(-2.0, -0.4, uCore) * (1.0 - smoothstep(4.2, 7.0, uCore));
+      float grain = noise(vec3(xy * 19.0, uCore * 0.22));
+      float shell = exp(-pow(abs(r - 0.23 + 0.10 * spent) * 27.0, 2.0));
+      vec3 section = mix(vec3(0.96,0.31,0.04),vec3(0.42,0.035,0.01), r) * (0.84 + grain * 0.28);
+      section += vec3(1.0,0.81,0.45) * mix(1.0 - smoothstep(0.0,0.42,r), shell, spent);
+      section += vec3(0.8,0.4,0.08) * (1.0 - smoothstep(0.0,0.12,r));
+      col = mix(col, section, open * smoothstep(-0.015,0.015, xy.x + 0.42 * xy.y + 0.16));
+    }
     gl_FragColor = vec4(col * uTint, 1.0);
   } else {
     // 가장자리에서는 시선이 대기를 길게 지나 무늬가 뭉개진다. 바깥 코로나와도 밝기가 이어진다.
@@ -274,6 +299,7 @@ export function createSun({ renderer, spin, mesh, state, flares, baseUrl }) {
   const slots = Array.from({ length: MAX_FLARES }, off)
   const shared = {
     uMap: { value: null }, uBand: { value: 0 }, uTone: { value: new THREE.Vector2() }, uAges: { value: new THREE.Vector3() },
+    uWake: { value: new THREE.Vector4() }, uCore: { value: -2 },
     uPhase: { value: new THREE.Vector3() }, uCalm: { value: new THREE.Vector3() }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uAged: { value: new THREE.Vector3() }, uFlares: { value: slots }, uHeight: { value: 1 }, uLoopGlow: { value: 0 },
   }
   const viewport = new THREE.Vector4()
@@ -347,7 +373,7 @@ export function createSun({ renderer, spin, mesh, state, flares, baseUrl }) {
     slot.glow.multiply({ x: calm, y: calm, z: calm, w: 1 })
   }
 
-  function update(ms) {
+  function update(ms, event) {
     const era = eraOf(ms), wanted = era ? 'visible' : state.sunBand // 옛 시대와 먼 미래에는 가시광뿐이다. 그때의 자외선 지도와 자기장은 아무도 모른다
     if (maps[wanted]) shown = wanted
     const map = maps[shown]
@@ -360,6 +386,20 @@ export function createSun({ renderer, spin, mesh, state, flares, baseUrl }) {
     const face = era?.id === 'ahead' ? sunFace(era.t(ms)) : null, { tint } = face ?? sunAtT(era ? era.t(ms) : null)
     shared.uAged.value.set(...face ? [face.giant, face.bare, face.boil] : [0, 0, 0])
     shared.uTint.value.set(...tint.toArray().map(c => c ** (1 / 2.2))) // 이 셰이더의 색은 화면용 값이다
+    shared.uCore.value = era === AHEAD && event?.t === SPENT ? era.secondsAt(era.t(ms)) - era.secondsAt(SPENT) : -2
+    const wake = shared.uWake.value
+    wake.w = 0
+    if (era === AHEAD && face.giant > 0) {
+      const s = era.secondsAt(era.t(ms))
+      for (const id of ['mercury', 'venus', 'earth']) {
+        const contact = era.secondsAt(era.goneAt(id)) - 1, age = s - contact
+        if (age < -.32 || age > 1.65) continue
+        const at = era.toMs(era.line.timeAt(Math.min(s, contact) / era.line.total))
+        const [x, y, z] = relativeKm(id, at)
+        const p = new THREE.Vector3(x, z, -y).normalize().applyQuaternion(new THREE.Quaternion(...orientation('sun', ms)).invert())
+        wake.set(p.x, p.y, p.z, smooth(-.32, .05, age) * (1 - smooth(.05, 1.65, age)))
+      }
+    }
     if (era) { // 시각에 따라 움직이는 무늬와 플레어는 모두 멈춘다
       for (const u of [shared.uPhase, shared.uCalm, shared.uAges]) u.value.set(0, 0, 0)
       for (const slot of slots) slot.glow.set(0, 0, 0, 0)

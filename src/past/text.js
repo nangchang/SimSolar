@@ -86,20 +86,20 @@ export const STORY = {
 // 바로 갈 수 있는 사건. 화면에 그 일이 보이는 것만 담는다. kind: 그 일과 때의 근거, lead: 몇 초 앞에서 시작해 재생하는가(적지 않으면 1, 음수면 그만큼 뒤)
 export const EVENTS = [
   { t: -.15, kind: '가설', name: L('태양이 생기다', 'The Sun forms'), focus: 'sun' },
-  { t: .1, kind: '모형', name: L('목성이 자라기 시작하다', 'Jupiter starts to grow'), focus: 'jupiter', lead: -1.5 },
+  { t: .1, kind: '모형', name: L('목성이 자라기 시작하다', 'Jupiter starts to grow'), focus: 'jupiter', lead: -.1 },
   { t: 4, kind: '가설', name: L('목성의 큰 위성이 생기다', 'Jupiter’s large moons form'), focus: 'jupiter' },
   { t: 5, kind: '모형', name: L('원반의 기체가 걷히다', 'The disk’s gas clears'), focus: 'sun', lead: 6 },
   { t: 8, kind: '가설', name: L('카론이 생기다', 'Charon forms'), focus: 'pluto' },
-  { t: SHAKE, kind: '가설', name: L('다섯째 거대 행성이 튕겨 나가다', 'The fifth giant planet is ejected'), focus: 'sun', lead: 4 },
+  { t: SHAKE, kind: '가설', name: L('다섯째 거대 행성이 튕겨 나가다', 'The fifth giant planet is ejected'), focus: 'sun', target: 'lost', lead: 4 },
   { t: IMPACT, kind: '가설', name: L('달을 만든 충돌', 'The Moon-forming impact'), focus: 'earth', lead: 4 },
   { t: IMPACT + 2, kind: '모형', name: L('지구에 바다가 생기다', 'Oceans form on Earth'), focus: 'earth' },
-  { t: 767, kind: '측정', name: L('달의 ‘바다’에 용암이 흐르다', 'Lava flows into the Moon’s “seas”'), focus: 'moon', lead: -.5 }, // 앞면이 햇빛을 받는 때에 닿게
-  { t: 867, kind: '측정', name: L('화성의 강과 호수가 마르다', 'Mars’s rivers and lakes dry up'), focus: 'mars' },
+  { t: 767, kind: '측정', name: L('달의 ‘바다’에 용암이 흐르다', 'Lava flows into the Moon’s “seas”'), focus: 'moon' },
+  { t: 867, kind: '측정', name: L('화성의 강과 호수가 마르다', 'Mars’s rivers and lakes dry up'), focus: 'mars', lead: 2.2 },
   { t: 1267, kind: '측정', name: L('지구에 대륙이 드러나기 시작하다', 'Continents begin to emerge on Earth'), focus: 'earth', lead: 0 },
-  { t: 2067, kind: '측정', name: L('지구의 육지가 빠르게 늘어나다', 'Earth’s land area grows quickly'), focus: 'earth' },
-  { t: 3850.3, kind: '측정', name: L('지구가 얼음에 덮이다', 'Ice covers Earth'), focus: 'earth' },
+  { t: 2067, kind: '측정', name: L('지구의 육지가 빠르게 늘어나다', 'Earth’s land area grows quickly'), focus: 'earth', lead: 2.4 },
+  { t: 3850.3, kind: '측정', name: L('지구가 얼음에 덮이다', 'Ice covers Earth'), focus: 'earth', lead: 5 },
   { t: 4087, kind: '측정', name: L('육지에 식물이 퍼지다', 'Plants spread on land'), focus: 'earth' },
-  { t: 4407, kind: '가설', name: L('토성의 고리가 생기다', 'Saturn’s rings form'), focus: 'saturn' },
+  { t: 4407, kind: '가설', name: L('토성의 고리가 생기다', 'Saturn’s rings form'), focus: 'saturn', lead: 5.5 },
 ]
 export const COMMON = {
   guess: ['보기용', L('궤도 위의 자리와 도는 빠르기는 보기 좋게 정했고, 별 배경과 자전축은 지금 것입니다.', 'Positions along the orbits and orbital speeds are chosen for easy viewing. The background stars and rotation axes are those of today.')],

@@ -6,7 +6,7 @@ import { place } from '../birth/orbits.js'
 import { BODY } from '../bodies.js'
 import { curve } from '../past/curve.js'
 import { TURN } from '../past/clock.js'
-import { LAP, MOONS, STEP, toKm } from '../past/history.js'
+import { LAP, MOONS, STEP, escapeKm, toKm } from '../past/history.js'
 import { BARE, END, SPENT, TIP, line, secondsAt } from './clock.js'
 import { sunAhead } from './sun.js'
 
@@ -74,10 +74,11 @@ function meanAt(id, s, end) {
   return (end.mean + q.sum[k] + f * (q.w[k] + (q.w[k + 1] - q.w[k]) * f / 2) * STEP) % TAU
 }
 export const orbit = (id, t, end) => { const o = orbitAt(id, t, end); o.mean = meanAt(id, secondsAt(t), end); return o }
-// 모천체 기준 황도 km. 삼켜지는 행성은 마지막에 태양 속으로 가라앉고, 떠나는 행성은 바깥으로 곧장 멀어지게 그린다
+// 모천체 기준 황도 km. 삼켜지는 행성은 마지막에 태양 속으로 가라앉고, 떠나는 행성은 궤도가 휘며 멀어지게 그린다
 export function placeKm(id, t, o) {
   const s = left(id, t), u = 1 - s / LEAVE
-  const k = STORY[id]?.into ? 1 - .5 * ease(1 - s / SINK) : leaving(id, t) ? 1 + 50 * u * u : 1
+  if (leaving(id, t)) return escapeKm(o, u)
+  const k = STORY[id]?.into ? 1 - .5 * ease(1 - s / SINK) : 1
   return toKm(place(o, o.mean)).map(v => v * k)
 }
 export const spinAt = t => .4 * secondsAt(t) // 2100년의 자세에서 북극 둘레로 더 돈 각(보기용)

@@ -139,11 +139,16 @@ export function sizeAt(id, t) {
 }
 
 // ---- 사라진 천체의 마지막 ----
-// 튕겨 나가는 다섯째 행성: 마지막 6만 년은 그 자리에서 바깥으로 곧장 멀어지게 그린다
+// 튕겨 나가는 다섯째 행성: 마지막 6만 년은 바깥으로 꺾이며 멀어진다
 export const LEAVE = SHAKE - .06
+// 궤도면 안에서 휘다 멀어지면 방향이 거의 일정해지는 보기용 산란 경로. 먼 미래의 이탈에도 쓴다.
+export function escapeKm(o, u) {
+  const turn = .84 * Math.atan(11 * u * u)
+  return toKm(place({ ...o, peri: o.peri + turn }, o.mean)).map(x => x * (1 + 50 * u * u))
+}
 export function leavingKm(t) {
   const o = orbit('lost', LEAVE), u = (t - LEAVE) / (SHAKE - LEAVE)
-  return toKm(place(o, o.mean)).map(x => x * (1 + 50 * u * u))
+  return escapeKm(o, u)
 }
 // 테이아: 지구에서 본 자리. 탈출 속도로 45° 스치는 포물선이고, 닿은 뒤에는 묻힌다
 const TOUCH = (sizeAt('earth', IMPACT) + BODY.theia.radiusKm[0] / BODY.earth.radiusKm[0]) * BODY.earth.radiusKm[0]

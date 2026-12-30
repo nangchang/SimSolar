@@ -15,11 +15,11 @@ export function createGas(random, base) {
   return {
     parts: [cloud, disk, outflow],
     // giants: 거대 행성마다 [태양 거리(AU), 지구질량]. 첫째가 목성이다
-    update(t, giants) {
+    update(t, giants, jetGain = 1) {
       cloudU.uEnvelope.value = envelope(t)
       cloudU.uCavity.value = jetU.uCavity.value = cavity(t)
       cloud.visible = t < CLOUD.fade
-      jetU.uJet.value = jet(t)
+      jetU.uJet.value = jet(t) * jetGain
       outflow.visible = jet(t) > 0
       disk.visible = t > -.15 && t < DISK.outer + .3
       diskU.uSpread.value = spread(t)

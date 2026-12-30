@@ -1,5 +1,6 @@
 // 미리 계산한 대기 흐름 프레임을 표면 재질 위에 재생한다. 파일 형식과 식은 DESIGN.md "흐름 자료 규약".
 import * as THREE from 'three'
+import { patchJupiter } from './jupiter.js'
 import { addPatch } from './patch.js'
 import { STRIP, loadImage, upload } from './upload.js'
 
@@ -43,16 +44,18 @@ uniform sampler2D flowStill, flowA, flowB, flowVel;
 uniform vec3 flowMix;
 uniform float flowF, flowShift, flowOn;`)
       .replace('#include <map_fragment>', `#include <map_fragment>
+vec2 flowPos = vFlowUv - vec2(flowShift, 0.), flowStep = vec2(0.);
 if (flowOn > 0.) {
-  vec2 p = vFlowUv - vec2(flowShift, 0.), d = texture2D(flowVel, p).xy;
+  flowStep = texture2D(flowVel, flowPos).xy;
   vec3 c = vec3(0.);
-  if (flowMix.x > 0.) c += flowMix.x * texture2D(flowStill, p).rgb;
-  if (flowMix.y > 0.) c += flowMix.y * texture2D(flowA, p - flowF * d).rgb;
-  if (flowMix.z > 0.) c += flowMix.z * texture2D(flowB, p + (1. - flowF) * d).rgb;
+  if (flowMix.x > 0.) c += flowMix.x * texture2D(flowStill, flowPos).rgb;
+  if (flowMix.y > 0.) c += flowMix.y * texture2D(flowA, flowPos - flowF * flowStep).rgb;
+  if (flowMix.z > 0.) c += flowMix.z * texture2D(flowB, flowPos + (1. - flowF) * flowStep).rgb;
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * c, flowOn);
 }`)
   })
 
+  const clouds = id === 'jupiter' ? patchJupiter(mesh.material) : null
   const cache = new Map(), pending = new Map(), failed = new Set() // 프레임 번호 → { tex, at(다 올린 시각) } / Promise, 지난번에 받지 못한 번호
   let meta = null, last = null, wanted = [], shownAt = Infinity
   const faded = at => THREE.MathUtils.clamp((performance.now() - at) / FADE_MS, 0, 1)
@@ -103,6 +106,7 @@ if (flowOn > 0.) {
     u.flowF.value = f
     u.flowShift.value = lonShift(ms, meta)
     u.flowOn.value = faded(shownAt)
+    clouds?.((ms - meta.epochMs) / 3600000, rate)
     return u.flowOn.value === 1 && a + b > w - 1e-6
   }
 

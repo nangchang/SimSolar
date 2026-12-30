@@ -1,13 +1,39 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Texture } from 'three'
+import { MeshStandardMaterial, ShaderLib, Texture } from 'three'
 import { flowWeight, frameAt, framesToLoad, lonShift } from '../src/flow.js'
+import { patchJupiter, stormAt } from '../src/jupiter.js'
 import { upload } from '../src/upload.js'
 
 const H = 3600000
 const m = { epochMs: Date.UTC(2025, 0, 1), frameHours: 5, frames: 24, lon0Deg: 40, driftDegPerDay: -3.7 }
 const at = x => frameAt(m.epochMs + x * 5 * H, m)
 const near = (a, b, e = 1e-9) => assert.ok(Math.abs(a - b) < e, `${a} ≠ ${b}`)
+
+test('목성 잔구름은 흐름 지도와 같은 주기로 이어지고 되감아도 같다', () => {
+  const material = new MeshStandardMaterial(), update = patchJupiter(material)
+  const shader = { fragmentShader: ShaderLib.standard.fragmentShader, uniforms: {} }
+  material.onBeforeCompile(shader)
+  const at = (hours, rate = 1) => {
+    update(hours, rate)
+    return shader.uniforms.uJpClock.value.toArray()
+  }
+  const start = at(-3.5)
+  assert.notDeepEqual(at(2.5), start)
+  assert.deepEqual(at(24 * 24 - 3.5), start)
+  assert.deepEqual(at(-3.5, -1), start)
+  assert.deepEqual(at(2.5, Infinity), at(7.25, -129600))
+})
+test('목성 번개는 짧고 고위도에서 나타나며 역재생과 고배속을 따른다', () => {
+  const flash = stormAt(2.5, 1)
+  assert.equal(flash.w, 1)
+  near(Math.hypot(flash.x, flash.y, flash.z), 1)
+  assert.ok(flash.y > 0.5)
+  assert.equal(stormAt(2.5 + 1 / 3600, 1).w, 0)
+  assert.deepEqual(stormAt(2.5, -1), flash)
+  assert.equal(stormAt(2.5, 21600).w, 0)
+  assert.equal(stormAt(2.5, Infinity).w, 0)
+})
 
 test('프레임 번호: 시작, 중간, 끝에서 처음으로, 기준 시각 이전', () => {
   assert.deepEqual(at(0), { i: 0, j: 1, f: 0 })

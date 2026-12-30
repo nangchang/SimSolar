@@ -60,6 +60,8 @@ export const embryoGrowth = (a, t) => Math.tanh(Math.max(t, 0) / (.53 * a ** 2.9
 export const radiusOf = m => m < 2 ? m ** .279 : m < 60 ? .808 * m ** .589 : 9.45 * (m / 95.16) ** .141 // 지구반지름. 앞의 둘은 Chen & Kipping 2017, 끝은 토성과 목성을 잇는 선
 
 // ── 달을 만든 충돌 ──
+export const TARGET = Math.cbrt(.87), THEIA = .54 // 부딪치기 전 지구와 테이아의 반지름(지금의 지구가 1). 입자 계산(tools/moon/)의 두 천체와 맞춘다
+export const MOONRISE = 1.6 // 갓 생긴 달이 재생 1초에 도는 보기용 각(라디안)
 // 두 천체의 중심 사이: 탈출 속도로 스치듯(45°) 다가오는 포물선. 닿은 뒤에는 지구 안으로 가라앉는다.
 // 포물선(근점 q)에서 거리 r 에 이르는 데 걸리는 시간은 Barker 의 식으로 바로 나온다.
 export function approach(h, touch, mu = 19.9) { // touch: 두 반지름의 합(지구 반지름), mu: GM(지구 반지름³/시간²)

@@ -5,11 +5,8 @@ import { sunAt } from '../birth/model.js'
 import { addPatch } from '../patch.js'
 import { IMPACT, line, secondsAt } from './clock.js'
 
-const GLSL = /* glsl */`
-uniform vec4 uOld;    // 덮는 정도, 뜨거움, 거대 행성이면 1, 얼음이 덮은 넓이
-uniform vec4 uOldSea; // 바다의 색과 넓이
-uniform vec3 uOldA, uOldB;
-varying vec3 vOldPos;
+// 잡음과 녹은 암석의 빛깔. 달을 만든 충돌의 입자(src/birth/impact.js)도 같은 것을 써서, 부딪치기 직전에 표면이 그대로 이어진다
+export const ROCK = /* glsl */`
 float oldHash(vec3 c) {
   uvec3 v = uvec3(ivec3(c)) * 1664525u + 1013904223u;
   v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; v ^= v >> 16u;
@@ -28,7 +25,25 @@ float oldFbm(vec3 p) {
   for (int i = 0; i < 5; i++) { s += a * oldNoise(p); p = R * p * 2.03; a *= 0.5; }
   return s / 0.97;
 }
-float oldSea = 0.0, oldCrust = 0.5;
+vec3 oldFace(vec3 a, vec3 b, float n, float fine) { return mix(a, b, smoothstep(0.38, 0.62, n)) * (0.62 + 0.76 * fine); }
+// heat: 0 이면 굳은 땅, 1 이면 모두 녹은 땅, 그 위로 2 까지는 암석이 끓어 증기에 싸인 것. n, fine: 큰 얼룩과 잔 무늬, mu: 시선과 겉면이 이루는 각의 코사인
+vec3 oldLava(float heat, float n, float fine, float mu) {
+  float crust = 0.35 * n + 0.65 * fine, h = min(heat, 1.0), boil = clamp(heat - 1.0, 0.0, 1.0);
+  vec3 lava = mix(vec3(0.35, 0.02, 0.0), vec3(1.0, 0.38, 0.07), clamp((h * 1.7 - 0.7) * (0.6 + 0.8 * crust), 0.0, 1.0)); // 2500 K 흑체의 빛깔까지
+  lava *= h * smoothstep(0.75 - 0.75 * h, 1.15 - 0.75 * h, crust + 0.3);
+  if (boil <= 0.0) return lava;
+  float cell = smoothstep(0.30, 0.68, fine), cloud = smoothstep(0.34, 0.66, n); // 끓어오르는 자리는 밝고 그 사이로 내려앉는 자리는 어둡다
+  vec3 hot = mix(vec3(0.50, 0.07, 0.01), vec3(1.0, 0.40, 0.08), cell) + vec3(0.35, 0.30, 0.14) * cell * cloud * (0.4 + boil) + vec3(0.5, 0.55, 0.45) * smoothstep(0.55, 1.0, boil);
+  return mix(lava, hot * (0.45 + 0.55 * mu), min(1.0, 6.0 * boil));
+}
+`
+const GLSL = /* glsl */`
+uniform vec4 uOld;    // 덮는 정도, 뜨거움(oldLava), 거대 행성이면 1, 얼음이 덮은 넓이
+uniform vec4 uOldSea; // 바다의 색과 넓이
+uniform vec3 uOldA, uOldB;
+varying vec3 vOldPos;
+${ROCK}
+float oldSea = 0.0, oldBig = 0.5, oldFine = 0.5;
 `
 // 다른 조각(흐름, 지구, 토성)이 #include 줄을 바꾸므로 그 줄은 남기고 뒤에 잇는다
 function patchOld(material, u) {
@@ -40,7 +55,7 @@ function patchOld(material, u) {
 if (uOld.x + uOld.y > 0.0) {
   vec3 p = normalize(vOldPos), face = vec3(0.0);
   float n = oldFbm(p * 2.1 + 5.0), fine = oldFbm(p * 9.0 + 40.0);
-  oldCrust = 0.35 * n + 0.65 * fine;
+  oldBig = n; oldFine = fine;
   if (uOld.z > 0.5) { // 위도에 따른 띠만 남긴다: 같은 위도의 여덟 곳을 평균한다
     #ifdef USE_MAP
       for (int i = 0; i < 8; i++) face += 0.125 * textureLod(map, vec2(float(i) * 0.125 + 0.06, vMapUv.y), 1.0).rgb;
@@ -49,7 +64,7 @@ if (uOld.x + uOld.y > 0.0) {
       face = uOldA * (0.8 + 0.4 * oldNoise(vec3(p.y * 9.0, 3.0, 7.0)));
     #endif
   } else {
-    face = mix(uOldA, uOldB, smoothstep(0.38, 0.62, n)) * (0.62 + 0.76 * fine);
+    face = oldFace(uOldA, uOldB, n, fine);
     if (uOldSea.a > 0.0) { float h = mix(0.3, 0.72, uOldSea.a); oldSea = (1.0 - smoothstep(h - 0.012, h + 0.012, n)) * min(1.0, uOldSea.a * 10.0); face = mix(face, uOldSea.rgb, oldSea); }
     float ice = smoothstep(1.02 - uOld.w * 1.1, 1.08 - uOld.w * 1.1, abs(p.y) + 0.12 * (fine - 0.5));
     face = mix(face, vec3(0.78, 0.83, 0.88) * (0.8 + 0.4 * fine), uOld.w > 0.0 ? ice : 0.0);
@@ -60,8 +75,7 @@ if (uOld.x + uOld.y > 0.0) {
       .replace('#include <lights_physical_fragment>', /* glsl */`
 if (uOld.x + uOld.y > 0.0) {
   normal = normalize(mix(normal, nonPerturbedNormal, uOld.x));
-  vec3 lava = mix(vec3(0.35, 0.02, 0.0), vec3(1.0, 0.38, 0.07), clamp((uOld.y * 1.7 - 0.7) * (0.6 + 0.8 * oldCrust), 0.0, 1.0)); // 2500 K 흑체의 빛깔까지
-  totalEmissiveRadiance = totalEmissiveRadiance * (1.0 - max(uOld.x, uOld.y)) + lava * uOld.y * smoothstep(0.75 - 0.75 * uOld.y, 1.15 - 0.75 * uOld.y, oldCrust + 0.3);
+  totalEmissiveRadiance = totalEmissiveRadiance * (1.0 - max(uOld.x, min(uOld.y, 1.0))) + oldLava(uOld.y, oldBig, oldFine, max(dot(normal, normalize(vViewPosition)), 0.0));
 }
 #include <lights_physical_fragment>`)
       .replace('roughnessFactor = 0.42;', 'roughnessFactor = 0.42; scOcean = mix(scOcean, oldSea * (1.0 - uScEven), uOld.x);') // 지구: 반사하는 바다도 그때의 것으로
@@ -70,7 +84,7 @@ if (uOld.x + uOld.y > 0.0) {
 
 // ---- 언제 어떤 모습이었나. 근거는 reference/README.md 19번 ----
 // 한 줄은 그때의 값이고 적지 않은 것은 앞줄과 같다. 줄 사이는 재생 시간으로 고르게 잇는다.
-// cover: 지금 사진을 덮는 정도, heat: 녹아서 빛나는 정도, ice: 얼음이 덮은 넓이, sea: 바다의 넓이(1 이면 땅이 5%, 1.2 면 0.5%), a·b: 땅의 두 색
+// cover: 지금 사진을 덮는 정도, heat: 녹아서 빛나는 정도(1 을 넘으면 암석이 끓는다), ice: 얼음이 덮은 넓이, sea: 바다의 넓이(1 이면 땅이 5%, 1.2 면 0.5%), a·b: 땅의 두 색
 const HOUR = 1 / 8766e6, LATE = line.timeAt(1 - 1 / line.total) // 1900년까지 재생 1초가 남은 때
 const START = { cover: 1, heat: 0, ice: 0, sea: 0, a: '#4a4038', b: '#7a6a5c', water: '#0a2238' }
 export const rows = (first, ...rest) => {
@@ -82,10 +96,10 @@ export const rows = (first, ...rest) => {
 const LOOKS = {
   mercury: rows({ t: 0, heat: .8 }, { t: 40 }, { t: 90, heat: 0 }, { t: 867 }, { t: 1067, cover: 0 }),
   venus: rows({ t: 0, heat: .8, a: '#6b5640', b: '#a58a63' }, { t: 60 }, { t: 160, heat: 0, a: '#cdbf9f', b: '#e8ddc2' }, { t: 300 }, { t: 1000, cover: 0 }), // 지금 지도는 구름이다
-  earth: rows({ t: 0, heat: .75 }, { t: 50, heat: .35 }, { t: IMPACT }, { t: IMPACT + 3 * HOUR, heat: 1 }, { t: IMPACT + .001 }, { t: IMPACT + .004, heat: 0, a: '#c9c0b0', b: '#e9e3d8' }, { t: IMPACT + 2 }, { t: IMPACT + 8, sea: 1.2, a: '#3f352d', b: '#66574a' }, // 수증기 구름이 녹은 땅을 가리다가 비로 내린다
+  earth: rows({ t: 0, heat: .75 }, { t: 50, heat: .35 }, { t: IMPACT }, { t: IMPACT + 3 * HOUR, heat: 1.35 }, { t: IMPACT + 1e4 * HOUR }, { t: IMPACT + 3e-4, heat: 1.12 }, { t: IMPACT + .001 }, { t: IMPACT + .004, heat: 0, a: '#c9c0b0', b: '#e9e3d8' }, { t: IMPACT + 2 }, { t: IMPACT + 8, sea: 1.2, a: '#3f352d', b: '#66574a' }, // 수증기 구름이 녹은 땅을 가리다가 비로 내린다
     { t: 1267, a: '#5a4a3c', b: '#8b7560' }, { t: 2017, sea: .92 }, { t: 2117, sea: .7 }, { t: 3847 }, { t: 3850.3, ice: 1 }, { t: 3908.3 }, { t: 3911, ice: 0 }, { t: 3920 }, { t: 3922.3, ice: 1 }, { t: 3932.3 }, { t: 3935, ice: 0 },
     { t: 4090 }, { t: 4177, a: '#4d5a36', b: '#8b7a55' }, { t: 4507 }, { t: 4564, cover: 0 }),
-  moon: rows({ t: IMPACT, heat: 1, a: '#6f6c68', b: '#9a9792' }, { t: IMPACT + .01 }, { t: IMPACT + 1, heat: .25 }, { t: IMPACT + 6, heat: 0 }, { t: 767 }, { t: 1267, cover: 0 }),
+  moon: rows({ t: IMPACT, heat: .85, a: '#6f6c68', b: '#9a9792' }, { t: IMPACT + 1e4 * HOUR, heat: .8 }, { t: IMPACT + 3e-4, heat: .7 }, { t: IMPACT + .01 }, { t: IMPACT + 1, heat: .25 }, { t: IMPACT + 6, heat: 0 }, { t: 767 }, { t: 1267, cover: 0 }),
   mars: rows({ t: 0, heat: .8, a: '#4c4039', b: '#77604f' }, { t: 8 }, { t: 25, heat: 0 }, { t: 350 }, { t: 480, sea: .35 }, { t: 800 }, { t: 1000, sea: 0 }, { t: 1567, cover: 0 }),
   jupiter: rows({ t: 0, a: '#ffffff' }, { t: LATE }, { t: 4567.3, cover: 0 }),
   saturn: rows({ t: 0, a: '#ffffff' }, { t: LATE }, { t: 4567.3, cover: 0 }),

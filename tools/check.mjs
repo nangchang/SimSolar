@@ -383,7 +383,7 @@ test('옛 시대: 막대의 맨 앞도 보이고, 날아가는 동안 천체가 
   assert.ok(s.nan === 0 && s.born < 1.3 && s.till > 1.3, JSON.stringify(s))
   assert.ok(s.era[1] === s.era[2] && s.era[0] !== '2' && s.now === 'now', JSON.stringify(s))
   assert.deepEqual([s.scrub, s.back, s.lost], [[false, 600, 'earth'], ['moon', 3600], ['lost', '다섯째 거대 행성', true]], JSON.stringify(s))
-  assert.deepEqual([s.hit, s.ride, s.newborn], [['earth', [0.8, 0.4, 0.5]], ['earth', [0.8, 0.4, 0.5]], true], JSON.stringify(s))
+  assert.deepEqual([s.hit, s.ride, s.newborn], [['earth', [0.8, 0.6, -0.1]], ['earth', [0.8, 0.6, -0.1]], true], JSON.stringify(s))
 })
 test('옛 시대: 앞에서 오든 뒤에서 오든 같은 시각이면 같은 그림이고, 다녀와도 지금 화면은 그대로다', () => {
   const s = open('?focus=earth&t=2026-03-01T00:00Z&rate=0', `${SHARP}; const { START_MS, toMs } = await import('/src/past/clock.js')

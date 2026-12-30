@@ -18,8 +18,10 @@ export const line = createTimeline([
   { id: 'chaos', name: L('거대 행성이 흔들리다', 'The giants go unstable'), from: 5, to: SHAKE - .3, seconds: 5 },
   { id: 'chaos', from: SHAKE - .3, to: SHAKE + .1, seconds: 14 },
   { id: 'rocks', name: L('부딪쳐 자라는 땅', 'Rocky worlds grow'), from: SHAKE + .1, to: IMPACT - 6 * HOUR, seconds: 20, bend: 1 },
-  { id: 'moon', name: L('달을 만든 충돌', 'The Moon-forming impact'), from: IMPACT - 6 * HOUR, to: IMPACT + 18 * HOUR, seconds: 11 },
-  { id: 'moon', from: IMPACT + 18 * HOUR, to: IMPACT + 1, seconds: 14, bend: 20 },
+  { id: 'moon', name: L('달을 만든 충돌', 'The Moon-forming impact'), from: IMPACT - 6 * HOUR, to: IMPACT, seconds: 6, bend: -2 }, // 닿을 무렵은 천천히(1초에 약 20분), 뒤로 갈수록 빠르게 흐른다. 이어지는 곳에서는 빠르기가 거의 같다
+  { id: 'moon', from: IMPACT, to: IMPACT + 10 * HOUR, seconds: 15, bend: 1.5 },
+  { id: 'moon', from: IMPACT + 10 * HOUR, to: IMPACT + 3e4 * HOUR, seconds: 18, bend: 9.6 },
+  { id: 'moon', from: IMPACT + 3e4 * HOUR, to: IMPACT + 1, seconds: 8, bend: 13.9 },
   { id: 'settle', name: L('식어 가는 행성', 'Cooling planets'), from: IMPACT + 1, to: 1100, seconds: 20, bend: 3 },
   { id: 'air', name: L('바다와 산소', 'Oceans and oxygen'), from: 1100, to: 3840, seconds: 14 },
   { id: 'life', name: L('얼음과 생명', 'Ice and life'), from: 3840, to: 3945, seconds: 7 },

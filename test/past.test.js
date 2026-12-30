@@ -27,7 +27,8 @@ test('모니터의 주사율이 달라도 충돌 장면은 같은 빠르기로 �
     const from = line.placeOf(IMPACT); let ms = toMs(line.timeAt(from))
     for (let k = 0; k < 2 * hz; k++) ms = advance(ms, 1 / hz, pace)
     const ratio = (line.placeOf(myr(ms)) - from) * line.total / (2 * pace)
-    assert.ok(Math.abs(ratio - 1) < .01, `${hz}Hz ${pace}배: ${ratio}`)
+    const grain = 20 / Math.abs(ms - toMs(IMPACT)) * 1e3 // 잰 값에는 timeMs 의 간격만큼 오차가 남는다
+    assert.ok(Math.abs(ratio - 1) < .01 + grain, `${hz}Hz ${pace}배: ${ratio}`)
   }
 })
 test('1900년을 넘어도 자리, 자세, 크기, 궤도선이 이어진다', () => {

@@ -289,7 +289,7 @@ export function createScene({ canvas, state, onPick, early }) {
     if (it.near || it.id === 'parker') return besidePlanet(it, away)
     if (it.tail?.reach > away) { // 꼬리가 난 혜성은 핵이 아니라 꼬리를 담는다. 태양은 옆이나 뒤쪽에 있다
       const across = new THREE.Vector3(...it.pos).cross(UP).normalize()
-      return it.tail.side.multiplyScalar(1.5).add(across).setLength(it.tail.reach / TAN / narrow() / 0.75)
+      return it.tail.side.multiplyScalar(1.5).add(across).setLength(it.tail.reach / TAN / narrow() / 1.15)
     }
     const views = (it.id === 'sun' ? [0] : [0.6, -0.6, 1.2, -1.2]).map(turn => {
       const dir = it.id === 'sun' ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(...it.pos).negate().normalize().applyAxisAngle(UP, turn)
@@ -453,7 +453,7 @@ export function createScene({ canvas, state, onPick, early }) {
       v.copy(camera.position).sub(it.group.position)
       v.setLength(Math.min(it.r * 2, v.length() / 2)).add(it.group.position).toArray(dotPos.array, 3 * i)
       // 모형을 아직 못 받은 탐사선은 가까이에서도 점이다
-      dotColor.array[4 * i + 3] = it.screen.own * (it.spin.children.length ? 1 - smooth(it.screen.r, 1.5, 2.5) : 1)
+      dotColor.array[4 * i + 3] = it.screen.own * (it.spin.children.length ? 1 - smooth(it.screen.r, 1.5, 2.5) : 1) * (1 - (it.tail?.act ?? 0)) // 빛나는 코마 위에는 찍지 않는다
       it.spin.visible = (it.id !== 'sun' || it.fade > 0) && it.screen.r > 0.5 // 태양은 생기기 전에도 자리가 있다
       if (it.line) {
         it.line.visible = state.showOrbits && it.screen.own > 0 && !it.leaving

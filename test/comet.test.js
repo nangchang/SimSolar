@@ -6,7 +6,7 @@ import { BODY, MAX_MS, MIN_MS } from '../src/bodies.js'
 import { COMET_TRACKS } from '../src/comets.js'
 import { info, orbitPathKm, orientation, positionKm, time } from '../src/ephemeris.js'
 import { scaledPositionKm, scaledRadii } from '../src/scale.js'
-import { activity, grainAt, tailAt } from '../src/tail.js'
+import { AGES, activity, grainAt, tailAt } from '../src/tail.js'
 import { trackAt } from '../src/track.js'
 
 const DAY = 864e5, D2R = Math.PI / 180, EPS = 84381.448 / 3600 * D2R
@@ -65,8 +65,10 @@ test('꼬리: 3 AU 안에서만 나고, 근일점 앞뒤 모두 태양의 반대
     const ms = events[1].ms + days * DAY, p = positionKm('halley', ms), v = sub(positionKm('halley', ms + 1e6), p), { lines: [ion, ...dust] } = tailAt('halley', ms)
     const lean = line => { const d = sub(line.at(-1), p); return Math.acos(dot(d, p) / len(d) / len(p)) / D2R }
     assert.ok(len(sub(ion[0], p)) < 1 && lean(ion) < 10, `이온 ${days}: ${lean(ion)}`)
-    const { tt } = time(ms), still = grainAt('halley', tt, 40 * activity(len(p) / KM_PER_AU), 0) // 햇빛이 밀지 않은 먼지. 짧은 꼬리에서는 궤도 자료의 오차(1500km쯤)가 휜 만큼과 비슷해 여기서부터 잰다
-    for (const line of dust) {
+    const { tt } = time(ms), shrink = Math.sqrt(activity(len(p) / KM_PER_AU)), leans = dust.map(lean)
+    assert.ok(leans.every((a, k) => !k || a > leans[k - 1]) && leans.at(-1) > lean(ion), `부채꼴 ${days}: ${leans}`) // 갓 떠난 먼지일수록 태양의 반대쪽에 가깝다
+    for (const [k, line] of dust.entries()) {
+      const still = grainAt('halley', tt, AGES[k] * shrink, 0) // 햇빛이 밀지 않은 먼지. 짧은 꼬리에서는 궤도 자료의 오차(1500km쯤)가 휜 만큼과 비슷해 여기서부터 잰다
       const d = sub(line.at(-1), p), away = p.map(x => x / len(p)), drift = v.map((x, i) => x - away[i] * dot(v, away)) // 태양 둘레를 도는 방향
       assert.ok(len(line.at(-1)) > len(p) * 0.98 && dot(sub(line.at(-1), still), drift) < 0, `먼지 ${days}: ${lean(line)}`)
     }

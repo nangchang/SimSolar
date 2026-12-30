@@ -29,6 +29,7 @@
 - `mercury venus earth moon mars jupiter saturn uranus neptune io europa ganymede callisto`: `.jpg`, `_hi.jpg`. `callisto`는 원본이 너무 어두워 밝게 했다
 - `ceres pluto charon haumea makemake eris`: `.jpg`, `_hi.jpg`. `ceres`는 흑백이다. 평균 밝기는 실제 반사율의 순서를 따르게 바꿨다. `pluto`와 `charon`은 흑백 지도에 저해상도 색 지도의 색조를 입혔고, 관측되지 않은 남쪽은 경계의 평균색 하나로 칠했다. `haumea`, `makemake`, `eris`의 무늬는 상상도다
 - `earth_night`, `earth_clouds`, `earth_spec`: `.jpg`, `_hi.jpg` / `earth_normal`, `moon_normal`, `mars_normal`, `mercury_normal`: `.jpg`(2048), `_hi.jpg`(4096)
+- `moon_relief.bin`, `mars_relief.bin`, `mercury_relief.bin`은 `createBodyGeometry`의 꼭짓점 순서로 북쪽부터 129행, 서쪽부터 257열의 부호 있는 16비트 정수(리틀 엔디언)를 담는다. 단위는 반지름의 백만분의 1이다. 법선 지도와 같은 고도 자료를 같은 배율(달 1.5배, 화성 3배, 수성 2.5배)로 과장해 겉면만 옮긴다. 궤도와 식 계산에는 원래 반지름을 쓴다.
 - `ring.png`, `ring_hi.png`: 왼쪽 끝 69,200km, 오른쪽 끝 141,000km, RGBA. 밝기는 원본 그대로이고 색조는 B 고리의 평균색 하나로 맞췄다(원본은 옅은 곳이 보라색이다)
 - `stars.jpg`(4096×2048), `stars_hi.jpg`(8192×4096): 이미 화면 좌표로 돌려 놓은 배경. `u = 0.5 + atan2(dir.z, dir.x)/2π`, `v = 0.5 + asin(dir.y)/π` (three.js `EquirectangularReflectionMapping`과 같다)
 - `manifest.json`: `{ "<이름>": { "size": [w,h], "hi": [w,h] | null } }`

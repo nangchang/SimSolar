@@ -211,14 +211,30 @@ def write_normal(name, east, north):
     write(name, *maps, quality=92, subsampling=0)
 
 
+def relief(name, h, e):
+    # createBodyGeometry 의 꼭짓점 순서. 법선 지도와 같은 배율로, 반지름의 백만분율을 저장한다.
+    H, W = h.shape
+    if name == 'moon_normal':
+        h -= 10000
+    h = gaussian_filter(h, H / 384, mode=('nearest', 'wrap'))
+    y, x = np.mgrid[0:H:129j, 0:W:257j]
+    z = map_coordinates(h, [np.clip(y - .5, 0, H - 1), x - .5], order=1, mode='grid-wrap')
+    z[[0, -1]] = z[[0, -1], :-1].mean(axis=1, keepdims=True)
+    z = np.rint(z * e * 1e6)
+    assert np.abs(z).max() < 32768
+    z.astype('<i2').tofile(OUT / name.replace('_normal', '_relief.bin'))
+
+
 def height_normal(name):
     file, center, scale, radius, exaggeration = HEIGHTS[name]
     path = HEIGHT / file
     h = np.fromfile(path, '>i2').reshape(2880, 5760) if path.suffix == '.img' else np.array(Image.open(path))
     assert h.min() > -32768, f'{file}: 자료 없음 값이 있다'
     H, W = h.shape
-    F, k = zonal_spectrum(np.roll(h, W * center // 360, 1) * scale)
+    h = np.roll(h, W * center // 360, 1) * scale
     e = exaggeration / radius
+    relief(name, h.astype(np.float32), e)
+    F, k = zonal_spectrum(h)
     east = np.fft.irfft(1j * k * F, W, axis=1) / coslat(H) * e
     north = -np.gradient(np.fft.irfft(F, W, axis=1), np.pi / H, axis=0) * e
     write_normal(name, east, north)

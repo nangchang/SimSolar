@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { Vector3 } from 'three'
 import { createBodyGeometry, latLonToVec } from '../src/geo.js'
 import { boostRate, createState } from '../src/state.js'
@@ -13,6 +14,19 @@ test('타원체: uv 와 위치, 법선이 행성표면위도로 맞는다', () =
     assert.ok(Math.abs(Math.asin(n.getY(i)) * 180 / Math.PI - lat) < 0.05)
     if (r > 0.05) assert.ok(Math.hypot(x / r - v.x / Math.hypot(v.x, v.z), z / r - v.z / Math.hypot(v.x, v.z)) < 1e-4)
     if (r > 0.05 && Math.abs(lat) > 1) assert.ok(Math.abs(Math.atan2(y, r) - Math.atan(q * q * Math.tan(lat * Math.PI / 180))) < 1e-4)
+  }
+})
+test('지형: 경도 이음새와 두 극이 닫히고, 고점과 저점의 방향이 원본과 맞는다', () => {
+  const { position, uv } = createBodyGeometry().attributes
+  // reference/README.md 10번의 달 최고점, 올림푸스산, 라흐마니노프 분지
+  for (const [id, lat, lon, extreme] of [['moon', 5.4, -158.7, Math.max], ['mars', 18, -133, Math.max], ['mercury', 27.6, 57, Math.min]]) {
+    const data = readFileSync(new URL(`../public/textures/${id}_relief.bin`, import.meta.url))
+    const h = new Int16Array(data.buffer, data.byteOffset, data.byteLength / 2)
+    assert.equal(h.length, position.count)
+    for (let i = 0; i < h.length; i += 257) assert.equal(h[i], h[i + 256])
+    for (const pole of [h.slice(0, 257), h.slice(-257)]) assert.equal(new Set(pole).size, 1)
+    const i = h.indexOf(extreme(...h))
+    assert.ok(Math.abs(uv.getY(i) * 180 - 90 - lat) < 1.5 && Math.abs(uv.getX(i) * 360 - 180 - lon) < 1.5, id)
   }
 })
 test('접선은 동쪽이고, 법선 × 접선은 북쪽이다', () => {

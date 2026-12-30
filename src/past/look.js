@@ -50,6 +50,9 @@ function patchOld(material, u) {
   addPatch(material, 'past', shader => {
     Object.assign(shader.uniforms, u)
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOldPos;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOldPos = position;')
+    // 지금의 지형은 법선 지도와 함께 나타난다. 달이 생길 때에는 오늘날의 운석 구덩이가 없다.
+    if (material.defines.USE_RELIEF) shader.vertexShader = 'attribute float relief;\nuniform vec4 uOld;\n' + shader.vertexShader
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normal * relief * 1e-6 * (1.0 - uOld.x);')
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\n' + GLSL)
       .replace('#include <color_fragment>', /* glsl */`#include <color_fragment>
 if (uOld.x + uOld.y > 0.0) {

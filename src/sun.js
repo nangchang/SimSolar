@@ -144,8 +144,15 @@ void main() {
   vec3 d = normalize(vP - vCam), q = dot(vCam, d) < 0.0 ? vP - dot(vP, d) * d : vCam;
   float b = length(q), h = max(b - 1.0, 0.0), edge = 1.0 - smoothstep(0.5, 0.98, h);
   vec3 n = q / b, col;
-  if (uBand == 0) col = uTint * vec3(1.0, 0.62, 0.28) * (0.3 * exp(-h / 0.03) + 0.12 * exp(-h / 0.18)) * edge;
-  else {
+  if (uBand == 0) {
+    // 태양에 고정된 방향을 따라 길게 뻗는 코로나. 멀리서 한 화소보다 가는 결은 지운다.
+    float px = length(fwidth(n)), detail = 1.0 - smoothstep(0.006, 0.03, px);
+    float plume = noise(n * 9.0 + h * 0.6);
+    float rays = 0.24 + 1.6 * plume * plume + 0.42 * noise(n * 36.0 + h);
+    rays *= 1.0 + detail * (noise(n * 145.0 + h * 3.0) - 0.5);
+    float rim = 0.46 * exp(-h / 0.025), halo = (0.22 + 0.29 * h) * exp(-h / 0.26);
+    col = uTint * (vec3(1.0, 0.73, 0.37) * rim + vec3(1.0, 0.50, 0.18) * halo * rays) * edge;
+  } else {
     vec2 uv = vec2(atan(-n.z, n.x) / PI2 + 0.5, asin(clamp(n.y, -1.0, 1.0)) / PI + 0.5);
     float m = blurredMap(uv, drift(n.y) / PI2, 3.5 + 5.0 * h);
     float rays = 0.85 + 0.3 * noise(n * 30.0 + h * 4.0);

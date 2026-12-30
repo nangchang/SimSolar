@@ -5,6 +5,25 @@ import { addPatch } from './patch.js'
 
 const [REQ, RPOL] = BODY.saturn.radiusKm
 const f = x => x.toFixed(6)
+export const CLOUD_SCALE = 1.004
+
+// 별 위치와 은하수의 결은 지도 그대로 두고, 은하면 근처의 희미한 빛을 끌어올린다.
+export function patchSky(material) {
+  addPatch(material, 'scene-sky', shader => {
+    shader.vertexShader = 'varying vec3 vSky;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvSky = position;')
+    shader.fragmentShader = 'varying vec3 vSky;\n' + shader.fragmentShader.replace('#include <map_fragment>', `
+      vec3 dir = normalize(vSky), sky = texture2D(map, vMapUv).rgb;
+      // prepare_textures.py 의 은하 북극과 은하 중심을 화면 좌표로 돌린 값
+      float lat = dot(dir, vec3(-0.86767, 0.49715, 0.00035));
+      float core = max(0.0, dot(dir, vec3(-0.05488, -0.09648, 0.99382)));
+      float band = exp(-8.0 * lat * lat);
+      vec3 dust = mix(vec3(0.023, 0.055, 0.13), vec3(0.11, 0.065, 0.12), core * core);
+      vec3 faint = sky * inversesqrt(sky + 0.008) * (1.0 - smoothstep(0.02, 0.26, sky.g));
+      diffuseColor.rgb *= sky * 1.12 + faint * (vec3(0.035, 0.065, 0.12) + dust * band)
+        + vec3(0.0008, 0.0015, 0.004) + dust * (0.024 * band);
+    `)
+  })
+}
 
 const RING_GLSL = /* glsl */`
 uniform sampler2D uScRing;
@@ -84,6 +103,19 @@ export function patchMatte(material) {
   })
 }
 
+// 대기를 비스듬히 보면 구름의 대비가 줄고 가장자리에 산란광이 남는다. 고리와 위성 그림자는 그 위에 드리운다.
+export function patchHaze(material, color) {
+  const haze = new THREE.Color(color).lerp(new THREE.Color('#e3f1ff'), 0.42)
+  addPatch(material, 'scene-haze', shader => {
+    shader.uniforms.uHaze = { value: haze }
+    shader.fragmentShader = 'uniform vec3 uHaze;\n' + shader.fragmentShader.replace('#include <lights_physical_fragment>', `
+      float limb = 1.0 - saturate(dot(nonPerturbedNormal, normalize(vViewPosition)));
+      diffuseColor.rgb *= 1.06 - 0.42 * limb;
+      diffuseColor.rgb = mix(diffuseColor.rgb, uHaze, 0.64 * pow(limb, 4.0));
+      #include <lights_physical_fragment>`)
+  })
+}
+
 // 탐사선 모형. 안테나가 지구를 보면 햇빛도 거의 그쪽에서만 와서 옆면이 캄캄하므로 제 색으로 약하게 빛나게 한다.
 // 로그 깊이를 화소 가운데에서 계산하면 삼각형 모서리에서 값이 삼각형 밖으로 벗어나 뒤쪽 면이 점점이 비친다. centroid 로 받으면 안쪽 값이 된다.
 export function patchCraft(material) {
@@ -107,11 +139,21 @@ export function patchTrail(material, r) {
 
 // 바다만 반사하고(반사 지도: 바다가 1), 도시 불빛은 밤에만. 고른 조명에서는 둘 다 끈다.
 export function patchEarth(material, u) {
-  patchLocal(material, 'scene-earth', { uScSun: u.sun, uScEven: u.even }, '', fs => fs
+  patchLocal(material, 'scene-earth', { uScSun: u.sun, uScEven: u.even, uCloudMap: u.cloudMap, uCloudCover: u.cloudCover },
+    'uniform sampler2D uCloudMap;\nuniform float uCloudCover;\n', fs => fs
     .replace('#include <roughnessmap_fragment>', 'float scOcean = texture2D(roughnessMap, vRoughnessMapUv).r * (1.0 - uScEven), roughnessFactor = 0.42;')
     .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       // 비스듬히 볼 때의 반사는 두꺼운 대기를 지나며 약해지므로 밝기를 눌러 준다
-      reflectedLight.directSpecular *= scOcean / (1.0 + 2.5 * reflectedLight.directSpecular);`)
+      reflectedLight.directSpecular *= scOcean / (1.0 + 2.5 * reflectedLight.directSpecular);
+      // 지표에서 해를 향한 광선이 구름층에 닿는 곳. 극축을 늘려 구에서 교점을 구한다.
+      vec3 k = vec3(1.0, ${f(BODY.earth.radiusKm[0] / BODY.earth.radiusKm[1])}, 1.0);
+      vec3 p = normalize(vScPos * k), s = normalize(uScSun * k);
+      float mu = max(dot(p, s), 0.0);
+      vec3 n = normalize((p + s * (sqrt(mu * mu + ${f(CLOUD_SCALE ** 2 - 1)}) - mu)) * k);
+      vec2 at = vec2(atan(-n.z, n.x) / PI2, asin(clamp(n.y, -1.0, 1.0)) / PI) + 0.5;
+      float through = 1.0 - 0.68 * min(1.0, texture2D(uCloudMap, at).r * uCloudCover) * (1.0 - uScEven);
+      reflectedLight.directDiffuse *= through;
+      reflectedLight.directSpecular *= through;`)
     .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       totalEmissiveRadiance *= smoothstep(0.05, -0.15, dot(normalize(vScPos), uScSun)) * (1.0 - uScEven);`))
 }
@@ -193,7 +235,7 @@ void main() {
   return ring
 }
 
-const SHELL = 1.025
+const SHELL = 1.045
 export function createAtmosphere(geometry, u, shade) {
   const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
     uniforms: { uScSun: u.sun, uScEven: u.even, uScAir: u.air, ...shade },
@@ -203,9 +245,12 @@ uniform float uScAir; // 대기가 있는 정도. 옛 시대에만 1보다 작�
 void main() {
   // 시선이 지구 중심에서 가장 가까워지는 거리(지구 반지름 단위). 1보다 크면 지평선 바깥이다.
   float mu = dot(normalize(vScNormal), normalize(vScView)), b = ${f(SHELL)} * sqrt(max(0.0, 1.0 - mu * mu));
-  float haze = b < 1.0 ? 1.0 - exp(-0.05 / (sqrt(1.0 - b * b) + 0.03)) : 0.81 * exp(-(b - 1.0) / 0.006) * smoothstep(${f(SHELL)}, 1.01, b);
-  float day = mix(smoothstep(-0.15, 0.3, dot(normalize(vScPos), uScSun)), 1.0, uScEven);
-  gl_FragColor = vec4(0.22, 0.5, 1.0, haze * day * uScAir * shLight(vScPos).g);
+  float haze = b < 1.0 ? 1.0 - exp(-0.075 / (sqrt(1.0 - b * b) + 0.03))
+    : 0.92 * exp(-(b - 1.0) / 0.012) * (1.0 - smoothstep(1.015, ${f(SHELL)}, b));
+  float sun = mix(dot(normalize(vScPos), uScSun), 1.0, uScEven);
+  float day = smoothstep(-0.24, 0.28, sun);
+  vec3 tint = mix(vec3(1.0, 0.32, 0.10), vec3(0.11, 0.46, 1.0), smoothstep(-0.14, 0.13, sun));
+  gl_FragColor = vec4(tint, haze * day * uScAir * shLight(vScPos).g);
 ` + FRAGMENT_TAIL,
   }))
   mesh.scale.setScalar(SHELL)

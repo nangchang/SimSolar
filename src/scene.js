@@ -18,7 +18,7 @@ import { probeState } from './probes.js'
 import { anchorOf, createPilot } from './roam.js'
 import { keepSunView, scaledPositionKm, scaledRadii, scaleRelative } from './scale.js'
 import { CLOUD_SCALE, createAtmosphere, createRing, createShade, patchClouds, patchEarth, patchHaze, patchMatte, patchSaturn, patchShade, patchSky, patchTrail } from './shading.js'
-import { createNucleus, createTail } from './tail.js'
+import { createNucleus, createTail, patchNucleus } from './tail.js'
 import { createTrail } from './trail.js'
 import { STRIP, loadImage, upload } from './upload.js'
 
@@ -96,7 +96,7 @@ export function createScene({ canvas, state, onPick, early }) {
       material.color.set(0)
       material.emissive.set(b.color)
       material.emissiveIntensity = 1.6
-    } else if (comet) material.color.set('#4a4540') // 햇빛의 4%만 되비추는 검은 핵. 알아보게 조금 밝힌다
+    } else if (comet) patchNucleus(material)
     else if (b.kind === 'gone') material.color.set(b.color)
     else {
       const c = new THREE.Color(b.color).getHex()
@@ -160,7 +160,7 @@ export function createScene({ canvas, state, onPick, early }) {
   }))
   item.sun.group.add(glow)
   const comets = items.filter(it => it.b.kind === 'comet')
-  for (const it of comets) it.tail = createTail(it.id, it.group, glow.material.map, toScene)
+  for (const it of comets) it.tail = createTail(it, bodies.get(it.id).mesh, glow.material.map, toScene)
   const dots = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({
     map: radialTexture([[0, 1], [0.7, 1], [1, 0]]), vertexColors: true, size: DOT_PX, sizeAttenuation: false,
     transparent: true, depthWrite: false, toneMapped: false,

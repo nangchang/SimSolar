@@ -95,6 +95,25 @@ test('핼리 혜성: 가까우면 꼬리를, 멀면 핵을 담고, 크기 배율
   const near = ['halley', 1986, 86400, true]
   assert.deepEqual(s, [['halley', 2026, 3600, false], near, true, ['earth', 1986, 3600, false], near, true, near, true, 'sun'])
 })
+test('핼리 혜성: 핵을 같은 크기로 보면 실제 비율과 600배에서 분출이 비슷하고, 시각을 되돌리면 같은 모습이다', () => {
+  const s = open('?focus=halley&t=1986-02-09T11:00Z&cam=196,49,5&size=1&dist=1&rate=0&ui=0', `
+    const { renderer, scene, camera, bodies } = view, gl = renderer.getContext(), ms = state.timeMs
+    const jets = bodies.get('halley').group.children.find(o => o.material?.uniforms?.uOuter)
+    const read = () => {
+      renderer.render(scene, camera)
+      const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, a = new Uint8Array(w * h * 4)
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, a)
+      return a
+    }
+    const count = (sizeScale, timeMs) => {
+      state.set({ sizeScale, timeMs }); __sim.draw()
+      if (!jets.visible) return 0
+      const on = read(); jets.visible = false; const off = read(); jets.visible = true
+      return on.reduce((n, v, i) => n + (i % 4 === 1 && v - off[i] > 8), 0)
+    }
+    return [count(1, ms), count(600, ms), count(600, Date.UTC(2026, 0)), count(600, ms)]`, STILL)
+  assert.ok(s[0] > 100 && Math.abs(s[0] / s[1] - 1) < 0.05 && !s[2] && s[1] === s[3], JSON.stringify(s))
+})
 test('사건을 떠나면 손대지 않은 설정은 되돌린다', () => {
   const s = open('?t=2010-06-01T00:00Z', `const out = [], look = () => out.push([state.focusId, state.rate, state.sizeScale, state.playing]), event = k => press('[data-event="' + k + '"]')
     press('[data-body=juno]'); await frames(3); event(5); look(); press('[data-body=juno]'); look(); press('[data-body=earth]'); look()

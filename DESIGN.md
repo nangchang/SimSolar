@@ -133,7 +133,7 @@
 | `src/probes.js` | `loadProbes(baseUrl)` · `probeSpan(id)` `{ startMs, endMs, forecastMs }` · `probeState(id, ms)` `{ pos, vel, near }`. 둘 다 자료가 없으면 `null` · 시험용 `useProbes` · 궤적선용 `probeHost`, `probeNodes`, `smooth`, `toMs` |
 | `src/eclipses.js` | `nextEclipse(kind, ms, dir, seen)` → `{ ms, name }` 또는 `null`. 이전·다음 일식(`solar`)과 월식(`lunar`)이 최대인 때 · `shadowSpot(ms)` 달 그림자의 축이 지구에 닿는 방향 |
 | `src/scale.js` | `scaledRadii(opts, ms)` → `{ id: 적도 반지름 km }` · `scaledPositionKm(id, ms, opts)` 태양 중심 · `scaleRelative(id, vecKm, opts, ms)` 궤도선용. `opts = { sizeScale, distPower }` · `scaleProbe(p, rel, opts)` 탐사선 밀어내기. `scaledPositionKm`도 탐사선이 기간 밖이면 `null` · `keepSunView(d, a, b)` 배율을 바꾼 뒤 태양을 보는 거리 |
-| `src/tail.js` | `createNucleus(ratio)` 핵 · `createTail(id, group, glow, toScene)` → `{ reach, act, side, update(ms, opts, here), face(away, px) }` 코마와 꼬리 · `tailAt(id, ms)` 꼬리의 줄(태양 중심 km) 또는 3 AU 밖이면 `null` · `grainAt`, `activity`, `AGES` |
+| `src/tail.js` | `createNucleus(ratio)`, `patchNucleus(material)` 핵과 표면의 결 · `createTail(item, mesh, glow, toScene)` → `{ reach, act, side, update(ms, opts, here), face(away, px) }` 분출과 코마, 꼬리 · `tailAt(id, ms)` 꼬리의 줄(태양 중심 km) 또는 3 AU 밖이면 `null` · `grainAt`, `activity`, `AGES` |
 | `src/trail.js` | `createTrail()` → `(id, ms, opts)` → `{ count, points, alpha }` 또는 `null`. 초점을 둔 탐사선이 지나온 길과 갈 길 |
 | `src/craft.js` | `createCraft({ renderer, scene, camera, baseUrl })` → `async (이름)` → 탐사선 모형. 못 받으면 다음에 고를 때 다시 받는다 |
 | `src/flight.js` | 카메라가 날아가는 길. `flightAt`, `turnTo`, `unwrap` · `gaze`, `carry` 같은 천체 둘레를 돌 때 천체를 가운데에 두는 자세 · `clearLift(…)` 다른 천체를 비켜 갈 각도 · `dodge(eye, bodies, flying)` 다가오는 천체를 비켜선 눈의 자리 · `hidden(eye, bodies)` 앞이 가렸는가 · `beside(…)` 곁의 행성이 뒤에 함께 보이게 탐사선을 볼 방향 |

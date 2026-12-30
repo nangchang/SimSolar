@@ -234,6 +234,7 @@ const SIGHTS = [
 // 따로 여는 시뮬레이션. 고른 천체나 시대의 정보 창에서도 연다
 const SIMULATIONS = [
   ['모형', L('태양계의 탄생', 'Birth of the Solar System'), L('구름이 무너져 행성이 자라기까지를 중력 계산으로 봅니다.', 'From a collapsing cloud to grown planets, with computed gravity.'), '', 'birth.html'],
+  ['모형', L('실시간 태양', 'Live Sun'), L('흑점 무리를 만들고, 자기장이 극으로 흘러가 뒤집히는 것을 봅니다. 태양을 고르면 정보 창에도 있습니다.', 'Make sunspot groups and watch the magnetic field drift to the poles and flip. Also in the info panel when you choose the Sun.'), '', 'sun.html'],
   ['모형', L('실시간 목성', 'Live Jupiter'), L('구름을 눌러 소용돌이를 만듭니다. 목성을 고르면 정보 창에도 있습니다.', 'Click the clouds to make a vortex. Also in the info panel when you choose Jupiter.'), '', 'jupiter.html'],
   ['모형', L('실시간 토성', 'Live Saturn'), L('북극의 육각형 둘레로 소용돌이가 휘어 돕니다. 토성을 고르면 정보 창에도 있습니다.', 'Vortices bend around the north polar hexagon. Also in the info panel when you choose Saturn.'), '', 'saturn.html'],
 ]
@@ -265,7 +266,7 @@ const HTML = `
   <div class="side">
     <details class="panel info"><summary><h2><span data-el="name"></span> ${L('정보', 'info')}</h2></summary><div class="body">
       <div data-el="old"><a class="go" data-el="birth" href="birth.html">${L('중력 계산으로 보는 태양계의 탄생', 'Birth of the Solar System, simulated')}</a><dl data-el="then"></dl><div data-el="claims"></div></div>
-      <div data-el="present"><a class="go" data-el="live">${L('실시간 시뮬레이션: 소용돌이 만들기', 'Live simulation: make a vortex')}</a>
+      <div data-el="present"><a class="go" data-el="live"></a>
       <p class="claim" data-el="about"></p>
       <dl data-el="facts"></dl>
       <dl>
@@ -391,8 +392,12 @@ export function createUI({ root, state, actions }) {
       el.eventList.innerHTML = b.events ? b.events.map((e, k) => `<li><button type="button" data-event="${k}">${e.name} <small>${listDay.format(k || !probe ? e.ms : b.launchMs)}</small></button></li>`).join('') : ''
       el.sun.hidden = s.focusId !== 'sun'
       el.eclipses.hidden = s.focusId !== 'earth' && s.focusId !== 'moon'
-      el.gas.hidden = el.flowHint.hidden = el.live.hidden = !hasFlow(s.focusId)
-      if (hasFlow(s.focusId)) el.live.href = `${s.focusId}.html`
+      el.gas.hidden = el.flowHint.hidden = !hasFlow(s.focusId)
+      el.live.hidden = !hasFlow(s.focusId) && s.focusId !== 'sun'
+      if (!el.live.hidden) {
+        el.live.href = `${s.focusId}.html`
+        el.live.textContent = s.focusId === 'sun' ? L('실시간 시뮬레이션: 흑점 만들기', 'Live simulation: make sunspots') : L('실시간 시뮬레이션: 소용돌이 만들기', 'Live simulation: make a vortex')
+      }
       lastDraw = -Infinity
     }
     for (const r of all('[name=band]')) r.checked = r.value === s.sunBand

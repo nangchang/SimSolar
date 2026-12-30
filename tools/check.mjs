@@ -1,4 +1,4 @@
-// npm test 로는 볼 수 없는 동작을 브라우저에서 확인한다: 탐사선의 초점, 기다림, 실패, 사건 단추, 날짜 칸, 카메라, 메뉴, 장면 주소, 볼거리와 사건 목록, 핼리 혜성, 나비 그림, 자유 비행, 식과 위성의 그림자, 먼 미래와 옛 시대, 태양계의 탄생, 실시간 목성과 토성. --test-name-pattern 으로 네 묶음쯤 나눠 함께 돌리면 1분 반쯤 걸린다.
+// npm test 로는 볼 수 없는 동작을 브라우저에서 확인한다: 탐사선의 초점, 기다림, 실패, 사건 단추, 날짜 칸, 카메라, 메뉴, 장면 주소, 볼거리와 사건 목록, 핼리 혜성, 나비 그림, 자유 비행, 식과 위성의 그림자, 먼 미래와 옛 시대, 태양계의 탄생, 실시간 목성, 토성, 태양. --test-name-pattern 으로 네 묶음쯤 나눠 함께 돌리면 1분 반쯤 걸린다.
 // 사용: 개발 서버를 켜 두고 node tools/check.mjs [주소]
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -119,12 +119,12 @@ test('볼거리와 사건: 탐사선의 사건은 궤적을 받은 뒤에 켜지
     assert.ok(BODY[focus] && /^\d+,-?[0-8]?\d,[\d.]+$/.test(cam) && Date.parse(t) && Object.entries(rest).every(([k, v]) => ok[k]?.test(v)), link)
   }
 })
-test('다른 화면으로 가는 단추: 실시간 시뮬레이션은 목성과 토성에서만, 태양계의 탄생은 옛 시대에서만 정보 창에 나온다', () => {
+test('다른 화면으로 가는 단추: 실시간 시뮬레이션은 목성, 토성, 태양에서만, 태양계의 탄생은 옛 시대에서만 정보 창에 나온다', () => {
   const s = open('?focus=mars&rate=0', `const shown = async () => { await new Promise(r => setTimeout(r, 200)); await frames(3); return [...document.querySelectorAll('.info .go')].filter(a => a.offsetParent).map(a => a.getAttribute('href')).join() }, out = [await shown()]
-    for (const id of ['jupiter', 'saturn', 'io']) { press('[data-body=' + id + ']'); out.push(await shown()) }
+    for (const id of ['jupiter', 'saturn', 'sun', 'io']) { press('[data-body=' + id + ']'); out.push(await shown()) }
     press('[data-body=jupiter]'); for (const q of ['[data-past="14"]', '[data-ahead="0"]']) { press(q); press('[data-body=jupiter]'); out.push(await shown()) }
     return out`, STILL)
-  assert.deepEqual(s, ['', 'jupiter.html', 'saturn.html', '', 'birth.html', ''])
+  assert.deepEqual(s, ['', 'jupiter.html', 'saturn.html', 'sun.html', '', 'birth.html', ''])
 })
 test('빠르게 재생하거나 날아가도 카메라가 다른 천체 속에 들지 않고, 화면이 홱 돌지 않는다', () => {
   const s = open('?rate=0', `const { camera, bodies, controls: { object: rig } } = view, H = 3600e3, R = id => bodies.get(id).spin.scale.x, at = id => bodies.get(id).group.position, out = []
@@ -551,12 +551,23 @@ for (const [planet, name] of [['jupiter', '목성'], ['saturn', '토성']]) test
     await frames(3); return { flows, out, passed: $('[data-el=passed]').textContent, notice: notice(), name: $('h2').textContent, here: $('nav [aria-current]').textContent, back: $('.go').getAttribute('href') }`)
   assert.deepEqual(s, { name: `실시간 ${name}`, here: name, back: `./?focus=${planet}`, flows: true, out: [[false, 0], [false, 0], [false, 0], [true, 1], [true, 1], [false, 0], [true, -1]], passed: '0시간', notice: '' })
 })
+test('실시간 태양: 흐르고, 누른 자리에 고른 극성의 흑점 무리가 생기고, 끌면 생기지 않고, 처음부터 다시 하면 사라지고, 자기장 화면으로 바뀐다', () => {
+  const s = open('sun.html', `const { flux, head, state: live } = __live, { nx, ny } = head, c = $('#view'); c.setPointerCapture = c.releasePointerCapture = () => {}
+    const at = (type, x, y) => c.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, isPrimary: true, button: 0, pointerId: 1, bubbles: true })), tap = (x, y, to = x) => { at('pointerdown', x, y); at('pointerup', to, y) }
+    const was = flux.field().slice(); await frames(60); const flows = flux.field().some((v, k) => v !== was[k]); press('[data-el=play]'); press('[data-el=restart]'); await frames(2)
+    const base = flux.field().slice(), look = () => { let hi = 0, lo = 0, a = 0, b = 0; flux.field().forEach((v, k) => { const d = v - base[k]; if (d > hi) hi = d, a = k % nx; if (d < lo) lo = d, b = k % nx }); return hi > 500 && lo < -500 ? Math.sign(a - b) : 0 } // 1: + 극이 서쪽(경도가 큰 쪽)
+    const out = [look()]; __live.camera.position.set(0, .9, -3).setLength(3); await frames(4) // 동경 90°, 북위 17°
+    tap(760, 330, 820); out.push(look()); tap(1270, 20); out.push(look()); c.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); out.push(look()); press('[data-el=restart]'); out.push(look())
+    press('[name=spin][value="-1"]'); c.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); out.push(look()); press('[name=view][value=magnetic]'); await frames(3)
+    return { flows, out, view: live.view, passed: $('[data-el=passed]').textContent, notice: notice(), name: $('h2').textContent, here: $('nav [aria-current]').textContent, back: $('.go').getAttribute('href'), rows: $('[data-el=facts]').children.length }`)
+  assert.deepEqual(s, { flows: true, out: [0, 0, 0, 1, 0, -1], view: 'magnetic', passed: '0시간', notice: '', name: '실시간 태양', here: '태양', back: './?focus=sun', rows: 3 })
+})
 test('실시간 목성: 계산할 수 없는 기기와 받지 못한 자료를 알린다', () => {
   const wait = `const wait = setInterval(() => { if (document.querySelector('[role=alert]')) { clearInterval(wait); window.__ready = true } }, 50)`
   assert.match(open('jupiter.html', `return $('.notice').textContent`, `const real = WebGL2RenderingContext.prototype.getExtension; WebGL2RenderingContext.prototype.getExtension = function (n) { return n === 'EXT_color_buffer_float' ? null : real.call(this, n) }; ${wait}`, true), /실시간 계산을 할 수 없습니다/)
   assert.match(open('jupiter.html', `return $('.notice').textContent`, `fetch = async () => new Response('', { status: 404 }); ${wait}`, true), /읽지 못했습니다/)
 })
-test('영어: 네 화면에 한글이 남지 않고, 언어를 바꿔도 장면이 그대로다', () => {
+test('영어: 다섯 화면에 한글이 남지 않고, 언어를 바꿔도 장면이 그대로다', () => {
   const LEFT = `const left = root => [...root.querySelectorAll('*')].filter(e => !e.closest('[lang=ko],script,style')).flatMap(e => [...[...e.childNodes].filter(n => n.nodeType === 3).map(n => n.data), ...['title', 'aria-label', 'aria-valuetext'].map(k => e.getAttribute(k) ?? '')]).filter(t => /[가-힣]/.test(t)), found = new Set(), look = () => left(document).forEach(t => found.add(t))`
   const s = open('?focus=mars&t=2010-06-01T00:00Z&size=40&play=0&lang=en', `${LEFT}; look()
     for (const b of document.querySelectorAll('[data-body]:not(:disabled)')) { b.click(); await frames(8); look() }
@@ -565,5 +576,5 @@ test('영어: 네 화면에 한글이 남지 않고, 언어를 바꿔도 장면�
     const a = $('[data-lang]'); a.addEventListener('click', e => e.preventDefault()); a.click(); return { left: [...found], href: a.getAttribute('href'), lang: document.documentElement.lang }`, STILL)
   const q = new URLSearchParams(s.href)
   assert.deepEqual([s.left, s.lang, q.get('lang'), q.get('focus'), q.get('size'), q.get('t')], [[], 'en', 'ko', 'mars', '40', '2010-06-01T00:00:00.000Z'])
-  for (const page of ['birth.html?run=7&t=4000&lang=en', 'birth.html?t=60&lang=en', 'jupiter.html?play=0&lang=en', 'saturn.html?play=0&lang=en']) assert.deepEqual(open(page, `${LEFT}; await frames(8); look(); return [...found]`), [], page)
+  for (const page of ['birth.html?run=7&t=4000&lang=en', 'birth.html?t=60&lang=en', 'jupiter.html?play=0&lang=en', 'saturn.html?play=0&lang=en', 'sun.html?play=0&lang=en']) assert.deepEqual(open(page, `${LEFT}; await frames(8); look(); return [...found]`), [], page)
 })

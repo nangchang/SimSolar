@@ -38,4 +38,4 @@ test('토성의 육각형: 60°마다 되풀이되고, 동서 평균이 0이며,
   assert.ok(Math.abs(at(30) - at(0)) > .5 * size) // 변의 가운데와 모서리
   assert.ok(Math.max(...row(60).map(Math.abs)) < 1e-3 * size)
 })
-test('흐른 시간', () => { assert.deepEqual([0, 5.9, 24, 77].map(elapsedText), ['0시간', '5시간', '1일 0시간', '3일 5시간']) })
+test('흐른 시간', () => { assert.deepEqual([0, 5.9, 24, 77, 24 * 365, 24 * 800].map(elapsedText), ['0시간', '5시간', '1일 0시간', '3일 5시간', '365일 0시간', '2년 69일']) })

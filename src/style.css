@@ -280,11 +280,12 @@ dialog form { position: sticky; top: 0; display: flex; justify-content: space-be
   :lang(en) > body .reel p { flex-direction: column; gap: 0 } /* 한 줄에 들어가지 않는다 */
 }
 
-/* 실시간 목성과 토성(jupiter.html, saturn.html) */
+/* 실시간 목성, 토성, 태양(jupiter.html, saturn.html, sun.html) */
+.trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px }
 .live nav { margin-bottom: 10px }
 .live nav .go { margin: 0 }
 .live .go[aria-current], .live .go[aria-current]:hover { background: var(--accent); color: var(--on-accent) }
-.live .slider { margin-top: 10px }
+.live fieldset + fieldset, .live .slider, .live dl { margin-top: 10px }
 .live [data-el=restart] { width: 100%; margin-top: 12px }
 :lang(en) > body .live { & .seg { grid-auto-columns: auto } & .slider span { flex-wrap: wrap; row-gap: 0 } & .go { padding-inline: 4px } } /* 영어는 낱말이 길다 */
 .passed { min-width: 150px }

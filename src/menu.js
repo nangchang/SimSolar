@@ -1,4 +1,4 @@
-// 네 화면이 함께 쓴다: 언어와 메뉴 숨기기 단추와, 메뉴가 비워 둔 자리의 가운데에 천체를 두는 카메라.
+// 다섯 화면이 함께 쓴다: 언어와 메뉴 숨기기 단추와, 메뉴가 비워 둔 자리의 가운데에 천체를 두는 카메라.
 import { NARROW } from './birth/words.js'
 import { L, langLink } from './lang.js'
 

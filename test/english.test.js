@@ -7,7 +7,7 @@ globalThis.location = { search: '?lang=en' }
 globalThis.document = { documentElement: {}, querySelectorAll: () => [] }
 Object.defineProperty(globalThis, 'localStorage', { value: { setItem() {}, getItem: () => null } })
 const load = path => import(`../src/${path}`)
-const [{ ABOUT }, { BODIES, BODY, COMETS, GONE, PROBES }, ui, words, birth, { combine }, { nextEclipse }, { orbitOf }, { elapsedText }, { AHEAD, PAST }] =
+const [{ ABOUT }, { BODIES, BODY, COMETS, GONE, PROBES }, ui, words, birth, { combine }, { nextEclipse }, { orbitOf }, { elapsedText, sunRows }, { AHEAD, PAST }] =
   await Promise.all(['about.js', 'bodies.js', 'ui.js', 'birth/words.js', 'birth/text.js', 'birth/orbits.js', 'eclipses.js', 'ephemeris.js', 'live/ui.js', 'era.js'].map(load))
 const ERAS = [[PAST, await load('past/text.js')], [AHEAD, await load('future/text.js')]]
 
@@ -17,7 +17,7 @@ const said = claims => claims.map(([kind, text]) => { assert.ok(kind in words.KI
 test('영어: 이름, 단위, 정보 창', () => {
   clean(Object.values(BODY).flatMap(b => [b.name, ...(b.events ?? []).map(e => e.name)]), Object.keys(words.KIND).map(words.badge), Object.values(ABOUT))
   clean(ui.RATES.flatMap(r => [ui.rateLabel(r), ui.rateLabel(-r)]), [...BODIES, ...GONE].flatMap(ui.bodyRows), PROBES.flatMap(ui.probeRows), COMETS.flatMap(ui.cometRows))
-  clean(['solar', 'lunar'].map(kind => nextEclipse(kind, Date.UTC(2026, 0), 1).name), [0, 1, 25, 77].map(elapsedText))
+  clean(['solar', 'lunar'].map(kind => nextEclipse(kind, Date.UTC(2026, 0), 1).name), [0, 1, 25, 77, 9000].map(elapsedText), sunRows({ cycle: .48, north: -1.2, south: 3 }).flat())
   const span = { startMs: Date.UTC(1997, 9, 15), endMs: Date.UTC(2017, 8, 15), forecastMs: Date.UTC(1992, 3, 24) }
   clean(Object.values(BODY).flatMap(b => [0, Date.UTC(2030, 0)].flatMap(ms => [1, 600].flatMap(size => ui.notes(b, ms, size, b.kind === 'probe' ? span : null)))), [...PROBES, ...COMETS].map(b => ui.spanText(b, span)))
 })

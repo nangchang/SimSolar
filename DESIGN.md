@@ -51,6 +51,13 @@
 - `<행성>.bin`: 위도마다(남쪽부터) float32 여덟 개(평균류[칸/초], 배경 와도, 속도 계수, 극의 감쇠, 삼중대각의 아래·위, F, 1/r²), 이어서 출발 와도 float16 2048×1024(모두 4.2MB). 토성(`hexagon: true`)은 끝에 float32로 위도마다의 유선함수, 그 동서 평균, 남북으로 미는 칸 수, 그리고 경도마다 육각형 변까지 거리의 편차가 붙는다(`dynamics.py`의 `hexagon_table`, `hexagon_shape`).
 - 구름 그림은 `public/flow/<행성>/`의 프레임을 하루(네 장) 간격으로 쓴다.
 
+### 실시간 태양의 자료 규약
+
+`tools/live_sun.py`가 `reference/sun/`의 HMI 자기장 지도(카링턴 회전 2295)에서 만든다. 옮길 때 칸의 넓이로 평균해 알짜 자속이 0으로 남는다.
+
+- `sun.json`: `{ "nx": 512, "ny": 256, "step", "epochMs" }`. `step`은 정수 하나의 크기(가우스)다.
+- `sun.bin`: 리틀 엔디언 int16, nx × ny. 행은 남쪽부터, 위도 간격이 고르고, 가운데가 카링턴 경도 0°.
+
 ## 태양 자료 규약: `public/sun/`
 
 - `visible.jpg`(가시광), `aia_171.jpg`, `aia_193.jpg`, `aia_304.jpg`: 모두 흑백이고 색은 셰이더가 입힌다. 텍스처 규약과 같음. 가운데가 카링턴 0°. 빈 곳은 메워져 있다.
@@ -130,7 +137,7 @@
 | `src/sun.js` | `createSun({ renderer, spin, mesh, state, flares, baseUrl })` → `{ ready, update(ms), failed }`. 지금 보는 파장의 지도를 먼저, 나머지와 고리를 그 뒤에 따로따로 받아 붙인다. 고른 파장을 아직 받는 중이면 앞의 파장을 그대로 보여 준다. `failed`는 못 받은 파장의 `Set` |
 | `src/lang.js` | 화면의 언어(한국어, 영어). `L(ko, en)` 문구 · `LANG`, `EN` · `plural(count, word)` · `langLink`, `setLangLink(root, query)` 언어를 바꾸는 단추. 언어는 페이지를 열 때 `?lang=`, 저장된 선택, 브라우저 언어 차례로 정하고, 바꾸면 다시 연다. **글을 더하거나 고칠 때는 두 언어를 함께 쓴다.** HTML에 적힌 글의 영어는 `data-en`에 둔다. 근거의 종류(`측정`, `모형`, `가설`, `보기용`)와 플레어의 `통계`는 열쇠라서 영어에서도 그대로다. 빠뜨린 영어는 `test/english.test.js`와 `tools/check.mjs`가 찾지만, 받기에 실패했을 때처럼 드물게 뜨는 알림은 둘 다 보지 못한다 |
 | `src/ui.js` | `createUI({ root, state, actions })` → `{ update(ms, extra), notify(text) }`. `extra()`는 정보 창을 다시 쓸 때(0.1초마다)만 불리고 `{ info, span, probesFailed, probesHere, flares, chart, flareNote, failedBands, flowStill, sizeTimes }`를 준다 · `SIGHTS` 볼거리 10개. 주소로 열고, 화면에 그 일이 보이는 것만 담는다 · 시간 속도와 숫자 표기, 탐사선 기간과 안내문 함수들 |
-| `src/menu.js` | 네 화면이 함께 쓴다. `appTools` 언어와 메뉴 숨기기 단추, `createMenu(ui, onChange)` → `{ hidden, room() }` 메뉴를 숨기는 단추와 메뉴가 비워 둔 자리 · `centerOf(room, width, height)` 천체를 둘 자리 · `createAim(glide)` → `aim(camera, room, width, height)` 카메라가 보는 점을 그 자리에 비치게 한다. 화면의 가운데가 천체의 가운데가 아니므로, 화면의 자리를 구할 때는 돌려받은 `[x, y]`를 쓴다 |
+| `src/menu.js` | 다섯 화면이 함께 쓴다. `appTools` 언어와 메뉴 숨기기 단추, `createMenu(ui, onChange)` → `{ hidden, room() }` 메뉴를 숨기는 단추와 메뉴가 비워 둔 자리 · `centerOf(room, width, height)` 천체를 둘 자리 · `createAim(glide)` → `aim(camera, room, width, height)` 카메라가 보는 점을 그 자리에 비치게 한다. 화면의 가운데가 천체의 가운데가 아니므로, 화면의 자리를 구할 때는 돌려받은 `[x, y]`를 쓴다 |
 | `src/main.js` | 전부 연결. 주소 매개변수 `t`(ISO 시각), `past`, `future`(백만 년. `t`보다 먼저다), `focus`, `view`, `cam`, `rate`, `play=0`, `size`, `dist`, `band`, `ui=0`. `actions.copyLink`가 지금 장면을 이 값들로 적는다. `cam`이 있으면 자료를 다 받거나 화면에 손댈 때까지 시간을 세워 둔다. 준비되면(탐사선에 초점이 있으면 그 모형까지) `window.__ready = true`, `window.__sim = { state, … }`. 천체로 갈 때는 `actions.focus(id)`를 쓴다. `state`의 `focusId`만 바꾸면 모형을 받지 않는다. 잘못된 값과 빈 값은 버린다. `rate=0`은 멈춘 채로 연다 |
 
 옛 시대. `src/ephemeris.js`와 `src/scale.js`가 `ms`를 보고 여기로 넘어오므로, 부르는 쪽은 시대를 가리지 않아도 된다. 다만 `info`, `velocityKms`, `subsolarLonLat`, `sunL0`은 1900년 뒤에만 맞고, `scaledRadii`와 `scaleRelative`는 `ms`를 주지 않으면 1900년의 값을 준다. 아직 없거나 사라진 천체의 위치는 `null`이다.
@@ -168,13 +175,17 @@
 | `src/birth/words.js` | `num`, `yearsText`, `ageText`, `sinceText` 숫자와 때의 표기 · `KIND` 근거의 종류 · `badge`, `claimHtml`, `rowsHtml`, `ticksHtml`, `drawPlay` 두 조작 화면이 함께 쓰는 HTML 조각과 재생 단추 · `NARROW` 패널이 서랍이 되는 화면의 조건. `text.js`와 `ui.js`가 본 화면으로 딸려 가지 않게 아무것도 불러오지 않는다 |
 | `src/birth/text.js`, `ui.js`, `main.js` | 설명과 출처, 조작 화면, 전부 연결. 주소 매개변수 `t`(백만 년)를 주면 그 시각에 멈춘 채 열고, `run`(결과의 번호)만 주면 `rocks` 장부터 재생한다. 결과를 바꿀 때는 페이지를 다시 연다. `allHtml`은 모든 결과의 안쪽 행성을 한 줄씩 그린 것이고, 창을 처음 열 때 `run2.json`~`run12.json`을 받는다. `window.__birth` |
 
-실시간 목성(`jupiter.html`)과 토성(`saturn.html`)도 다른 페이지다. 스크립트는 같고 `<body data-planet>`으로 행성을 고른다. 페이지를 나눠 두면 행성을 바꿀 때 앞 행성의 GPU 메모리가 비워진다. 고른 조명이라 토성의 고리와 본체가 서로 드리우는 그림자는 없다. 원칙 1의 예외로, 앞 상태에서 다음 상태를 이어 계산한다. 그래서 날짜와 이어지지 않고 앞으로만 흐른다. `src/style.css`, `src/keys.js`, `src/geo.js`, `src/patch.js`, `src/shading.js`의 `patchMatte`와 `createRing`, `src/upload.js`, `src/birth/words.js`를 다른 화면과 함께 쓴다.
+실시간 목성(`jupiter.html`), 토성(`saturn.html`), 태양(`sun.html`)도 다른 페이지다. 목성과 토성은 스크립트가 같고 `<body data-planet>`으로 행성을 고른다. 태양은 푸는 것이 달라 `src/live/sun/`에 따로 있고, 무대와 조작 화면만 함께 쓴다. 페이지를 나눠 두면 행성을 바꿀 때 앞 행성의 GPU 메모리가 비워진다. 고른 조명이라 토성의 고리와 본체가 서로 드리우는 그림자는 없다. 원칙 1의 예외로, 앞 상태에서 다음 상태를 이어 계산한다. 그래서 날짜와 이어지지 않고 앞으로만 흐른다. `src/style.css`, `src/keys.js`, `src/geo.js`, `src/patch.js`, `src/shading.js`의 `patchMatte`와 `createRing`, `src/upload.js`, `src/birth/words.js`를 다른 화면과 함께 쓴다.
 
 | 파일 | 내보내는 것 |
 |---|---|
 | `src/live/fluid.js` | `createFluid(renderer, head, buffer)` → `{ step(fresh, calm), work(share, fresh), add(patches), reset(), state, psi, vel, traces, hour }`. `tools/flow/dynamics.py`의 계산을 셰이더로 옮긴 것이라 한쪽을 고치면 다른 쪽도 고치고 `compare_live.mjs`로 견준다. 경도는 푸리에 변환, 위도는 순환 축약으로 풀어 되풀이해 맞추는 과정이 없다. 와도가 실수라 이웃한 두 위도를 복소수 하나로 묶어 변환한다(`psi`도 그렇게 묶여 있다). `state`, `vel`의 0번은 화면에 보이는 지금, 1번은 만드는 중인 다음 걸음이고, `work(share)`가 한 걸음을 여러 프레임에 나눠 만든다. `traces`는 구름이 태어난 뒤로 흘러온 거리이고 한 시간(`hour` 걸음)에 한 번만 옮긴다 토성의 육각형은 멈춰 있는 배경(유선함수와 배경 와도)으로 더한다 · `hexagonField(head, buffer)`, `randomPatches(forcing, random)` |
 | `src/live/clouds.js` | `createClouds(renderer, fluid, head, planet)` → `{ mesh, step(), work(share), update(part), loading }`. 세 세대의 그림을 `traces`로 읽어 섞는다. 색을 옮기지 않으므로 그림이 번지지 않는다. 그림 한 화소(110km)보다 가는 결은 같은 그림에서 띠의 경계가 적은 위도(`GRAIN`)를 8배 촘촘하게 읽어 얹은 보기용이다 · `ageOf(k, hours)`, `birthAt(hours)` |
-| `src/live/ui.js`, `main.js` | 조작 화면, 전부 연결. `play=0`이면 멈춘 채 연다. 32비트 텍스처에 그리지 못하는 기기에서는 안내만 띄운다 |
+| `src/live/stage.js` | 실시간 화면 셋이 함께 쓰는 무대. `createStage({ renderer, canvas, scene, mesh, eye, state, room, tap, advance, draw, after })` 카메라, 누르기, 프레임 돌리기 · `openRenderer`, `launch`, `get` 준비와 실패 안내 |
+| `src/live/sun/flux.js` | `createFlux(head, seed)` → `{ advance(days), add(groups), field(), mean(from, to), reset() }`. 표면 자속 수송 모형. 자전, 극 쪽 흐름, 확산이 위도에만 달려 있어 경도 파수마다 따로 풀린다. 위도는 음해법이라 극에서도 안정하고, 흐름과 확산을 칸 사이의 유량으로 적어 알짜 자속이 새지 않는다 · `emerge(since, days, random)` 새 흑점 무리 · `driftAt`, `flowAt`, `spotNumber`, `spanOf`. three.js와 DOM을 쓰지 않아 `test/live-sun.test.js`가 그대로 돌려 본다 |
+| `src/live/sun/look.js` | `createLook(head)`. 자기장의 세기에 잔무늬를 곱해 문턱을 넘은 곳을 흑점으로 칠한다. 흑점의 목록을 따로 두지 않으므로, 자기장이 흩어지면 흑점도 저절로 사라진다. 잔무늬 두 벌을 12일마다 번갈아 새로 골라 차등 자전에 늘어지지 않게 한다. 셰이더 조각은 `src/sunglsl.js`를 본 화면의 태양과 함께 쓴다 |
+| `src/live/sun/main.js` | 태양의 연결. 1초에 20걸음만 풀고 그 사이는 셰이더가 두 걸음을 섞는다. 한 걸음의 길이는 고른 빠르기에 따라 다르다 |
+| `src/live/ui.js`, `main.js` | 조작 화면(셋이 함께 쓴다), 목성과 토성의 연결. `play=0`이면 멈춘 채 연다. 32비트 텍스처에 그리지 못하는 기기에서는 안내만 띄운다 |
 
 ## 받기와 그리기
 
@@ -219,4 +230,19 @@
   - 혼돈계라 `tools/birth/`를 다시 돌려도 다른 기계에서는 같은 결과가 나오지 않는다. 고른 결과는 `public/birth/`에 있다. 끝 궤도를 실제에 맞추어 고치지 않고, 화면에서 실제 궤도와 나란히 보인다.
   - 기체 속의 이동은 그리지 않는다. 거대 행성은 처음부터 공명 배열의 자리에서 자란다. 그랜드 택 같은 가설은 넣지 않았다.
   - 달을 만든 충돌 장면은 계산이 아니다. 완전 병합 계산에서는 달이 생기지 않으므로 때, 충돌체의 질량, 빠르기의 배수만 계산에서 가져온다.
+- 실시간 태양: 표면을 지나는 자기장 하나만 푼다. 카링턴 좌표에서 보므로 자전은 보이지 않고 위도마다의 차이만 보인다. 새 흑점 무리는 평균 주기의 통계에서 뽑은 것이라 예보가 아니고, 주기의 길이는 늘 11년이다. 한 번에 통째로 솟는다. 흑점의 모양, 자기장 화면의 그물 무늬, 가장자리의 밝은 무늬, 멈춰 있는 쌀알무늬는 보기용이다.
 - 플라스마(MHD)나 3차원 대기는 풀지 않는다.
+
+## 실시간 화면의 다음 후보
+
+목성, 토성, 태양까지 만들었다. 아직 만들지 않은 것은 다음과 같다.
+
+| 후보 | 가능성 | 이미 있는 것 | 새로 필요한 것 | 볼거리 |
+|---|---|---|---|---|
+| 천왕성·해왕성 | 높음 | 목성·토성의 계산(`src/live/fluid.js`), 크기와 자전 | 풍속 자료, 구름 그림, 흐름 설정 | 원래 무늬가 옅어 적다 |
+| 태양의 자기 고리와 자외선 | 중간 | 자기력선 계산(`tools/prepare_sun.py`), 고리 셰이더(`src/sun.js`) | 변하는 자기장에서 고리를 다시 구하는 빠른 방법 | 흑점 무리를 만들면 고리가 함께 솟는다 |
+| 태양의 쌀알무늬 | 일부만 | 없음 | 좁은 영역의 대류 계산. 표면에 수백만 개라 전체는 풀 수 없다 | 가까이서 끓는 표면 |
+
+- 목성과 토성에 더할 것: 풍속 바꾸기, 대적점 없애기, 혜성 떨어뜨리기.
+- 태양에 더할 것: 위도와 시간으로 편 자기장 그림(나비 그림), 주기의 세기 바꾸기.
+- 암석 행성과 위성은 표면에 흐르는 것이 없어 뺐다.

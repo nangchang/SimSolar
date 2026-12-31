@@ -20,6 +20,7 @@ import { probeState } from './probes.js'
 import { anchorOf, createPilot } from './roam.js'
 import { keepSunView, scaledPositionKm, scaledRadii, scaleRelative } from './scale.js'
 import { createCurrents } from './currents.js'
+import { createTides } from './tides.js'
 import { CLOUD_SCALE, createAtmosphere, createRing, createShade, patchClouds, patchEarth, patchHaze, patchMatte, patchSaturn, patchShade, patchSky, patchTrail } from './shading.js'
 import { createNucleus, createTail, patchNucleus } from './tail.js'
 import { createTrail } from './trail.js'
@@ -126,7 +127,8 @@ export function createScene({ canvas, state, onPick, early }) {
 
   const dust = createEventDust(item)
   const earth = bodies.get('earth'), earthMaterial = earth.mesh.material
-  slot('earth', 'earth_spec', [0, 0, 0, 255], t => { earthMaterial.roughnessMap = t }, { gray: true })
+  const water = { value: null } // 물이 밝은 지도
+  slot('earth', 'earth_spec', [0, 0, 0, 255], t => { water.value = earthMaterial.roughnessMap = t }, { gray: true })
   slot('earth', 'earth_night', [0, 0, 0, 255], t => { earthMaterial.emissiveMap = t }, { srgb: true })
   earthMaterial.emissive.set('#fff')
   const cloudMap = { value: null }, cloudCover = { value: 1 }
@@ -140,7 +142,8 @@ export function createScene({ canvas, state, onPick, early }) {
   clouds.scale.setScalar(CLOUD_SCALE)
   clouds.renderOrder = 1
   const coarse = matchMedia('(pointer: coarse)').matches, currents = createCurrents({ parent: earth.spin, count: coarse ? 6000 : 14000 })
-  let cover = 1, currentsStill = '' // cover: 그 시대의 구름의 양
+  const tides = createTides({ parent: earth.spin, geometry: earth.mesh.geometry, water, most: coarse ? 9000 : 40000 })
+  let cover = 1, oceanStill = '' // cover: 그 시대의 구름의 양
   const air = { value: 1 }, rings = { value: 1 } // 옛 시대에 대기와 고리가 있는 정도
   earth.spin.add(clouds, createAtmosphere(earth.mesh.geometry, { sun: item.earth.sun, even, air }, item.earth.shade))
 
@@ -735,7 +738,7 @@ export function createScene({ canvas, state, onPick, early }) {
     systemR = era ? scaleRelative('neptune', [era.stageAU(t) * AU_KM, 0, 0], opts)[0] / UNIT_KM : Math.hypot(...item.neptune.pos)
     if (aged || drawnMs === null) dress(era, t)
     drawnMs = ms
-    const flowing = state.showCurrents && state.focusId === 'earth' && !era
+    const flowing = state.focusId === 'earth' && !era && state.ocean
     alone = flowing && state.view === 'surface' ? item.earth : null
     stars.visible = !alone
     cloudCover.value = clouds.material.opacity = cover * (flowing ? 0.12 : 1)
@@ -780,7 +783,8 @@ export function createScene({ canvas, state, onPick, early }) {
     for (const it of items) if (it.shade && it.spin.visible) drawShade(it, ms)
     for (const it of items) if (it.line?.visible) drawOrbit(it, ms, opts)
     drawTrail(item[focus], ms, opts)
-    currentsStill = currents.update(ms, state.playing ? state.rate : 0, flowing, { width, height, ratio })
+    const pace = state.playing ? state.rate : 0, view = { width, height, ratio, far: camera.position.length() / item.earth.r, half: TAN }
+    oceanStill = [currents.update(ms, pace, flowing === 'currents', view), tides.update(ms, pace, flowing === 'tides', view)].join('') // 켜지 않은 쪽은 늘 빈 글이다
     if (stages.past?.covers) earth.spin.visible = item.theia.spin.visible = false // 입자가 대신한다
     if (era?.id === 'past') stages.past.prepare(camera)
     renderer.render(scene, camera)
@@ -805,7 +809,7 @@ export function createScene({ canvas, state, onPick, early }) {
     state.set({ focusId: 'sun', view: 'free' }) // 표면 시점이면 태양계가 태양의 자전을 따라 돈다
   }
   return { direct, get event() { return directed?.event }, get eventSpeed() { return directed?.speed ?? 1 },
-    get currentsStill() { return currentsStill }, currents, renderer, scene, camera, controls, bodies, update, pick, lookAt, shot, overview, loadModel, ready, get impact() { return stages.past?.impact }, get impactReady() { return stages.past?.ready }, get flying() { return !!fly }, get moving() { return pilot.moving }, get anchor() { return anchor } }
+    get oceanStill() { return oceanStill }, currents, tides, renderer, scene, camera, controls, bodies, update, pick, lookAt, shot, overview, loadModel, ready, get impact() { return stages.past?.impact }, get impactReady() { return stages.past?.ready }, get flying() { return !!fly }, get moving() { return pilot.moving }, get anchor() { return anchor } }
 }
 
 function radialTexture(stops) {

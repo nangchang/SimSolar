@@ -51,14 +51,14 @@ test('해류의 점: 차례는 날마다 번호 순서로 넘어간다', () => {
   assert.deepEqual(before.map(x => x + 1), before.map((_, k) => lifeOf(k, n, day + DAYS)))
 })
 test('해류를 볼 때의 속도: 표면 시점에서만 올리고, 목성을 거쳐 떠나도 처음의 속도로 되돌린다', () => {
-  const s = createState({ view: 'free', focusId: 'earth', rate: -3600, showCurrents: false }), go = p => { s.set(p); return s.rate }
+  const s = createState({ view: 'free', focusId: 'earth', rate: -3600, ocean: '' }), go = p => { s.set(p); return s.rate }
   boostRate(s)
-  assert.equal(go({ showCurrents: true }), -3600)
+  assert.equal(go({ ocean: 'currents' }), -3600)
   assert.equal(go({ view: 'surface' }), -864000)
   assert.equal(go({ focusId: 'jupiter' }), -21600)
   assert.equal(go({ focusId: 'earth' }), -864000)
   assert.equal(go({ focusId: 'mars' }), -3600)
   assert.equal(go({ focusId: 'earth' }), -864000)
   assert.equal(go({ rate: 86400 }), 86400) // 직접 고르면
-  assert.equal(go({ showCurrents: false }), 86400) // 그대로 둔다
+  assert.equal(go({ ocean: '' }), 86400) // 그대로 둔다
 })

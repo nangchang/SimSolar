@@ -63,7 +63,7 @@ export const STORY = {
   moon: [
     ['가설', L('화성만 한 천체 테이아가 지구에 부딪쳐 달이 생겼다는 설명이 가장 널리 받아들여집니다. 때는 첫 고체 뒤 3000만~2억 년으로 연구마다 다르고, 여기서는 6000만 년으로 골랐습니다.', 'The most widely accepted explanation is that the Moon formed when Theia, a body the size of Mars, struck Earth. Studies put the date anywhere from 30 to 200 million years after the first solids. Here we chose 60 million years.')],
     ['모형', L('부딪치는 몇 시간은 입자 6만 개로 미리 계산한 결과입니다. 지구 무게의 13%인 천체가 탈출 속도로 45° 비스듬히 부딪치면, 이 계산에서는 달 무게의 약 1.4배가 지구 둘레에 남고 그 가운데 약 80%가 테이아에서 옵니다.', 'The first few hours were calculated in advance with 60,000 particles. A body with 13% of Earth’s mass strikes at a 45° angle and at escape velocity. In this calculation, about 1.4 times the Moon’s mass stays around Earth, and about 80% of that comes from Theia.')],
-    ['보기용', L('원반이 달로 뭉치는 모습과 걸리는 시간은 만들어 낸 것입니다. 원반을 거치지 않고 몇 시간 만에 달이 바로 떨어져 나왔다는 계산도 있습니다.', 'How the disk gathers into the Moon, and how long that takes, is made up for display. Other calculations have the Moon splitting off directly within hours, without a disk.')],
+    ['보기용', L('갈라진 겉과 잔 파편, 원반이 달로 뭉치는 모습과 걸리는 시간은 만들어 낸 것입니다. 원반을 거치지 않고 몇 시간 만에 달이 바로 떨어져 나왔다는 계산도 있습니다.', 'The cracked surface, the fine debris, and how the disk gathers into the Moon and how long that takes are made up for display. Other calculations have the Moon splitting off directly within hours, without a disk.')],
     ['모형', L('부딪친 뒤 지구는 약 1000년 동안 뜨거운 암석 증기에 싸여 빛났고, 그다음에는 두꺼운 수증기 구름이 녹은 땅을 가렸습니다.', 'After the impact, Earth glowed for about 1,000 years, wrapped in hot rock vapor. Then thick clouds of water vapor hid the molten ground.')],
   ],
   settle: [

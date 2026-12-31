@@ -1,6 +1,7 @@
 // 달을 만든 충돌: 미리 돌린 입자 유체 계산(tools/moon/)을 재생하고, 거기서 남은 원반이 작은 위성들로 뭉쳐 달이 되는 과정을 잇는다. 탄생 모드와 본 화면이 함께 쓴다.
 // 길이의 단위는 지금 지구의 반지름이고, 모든 자리는 충돌 뒤 지난 시간 h(시간)만의 함수다. 화면 좌표는 +y 가 황도의 북쪽이다.
 //  · 닿기 직전(FROM)까지는 두 천체의 원래 모습을 쓰고, 거기서 계산의 끝(end)까지는 입자로 그린다.
+//  · 입자 하나가 약 300km 라 그대로 이으면 겉이 물처럼 매끈하다. 식은 껍질과 틈, 뜯긴 가장자리, 잔 파편과 증기는 보기용으로 더한 것이고 움직임은 계산 그대로다.
 //  · 계산이 끝나면 원반에 남은 입자마다 그때의 궤도를 그대로 돌린다. 하나를 여러 알갱이로 나누어 흩는 것, 궤도가 둥글고 납작해지는 빠르기, 뭉치는 때와 작은 위성의 수는 보기용이다.
 import * as THREE from 'three'
 import { ROCK } from '../past/look.js'
@@ -9,7 +10,7 @@ import { createDust } from './shaders.js'
 
 export const FROM = -.1 // 시간
 const SPIN = 2.65 // 원반이 재생 1초에 나아가는 가장 긴 시간. 더 빨리 흐르는 동안에도 도는 것이 보이게 한다
-const { atan2, cos, exp, hypot, log10, max, min, sin } = Math
+const { abs, atan2, cos, exp, hypot, log10, max, min, sin } = Math
 const number = value => ({ value })
 
 export async function loadImpact(base) {
@@ -65,10 +66,12 @@ vec3 near(vec3 p) { float r = max(length(p), 1.0); return p * (uNear + (1.0 - uN
 const BALL = /* glsl */`${PLACE}
 uniform mat4 uEye, uLens;
 uniform float uSize, uSink, uUnit, uHigh;
-varying vec3 vAt, vStart; varying float vRadius, vHeat, vBody;
+varying vec3 vAt, vStart; varying float vRadius, vHeat, vBody; varying vec2 vLot;
 void main() {
   vec2 how; vec3 p = played(how); bool stays = aOrbit.x > 0.0;
   float r = uSize * mix(1.0, 0.7, how.y) * (1.0 - smoothstep(1.2, 3.0, uH) * smoothstep(0.08, 0.30, how.y) * smoothstep(0.80, 1.05, how.x)); // 튄 물질이 흩어진 뒤에 남은 뜨겁고 성긴 것은 증기다. 공이 아니라 안개로만 그린다
+  vLot = fract(sin(vec2(aId * 0.137, aId * 0.271) + 1.7) * 4375.85); // 조각마다의 난수
+  r *= 1.0 + (0.75 * vLot.x - 0.18) * smoothstep(0.3, 0.6, how.x) * smoothstep(0.0, 0.3, uH); // 부서진 암석은 크고 작은 조각이 섞인다
   if (stays) { if (uH > uEnd) p = circling(aOrbit, aTurn); r *= 1.0 - smoothstep(0.0, 1.0, (uH - uEnd) / 25.0); }
   else r *= 1.0 - uSink; // 지구의 일부가 된 것은 지구의 겉모습 아래로 숨는다
   vec4 at = uEye * vec4(near(p), 1.0);
@@ -90,8 +93,8 @@ void main() {
 const BLEND = /* glsl */`
 precision highp sampler2D;
 uniform mat4 uLens; uniform sampler2D uDepth; uniform vec2 uPixels; uniform float uMid, uUnit;
-varying vec3 vAt, vStart; varying float vRadius, vHeat, vBody;
-layout(location = 0) out vec4 oSlope; layout(location = 1) out vec4 oStart; layout(location = 2) out vec4 oRest;
+varying vec3 vAt, vStart; varying float vRadius, vHeat, vBody; varying vec2 vLot;
+layout(location = 0) out vec4 oSlope; layout(location = 1) out vec4 oStart; layout(location = 2) out vec4 oRest; layout(location = 3) out vec4 oLot;
 void main() {
   vec2 c = gl_PointCoord * 2.0 - 1.0; float d = dot(c, c), in1 = 1.0 - d;
   if (d > 1.0) discard;
@@ -104,10 +107,13 @@ void main() {
   oSlope = vec4(dw * up - 1.2 * c * w, up * w, w);
   oStart = vec4(vStart * w, vHeat * w);
   oRest = vec4(vBody * w, (-z - uMid) / uUnit * w, dw * r);
+  float k = pow(in1, 10.0) * exp(clamp(5.0 * (z + seen) / vRadius, -8.0, 4.0)); // 가장 앞의 조각이 거의 다 차지하게 한다. Σk²/(Σk)² 가 1 이면 조각의 안, 작으면 조각들 사이의 틈이다
+  oLot = vec4(vLot * k, k, k * k);
 }`
 const PAINT = /* glsl */`
 precision highp sampler2D;
-uniform sampler2D uSlope, uStart, uRest; uniform vec2 uPixels; uniform vec3 uSunward, uEarthA, uEarthB, uTheiaA, uTheiaB; uniform vec4 uTurn; uniform float uMid, uUnit, uBase, uDim, uGrain, logDepthBufFC;
+uniform sampler2D uSlope, uStart, uRest, uLot; uniform vec2 uPixels, uLens, uShift; // uShift: 패널을 피해 옮긴 화면의 가운데
+ uniform float uBroken; uniform vec3 uSunward, uEarthA, uEarthB, uTheiaA, uTheiaB; uniform vec4 uTurn; uniform mat4 uBack; uniform vec2 uSwing; uniform float uTime, uMid, uUnit, uBase, uDim, uGrain, logDepthBufFC;
 ${ROCK}
 vec3 turned(vec3 v, vec4 q) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 void main() {
@@ -116,32 +122,65 @@ void main() {
   vec4 s4 = texture2D(uStart, uv) / n4.a, r4 = texture2D(uRest, uv) / n4.a;
   vec3 normal = normalize(vec3(r4.zw * (n4.z / n4.a) / uGrain - n4.xy / n4.a, 1.0)), s = s4.xyz; float body = clamp(r4.x, 0.0, 1.0), z = max(uMid + r4.y * uUnit, 1e-6);
   if (body < 0.5) s = turned(s, uTurn);
+  // 지구와 함께 도는 자리. 뒤섞여 처음의 무늬가 남지 않은 곳에 새 무늬를 준다
+  vec3 here = (uBack * vec4((uv * 2.0 - 1.0 + uShift) * uLens * z, -z, 1.0)).xyz; float far = length(here);
+  vec3 cam = (uBack * vec4(0.0, 0.0, 0.0, 1.0)).xyz; float miss = length(cross(cam, normalize(here - cam))); // 시선이 지구 가운데를 비켜 가는 거리
+  here.xz = vec2(here.x * uSwing.x - here.z * uSwing.y, here.x * uSwing.y + here.z * uSwing.x);
   vec3 p = normalize(s + 1e-5) + max(0.0, 0.88 - length(s)) * 4.0; // 속에서 드러난 암석은 겉과 다른 무늬가 되게 한다
-  float torn = length(fwidth(p)); // 뒤섞여 무늬가 화소보다 잘아지는 곳은 무늬를 지운다
-  float n = mix(oldFbm(p * 2.1 + 5.0), 0.5, smoothstep(0.08, 0.3, torn)), fine = mix(oldFbm(p * 9.0 + 40.0), 0.5, smoothstep(0.02, 0.08, torn)), mu = max(normal.z, 0.0);
+  float torn = length(fwidth(p)), mixed = smoothstep(0.05, 0.25, torn), mixedFine = smoothstep(0.02, 0.08, torn); // 뒤섞여 무늬가 화소보다 잘아지는 곳
+  vec3 q = here * 1.4 + 11.0; float n = mix(oldFbm(p * 2.1 + 5.0), oldFbm(q * 1.5), mixed), fine = mix(oldFbm(p * 9.0 + 40.0), oldFbm(q * 6.0 + vec3(0.0, uTime * 0.05, 0.0)), mixedFine), mu = max(normal.z, 0.0);
+  float broken = smoothstep(0.3, 0.6, s4.w) * uBroken, grit = oldFbm(q * 17.0 + 3.0);
+  // 조각의 자리를 흔들어 읽어 둥근 공이 아니라 모난 조각이 되게 한다
+  vec3 jag = q * 22.0; vec4 l4 = texture2D(uLot, uv + (vec2(oldNoise(jag) + 0.5 * oldNoise(jag * 2.3), oldNoise(jag + 31.0) + 0.5 * oldNoise(jag * 2.3 + 31.0)) - 0.75) * 0.55 * uGrain * uUnit / (z * uLens));
+  // 부서진 암석: 조각마다 기울기와 식은 정도가 다르고, 틈으로 뜨거운 속이 보인다
+  vec2 lot = l4.xy / max(l4.z, 1e-6); float gap = 1.0 - smoothstep(0.42, 0.62, l4.w / max(l4.z * l4.z, 1e-6) + 0.5 * (grit - 0.5));
+  float away = broken * smoothstep(1.15, 1.45, far), bite = oldFbm(here * 7.0 + 60.0);
+  if (miss > 1.0 && n4.a < 0.3 + broken * 0.9 * smoothstep(0.35, 0.65, grit) + away * 5.0 * smoothstep(0.46, 0.66, bite)) discard; // 가장자리가 깨진 모양이고, 지구를 떠난 덩어리는 더 성기게 뜯긴다. 지구의 앞에서는 뒤가 뚫려 보이므로 그대로 둔다
+  normal = normalize(normal + broken * vec3((lot - 0.5) * 1.1 + (vec2(grit, fine) - 0.5) * 0.9, 0.0));
   vec3 face = mix(oldFace(uEarthA, uEarthB, n, fine), oldFace(uTheiaA, uTheiaB, n, fine), body);
-  float heat = max(s4.w, uBase * (1.0 - body));
-  gl_FragColor = vec4(face * (uDim + (1.0 - uDim) * max(dot(normal, uSunward), 0.0)) + oldLava(heat, n, fine, mu), smoothstep(0.3, 0.6, n4.a));
+  float heat = max(s4.w, uBase * (1.0 - body)), skin = broken * (1.0 - 0.6 * smoothstep(1.1, 1.8, s4.w)) * smoothstep(1.0, 2.2, n4.a); // 끓는 곳에는 껍질이 생기지 못한다. 홀로 날아가는 조각은 달아오른 채로 둔다
+  gap *= smoothstep(0.42, 0.62, oldFbm(q * 3.0 + 20.0)); // 틈은 군데군데 벌어진다
+  float crust = smoothstep(0.40, 0.58, 0.12 * lot.x + 1.0 * n + 0.6 * fine - 0.34 + 0.10 * away) * (1.0 - gap); // 식어서 굳은 껍질
+  vec3 glow = oldLava(heat, n, fine, mu); glow = mix(glow, glow * (0.20 + 0.18 * lot.y) * vec3(1.0, 0.62, 0.45), skin * crust) + skin * gap * vec3(0.35, 0.13, 0.02) * min(heat, 1.3);
+  gl_FragColor = vec4(face * (uDim + (1.0 - uDim) * max(dot(normal, uSunward), 0.0)) + glow * (1.0 - 0.35 * broken * (1.0 - mu)), miss < 1.0 ? 1.0 : smoothstep(0.3, 0.6, n4.a));
   gl_FragDepth = log2(1.0 + z) * logDepthBufFC * 0.5;
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`
 
 // ---- 겉면이 되지 못하고 흩어지는 것: 입자 하나를 여러 알갱이로 나누어 더해 그린다 ----
-const SPRAY = 5
-const spray = /* glsl */`${PLACE}
+const flung = /* glsl */`${PLACE}
 attribute vec4 aSeed; // 흩어지는 방향과 난수
 uniform float uSize, uSink;
+float left(vec3 p, vec2 how) { return smoothstep(1.12, 1.35, length(p)) * smoothstep(0.35, 0.6, how.x) * smoothstep(0.1, 0.5, uH); } // 지구를 떠난 부서진 암석인가
+`
+// 증기와 먼지. 더해 그린다
+const MIST = 3
+const mist = /* glsl */`${flung}
 void main() {
   vec2 how; vec3 pos = played(how);
-  float loose = how.y * how.y;
-  pos = near(pos + aSeed.xyz * uSize * 0.75 * (0.6 + 6.0 * loose));
+  float loose = how.y * how.y, off = left(pos, how) * (1.0 - loose);
+  pos = near(pos + aSeed.xyz * uSize * mix(0.75 * (0.6 + 6.0 * loose), 2.6, off));
   vHeat = how.x;
-  vAlpha = loose * (0.25 + 0.75 * aSeed.w) * smoothstep(0.35, 1.1, how.x) * smoothstep(0.0, 0.15, uH) * (1.0 - uSink) * mix(0.25 + 0.75 * uNear, 0.38, smoothstep(1.2, 3.0, uH));
-  float size = uSize * 0.75 * (0.5 + 2.2 * aSeed.w * aSeed.w);`
+  vAlpha = max(loose * (0.25 + 0.75 * aSeed.w) * smoothstep(0.35, 1.1, how.x) * smoothstep(0.0, 0.15, uH) * mix(0.25 + 0.75 * uNear, 0.38, smoothstep(1.2, 3.0, uH)), 0.04 * off) * (1.0 - uSink);
+  float size = uSize * mix(0.75 * (0.5 + 2.2 * aSeed.w * aSeed.w), 2.4, off);`
 const glowing = /* glsl */`
   vec3 color = mix(vec3(0.55, 0.09, 0.02), vec3(1.0, 0.42, 0.12), smoothstep(0.3, 1.1, vHeat)) + vec3(0.2, 0.4, 0.5) * smoothstep(1.1, 1.9, vHeat);
-  gl_FragColor = vec4(color, soft * vAlpha * 0.30);`
+  gl_FragColor = vec4(color, soft * vAlpha * 0.38);`
+// 잔 파편. 하나하나가 불투명한 조각이고, 작은 것일수록 많고 멀리 흩어지며 빨리 식는다
+const CHIPS = 5
+const chips = /* glsl */`${flung}
+void main() {
+  vec2 how; vec3 pos = played(how);
+  float luck = aSeed.w * aSeed.w, off = left(pos, how);
+  pos = near(pos + aSeed.xyz * uSize * (4.6 - 3.2 * luck) * (1.0 + 2.0 * how.y));
+  vHeat = how.x * (0.25 + 0.85 * fract(aSeed.w * 57.3));
+  vAlpha = off * (1.0 - uSink);
+  float size = uSize * (0.10 + 0.34 * luck * luck) * smoothstep(0.0, 0.3, vAlpha);`
+const shard = /* glsl */`
+  if (d > 0.9) discard;
+  vec3 color = mix(vec3(0.10, 0.075, 0.06) * (1.3 - d), mix(vec3(0.40, 0.05, 0.01), vec3(1.0, 0.44, 0.12), smoothstep(0.4, 1.0, vHeat)), smoothstep(0.25, 0.5, vHeat));
+  gl_FragColor = vec4(color, vAlpha);`
 // 원반: 계산이 끝난 자리에서 시작해 도는 빠르기의 차이로 저절로 고리로 펴진다
 const disk = /* glsl */`${PLACE}
 attribute vec4 aSeed; // 셋은 -1~1 의 정규 난수, 넷째는 0~1
@@ -228,17 +267,29 @@ export function createImpact({ renderer, parent, random, base, data, clock }) {
   const first = points(DEPTH), second = points(BLEND), blank = new THREE.Camera()
   Object.assign(second.material, { depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor })
   const front = new THREE.WebGLRenderTarget(1, 1, { depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType) })
-  const blend = new THREE.WebGLRenderTarget(1, 1, { count: 3, type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter })
+  const blend = new THREE.WebGLRenderTarget(1, 1, { count: 4, type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter })
   ball.uDepth.value = front.depthTexture
 
-  const paint = { uSlope: { value: blend.textures[0] }, uGrain: U.uSize, uStart: { value: blend.textures[1] }, uRest: { value: blend.textures[2] }, uPixels: ball.uPixels, uMid: ball.uMid, uUnit: ball.uUnit, uBase: number(0), uDim: number(.012), uSunward: { value: new THREE.Vector3() }, uTurn: { value: new THREE.Vector4(0, 0, 0, 1) },
+  const paint = { uSlope: { value: blend.textures[0] }, uGrain: U.uSize, uStart: { value: blend.textures[1] }, uRest: { value: blend.textures[2] }, uLot: { value: blend.textures[3] }, uLens: { value: new THREE.Vector2() }, uShift: { value: new THREE.Vector2() }, uBack: { value: new THREE.Matrix4() }, uSwing: { value: new THREE.Vector2(1, 0) }, uTime: U.uH, uBroken: number(0), uPixels: ball.uPixels, uMid: ball.uMid, uUnit: ball.uUnit, uBase: number(0), uDim: number(.012), uSunward: { value: new THREE.Vector3() }, uTurn: { value: new THREE.Vector4(0, 0, 0, 1) },
     uEarthA: { value: new THREE.Color() }, uEarthB: { value: new THREE.Color() }, uTheiaA: { value: new THREE.Color() }, uTheiaB: { value: new THREE.Color() } }
   const skin = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)),
     new THREE.ShaderMaterial({ uniforms: paint, vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: '#include <common>\n' + PAINT, transparent: true }))
   skin.frustumCulled = false
   skin.renderOrder = -.5
 
-  const mist = createDust(n * SPRAY, fields(k => k % n, () => [bell(), bell(), bell(), random()]), uniforms, spray, glowing, true)
+  // 지구의 겉이 도는 각. 적도 둘레 입자들의 각속도를 쌓는다. 겉의 새 무늬가 함께 돌게 한다
+  const swing = [0], layer = 4 * width * rows
+  for (let f = 1; f < T.length; f++) {
+    let sum = 0, all = 0
+    for (let i = nd; i < n; i += 3) {
+      const a = (f - 1) * layer + 4 * i, b = f * layer + 4 * i, [x, y, z] = [0, 1, 2].map(k => data.path[a + k] * data.step), X = data.path[b] * data.step, Y = data.path[b + 1] * data.step, d = hypot(x, y)
+      if (d > .8 && d < 1.1 && abs(z) < .4) { sum += atan2(x * Y - y * X, x * X + y * Y); all++ }
+    }
+    swing.push(swing[f - 1] + sum / max(all, 1))
+  }
+  const steam = createDust(n * MIST, fields(k => k % n, () => [bell(), bell(), bell(), random()]), uniforms, mist, glowing, true)
+  const rubble = createDust(n * CHIPS, fields(k => k % n, () => [bell(), bell(), bell(), random()]), uniforms, chips, shard, true)
+  Object.assign(rubble.material, { blending: THREE.NormalBlending, depthWrite: true })
   const copies = Math.ceil(36000 / nd), dust = createDust(nd * copies, fields(k => k % nd, k => k < nd ? [0, 0, 0, random()] : [bell(), bell(), bell(), random()]), uniforms, disk, dusty, true)
   const seeds = Array.from({ length: SEEDS }, () => new THREE.Vector4()), gather = createDust(SEEDS * 1400, [['aSeed', 4, k => [k % SEEDS, 2 * random() - 1, bell(), random()]]], { ...uniforms, uSeeds: { value: seeds } }, stream, dusty, true)
   const moonlets = MOONLETS.map(() => createRock(24)), grey = { a: new THREE.Color('#5f5a55'), b: new THREE.Color('#8f8983') }
@@ -247,7 +298,7 @@ export function createImpact({ renderer, parent, random, base, data, clock }) {
     vertexShader: '#include <common>\n#include <logdepthbuf_pars_vertex>\nvarying vec2 vP; void main() { vP = position.xy; float s = length(modelMatrix[0].xyz); vec4 mv = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); mv.xyz -= normalize(mv.xyz) * 0.45 * s; mv.xy += position.xy * s; gl_Position = projectionMatrix * mv;\n#include <logdepthbuf_vertex>\n}',
     fragmentShader: '#include <common>\n#include <logdepthbuf_pars_fragment>\nvarying vec2 vP; uniform float uPower; void main() { float d = length(vP); if (d > 1.0) discard; float g = pow(1.0 - d, 3.0) * 0.5 + 0.02 / (d * d + 0.02) * (1.0 - d); gl_FragColor = vec4(mix(vec3(1.0, 0.5, 0.2), vec3(1.0, 0.92, 0.8), g), g * uPower);\n#include <logdepthbuf_fragment>\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' }))
   flash.renderOrder = 2
-  group.add(skin, mist, dust, gather, ...moonlets.map(m => m.mesh), flash)
+  group.add(skin, rubble, steam, dust, gather, ...moonlets.map(m => m.mesh), flash)
 
   const size = new THREE.Vector2(), lens = new THREE.Matrix4(), eye = new THREE.Vector3(), clear = new THREE.Color()
   const last = { h: NaN }
@@ -268,13 +319,15 @@ export function createImpact({ renderer, parent, random, base, data, clock }) {
         const f = U.uFrame.value = min(T.length - 2, max(0, T.findLastIndex(t => t <= h)))
         U.uKnots.value.set(T[max(0, f - 1)] - (f ? 0 : .05), T[f], T[f + 1], T[min(T.length - 1, f + 2)] + (f + 2 < T.length ? 0 : .3))
         U.uRound.value = smooth(1.05, 2, late); U.uFlat.value = .9 * smooth(1.05, 2.2, late)
+        const turned = swing[f] + (swing[f + 1] - swing[f]) * min(1, max(0, (h - T[f]) / (T[f + 1] - T[f])))
+        paint.uSwing.value.set(cos(turned), sin(turned)); paint.uBroken.value = smooth(0, .15, h)
         U.uSink.value = smooth(end - 1.5, end, h)
         U.uSize.value = data.size * (2.2 - .5 * smooth(0, .3, h)) // 부딪치기 전에는 더 크게 겹쳐 겉을 매끈하게 한다
       }
       U.uNear.value = near
       U.uPull.value = 1 + (pull - 1) * smooth(1.2, 2.2, late) // 충돌하는 동안은 실제 비율대로 그린다
       skin.visible = playing
-      mist.visible = h > 0 && h < end
+      steam.visible = rubble.visible = h > 0 && h < end
       dust.visible = h > end - .6 && late < 6.1
       gather.visible = late > 1.7 && late < 4.2
       flash.visible = h > -.02 && h < 1.5
@@ -315,6 +368,7 @@ export function createImpact({ renderer, parent, random, base, data, clock }) {
       const unit = group.matrixWorld.getMaxScaleOnAxis(), e = lens.copy(camera.projectionMatrix).elements, mid = -eye.setFromMatrixPosition(ball.uEye.value).z, zn = max(.02 * unit, mid - 16 * unit), zf = max(mid, 0) + 16 * unit
       e[10] = -(zf + zn) / (zf - zn); e[14] = -2 * zf * zn / (zf - zn)
       ball.uLens.value.copy(lens)
+      paint.uBack.value.copy(ball.uEye.value).invert(); paint.uLens.value.set(1 / e[0], 1 / e[5]); paint.uShift.value.set(e[8], e[9])
       ball.uUnit.value = unit; ball.uMid.value = mid; ball.uHigh.value = size.y / 2 * e[5]
       // 겉면의 방향은 카메라에서 본 것이다
       paint.uSunward.value.transformDirection(camera.matrixWorldInverse)

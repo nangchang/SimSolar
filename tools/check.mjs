@@ -19,6 +19,8 @@ const STILL = `matchMedia = q => ({ matches: q.includes('reduced-motion'), addEv
 const KEEP = 'const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, o) { return get.call(this, k, { ...o, preserveDrawingBuffer: true }) }' // 그린 그림을 나중에 읽을 수 있게
 // 고해상도 별 지도는 준비된 뒤에 갈아 끼워진다. 그 앞뒤로 별이 조금 달라 보이므로, 그림을 견주려면 끼워질 때까지 기다린다
 const SHARP = `const sky = view.scene.children.find(o => o.renderOrder === -1).material; for (let i = 0; i < 200 && sky.map.image.width < 8192; i++) await new Promise(r => setTimeout(r, 50))`
+// 지금의 지구는 옛 시대나 먼 미래에 다녀오면 구름의 프레임을 다시 받는다. 그동안은 멈춘 그림이므로, 그림을 견주려면 다 나타날 때까지 기다린다
+const CLOUDS = `const clouds = async (id, ms) => { for (let i = 0; i < 400 && id === 'earth' && ms > Date.UTC(1900, 0, 1) && ms < Date.UTC(2100, 0, 1) && !(view.cloudFlow.flowMix.value.x < .001 && view.cloudFlow.flowOn.value === 1); i++) await frames(1) }`
 // 주소를 열고 js 의 결과를 받는다. before: 페이지가 시작하기 전에 할 일. 한국어 문구를 견주므로, 주소에 lang 이 없으면 컴퓨터의 언어와 상관없이 한국어로 연다
 function open(query, js, before = '', errors = false, size = '1280x720') {
   const { stdout, stderr } = spawnSync(process.execPath, [join(import.meta.dirname, 'shot.mjs'), BASE + query, join(tmpdir(), 'simsolar-check.png'), '--size', size,
@@ -458,8 +460,8 @@ test('옛 시대: 막대의 맨 앞도 보이고, 날아가는 동안 천체가 
   assert.deepEqual([s.hit, s.ride, s.newborn], [['earth', [0.8, 0.6, -0.1]], ['earth', [0.8, 0.6, -0.1]], true], JSON.stringify(s))
 })
 test('옛 시대: 앞에서 오든 뒤에서 오든 같은 시각이면 같은 그림이고, 다녀와도 지금 화면은 그대로다', () => {
-  const s = open('?focus=earth&t=2026-03-01T00:00Z&rate=0', `${SHARP}; const { START_MS, toMs } = await import('/src/past/clock.js')
-    const shot = async (id, ms) => { state.timeMs = ms; __sim.draw(); view.lookAt(id); __sim.draw(); await frames(2); __sim.draw()
+  const s = open('?focus=earth&t=2026-03-01T00:00Z&rate=0', `${SHARP}; ${CLOUDS}; const { START_MS, toMs } = await import('/src/past/clock.js')
+    const shot = async (id, ms) => { state.timeMs = ms; __sim.draw(); view.lookAt(id); __sim.draw(); await frames(2); await clouds(id, ms); __sim.draw()
       const c = new OffscreenCanvas(480, 270).getContext('2d'); c.drawImage($('#view'), 0, 0, 480, 270); return c.getImageData(0, 0, 480, 270).data }
     const list = [['earth', Date.UTC(2026, 2, 1)], ['sun', toMs(-.1)], ['jupiter', toMs(4.5)], ['neptune', toMs(20)], ['earth', toMs(60 + 1e-8)], ['earth', toMs(61)], ['earth', toMs(3880)], ['saturn', toMs(4500)]]
     const first = []; for (const [id, ms] of list) first.push(await shot(id, ms))
@@ -515,8 +517,8 @@ test('먼 미래: 주요 사건을 고르면 그 무렵으로 가서 앞으로 �
   assert.deepEqual(s, [])
 })
 test('먼 미래: 앞에서 오든 뒤에서 오든 같은 시각이면 같은 그림이고, 다녀와도 지금과 옛 화면은 그대로다', () => {
-  const s = open('?focus=earth&t=2026-03-01T00:00Z&rate=0', `${SHARP}; const { AHEAD, PAST } = await import('/src/era.js'), at = AHEAD.toMs
-    const shot = async (id, ms) => { state.timeMs = ms; __sim.draw(); view.lookAt(id); __sim.draw(); await frames(2); __sim.draw()
+  const s = open('?focus=earth&t=2026-03-01T00:00Z&rate=0', `${SHARP}; ${CLOUDS}; const { AHEAD, PAST } = await import('/src/era.js'), at = AHEAD.toMs
+    const shot = async (id, ms) => { state.timeMs = ms; __sim.draw(); view.lookAt(id); __sim.draw(); await frames(2); await clouds(id, ms); __sim.draw()
       const c = new OffscreenCanvas(480, 270).getContext('2d'); c.drawImage($('#view'), 0, 0, 480, 270); return c.getImageData(0, 0, 480, 270).data }
     await shot('jupiter', at(1)); await new Promise(r => setTimeout(r, 2500)) // 지구 뒤에 보이는 목성의 그림을 먼저 받아 둔다
     const list = [['earth', Date.UTC(2026, 2, 1)], ['saturn', PAST.toMs(4500)], ['saturn', at(100)], ['earth', at(1800)], ['sun', at(7589.8)], ['jupiter', at(7600)], ['sun', at(7720.01)], ['jupiter', at(4.2e4)], ['sun', at(5e4)]]

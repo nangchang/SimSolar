@@ -44,6 +44,14 @@
 - 재생: `mix(frame[i](uv − f·d), frame[i+1](uv + (1−f)·d), f)`, `d = velocity(uv)`. 단순 섞기는 잔상이 남으므로 쓰지 않는다.
 - 용량: 목성 60MB 이하, 토성 30MB 이하.
 
+지구(`public/flow/earth/`, `tools/prepare_clouds.py`)는 같은 `meta.json`과 프레임 번호를 쓰되 다음이 다르다.
+
+- `frame_000.webp` …: 구름의 짙기(0~1) 한 채널. 색이 아니라 투명도다. 경도는 땅에 붙은 경도이고 `lon0Deg`와 `driftDegPerDay`는 0이다.
+- `velocity.bin`: int8. 프레임마다 다음 프레임까지의 움직임이 따로 있다: `frames`×`height`×`width`×(동쪽, 북쪽), 행은 남쪽부터. 정수 q는 `sign(q)·(q/127)²·velocity.full`(uv 단위)이다.
+- 멈춘 그림은 0번 프레임이 아니라 텍스처 `earth_clouds`다.
+- `epochMs`부터 아흐레는 그 날짜의 실제 구름이고, 마지막 하루는 되풀이의 처음으로 이어지느라 시작하기 전날의 구름이 섞인다. 날짜를 바꾸면 `src/main.js`의 `REAL_CLOUDS_END`와 `src/ui.js`의 문구도 고친다.
+- 용량: 45MB 이하.
+
 ## 해류 자료 규약: `public/currents/`
 
 `tools/prepare_currents.py`가 표류 부이의 관측으로 만든다. 4.1MB이고 지구에서 해류를 처음 켤 때 받는다.
@@ -161,6 +169,7 @@
 | `src/ringIce.js` | 토성 고리 근접 시 보이는 얼음 조각과 고운 입자 무늬의 차등 공전 |
 | `src/upload.js` | `loadImage(url, strips)`, `open(src)`, `upload(renderer, tex, image, stale)`: 큰 그림을 워커에서 띠로 잘라, 화면이 멈추지 않게 나누어 올린다 |
 | `src/flow.js` | `createFlow({ id, mesh, renderer, baseUrl })` → `{ ready, update(ms, rate), failing() }`. 메시 재질에 `addPatch`로 붙는다. `ready`는 텍스처 한도가 작아 흐름을 쓸 수 없으면 `null`이다. `update`는 지금 그림이 다 갖춰졌는지를, `failing`은 그 프레임을 받지 못해 다시 받는 중인지를 돌려준다. `rate`가 무한대면(보고 있지 않은 행성) 멈춘 그림 한 장만 남기고 프레임을 놓는다. 시험용: `frameAt`, `lonShift`, `flowWeight`, `framesToLoad` |
+| `src/clouds.js` | `cloudUniforms()`, `CLOUD_GLSL`의 `cloudAt(멈춘 그림, 자리)` · `readMoves` 지구의 구름. 구름층(`patchClouds`)과 땅에 지는 구름의 그림자(`patchEarth`)가 같은 값을 읽는다. 프레임은 `createFlow({ uniforms })`가 받아 채운다 |
 | `src/flares.js` | `loadFlares(baseUrl)` → `{ active(ms), next(ms, dir, minFlux, seen), show(i), chart }`. 원소: `{ startMs, peakMs, endMs, label, flux, lat, lon(카링턴), hasLocation, source: 'GOES' \| '통계', level(0~1) }`. `next`는 위치 기록이 없는 플레어도 시간순으로 준다. `seen`(방금 찾아간 플레어의 최대 시각)을 주면 재생하면서 이전·다음을 눌러도 같은 플레어에 갇히지 않는다 · `mapAges(ms, epochMs)` 태양 지도를 차등 회전으로 얼마나 밀어 읽을지 · `flareLabel`, `flareLevel`, `buildFlares` |
 | `src/butterfly.js` | 태양 정보 창의 나비 그림. `drawButterfly(canvas, chart, width)`, `pick(chart, x, y, width)` 누른 자리의 M급 이상, `timeline(chart, width)` 시각의 가로 자리. `chart`는 `flares.js`가 준다: `years`(해마다 기록된 건수)와 `spots`(위치가 기록된 것만). 위치가 기록된 비율이 해마다 달라서(2016년까지 약 36%, 2018년부터 97% 이상) 건수를 막대로 따로 그린다. 통계로 만든 플레어는 넣지 않는다 |
 | `src/sun.js` | `createSun({ renderer, spin, mesh, state, flares, baseUrl })` → `{ ready, update(ms), failed }`. 지금 보는 파장의 지도를 먼저, 나머지와 고리를 그 뒤에 따로따로 받아 붙인다. 고른 파장을 아직 받는 중이면 앞의 파장을 그대로 보여 준다. `failed`는 못 받은 파장의 `Set` |
@@ -247,6 +256,7 @@
 - 토성 고리의 색과 산란은 [카시니 사진](https://science.nasa.gov/resource/ringscape-in-color/)과 [역광 관측](https://science.nasa.gov/resource/a-dark-bend/)을 참고한 근사다. 고리 지도에 [엔케·킬러 간극의 폭](https://science.nasa.gov/resource/musical-rings/)을 반영하고 F 고리는 중심 띠와 먼지로 그린다. 가까이서는 두께 10m 안에 원궤도를 도는 얼음 표본을 배치한다. 한 점은 거리에 따라 조각 하나 또는 입자 무리를 나타낸다. 입자의 모양과 크기는 보기용이고 충돌과 상호 중력은 계산하지 않는다. 고배속에서는 깜빡임을 줄이려고 작은 입자부터 감춘다.
 - 대기: 관측 풍속을 배경으로 하는 2차원 흐름이다. 특정 날짜의 실제 구름 모양이 아니다. 목성은 위도 약 69°보다 높은 곳의 풍속 자료가 없어 0으로 줄여 간다. 토성 육각형 안의 구름 무늬는 텍스처 한 장(`8k_saturn.jpg`)에서 왔고, 실제 관측인지 제작자가 그린 것인지 확인하지 못했다. 구름은 같은 바탕 그림을 돌려 가며 다시 심는다(목성은 하루마다 105°, 토성은 18시간마다 326°, 육각형 안은 79°). 그래서 자세히 보면 비슷한 무늬가 다른 경도에 또 나온다. 눈에 띄는 것은 `paint.py`의 `lone` 목록에서 지웠다.
 - 해류: 유체를 풀지 않고, 부이로 잰 평균 유속(1987~2022년)과 계절 변화를 따라 점을 흘린다. 계절은 한 해를 24로 나눠 바꾼다. 그때그때의 소용돌이와 해마다의 차이는 없다. 방법과 검증은 [reference/README.md](reference/README.md) 23번에 있다.
+- 지구의 구름: 유체를 풀지 않고, 위성이 찍은 열흘을 되풀이한다. 사진 사이는 두 장을 견줘 구한 움직임으로 잇는다. 방법과 검증은 [reference/README.md](reference/README.md) 25번에 있다.
 - 조석: 유체를 풀지 않고, NOAA 모형의 결과에서 분조 여덟의 진폭과 지각을 뽑아 때마다 더한다. 얕은 바다에서 생기는 배수 분조(M4 따위)와 대기 조석, 해일은 없다. 방법과 검증은 [reference/README.md](reference/README.md) 24번에 있다.
 - 태양: 표면과 고리는 2025년 3월(카링턴 회전 2295) 관측 지도에서 만들었다. 다른 날짜에도 같은 지도를 쓴다. 표면 무늬의 차등 회전은 10일마다 되감는다(`mapAges`). 몇 년씩 쌓으면 무늬가 실처럼 늘어난다. 플레어의 시각, 세기, 위치는 1995-01-03~2026-12-13에는 GOES 기록이고 그 밖에는 통계로 만든다. 기록에 위치가 없는 플레어는 임의의 자리에 그리고 화면에 그렇게 적는다.
 - 일식, 월식, 위성의 그림자: 화소마다 해의 원반이 가려진 넓이만큼 햇빛을 줄인다. 가리는 천체는 구로 보고, 납작한 목성은 극 쪽으로 늘여 구로 만든 뒤 잰다. 조명이 고른 표면 시점에서도 낮 쪽에만 그림자를 남긴다. 옛 시대에는 그리지 않는다. 월식 때 달에 남는 붉은빛은 보기용이다(실제로는 훨씬 어둡고 월식마다 다르다). 목성 위성끼리의 식, 토성 위성(그리지 않는다)의 그림자, 해의 가장자리가 어두운 것은 넣지 않았다. 곳에 따라 개기로도 금환으로도 보이는 혼성일식은 최대인 곳의 종류로 적는다. 견준 값은 [reference/README.md](reference/README.md) 20번에 있다.

@@ -92,7 +92,6 @@ const UNSEEN = L('남쪽 약 4분의 1은 아직 관측되지 않아 한 가지 
 const IMAGINED = L('가까이에서 찍은 사진이 없어 표면 무늬는 상상으로 그린 것입니다.', 'There are no close-up photos, so the surface markings are imagined.')
 const NOTES = {
   moon: [L('월식 때의 붉은색은 잘 보이도록 고른 색이며, 실제로는 훨씬 어둡습니다.', 'The red color during a lunar eclipse was chosen to be easy to see. The real one is much darker.')],
-  earth: [L('구름은 고정된 그림이며, 이 날짜의 구름이 아닙니다.', 'The clouds are a fixed picture, not the clouds on this date.')],
   pluto: [UNSEEN], charon: [UNSEEN],
   haumea: [`${IMAGINED} ${L('고리는 그리지 않았습니다.', 'The ring is not drawn.')}`, L('회전 방향은 가정한 것입니다. 어느 쪽이 보이는지는 2009년 관측에서 이어 계산해서 먼 날짜일수록 틀립니다.', 'The direction of rotation is assumed. Which side is in view is extrapolated from observations made in 2009, so it gets less accurate the farther the date is from then.')],
   makemake: [IMAGINED, L('자전축의 방향은 가정한 것이고, 자전 주기는 11.4시간일 수도 있습니다. 질량과 밀도는 불확실합니다.', 'The direction of the spin axis is assumed, and the rotation period could instead be 11.4 hours. The mass and density are uncertain.')],
@@ -118,6 +117,10 @@ const BANDS = new Map([
   ['193', ['193 Å', L('극자외선입니다. 약 150만 ℃인 코로나가 보이고, 어두운 곳은 코로나 구멍입니다.', 'Extreme ultraviolet. It shows the corona, at about 1.5 million °C. The dark areas are coronal holes.')]],
   ['304', ['304 Å', L('극자외선입니다. 표면 바로 위, 약 5만 ℃인 채층이 보입니다.', 'Extreme ultraviolet. It shows the chromosphere, just above the surface, at about 50,000 °C.')]],
 ])
+// 구름이 무엇인지. real: 지금 시각이 위성이 찍은 그때인가
+const flowNote = (id, real) => id !== 'earth' ? L('구름은 관측한 풍속으로 계산한 시뮬레이션이며, 이 날짜의 실제 구름 모습이 아닙니다.', 'The clouds are a simulation calculated from observed wind speeds, not how the clouds really looked on this date.')
+  : real ? L('위성이 이 날짜에 찍은 실제 구름입니다. 극지방은 기상 분석으로 채웠습니다.', 'These are the real clouds seen by satellites on this date. The polar regions were filled in from a weather analysis.')
+  : L('위성이 2025년 9월 17~26일에 찍은 실제 구름을 열흘마다 되풀이합니다. 이 날짜의 구름이 아닙니다.', 'These are real clouds seen by satellites on September 17–26, 2025, repeated every 10 days. They are not the clouds on this date.')
 const STILL = {
   fast: L('지금은 시간이 너무 빨라 구름을 멈춘 그림으로 보여 줍니다.', 'Time is running too fast right now, so the clouds are shown as a still picture.'),
   late: L('구름 자료를 받는 중입니다.', 'Loading cloud data.'),
@@ -157,6 +160,10 @@ const CREDITS = `
 <li>${L('달 고도', 'Moon elevation')}: ${link('https://svs.gsfc.nasa.gov/4720', 'NASA SVS CGI Moon Kit')}</li>
 <li>${L('화성 고도', 'Mars elevation')}: ${link('https://pds-geosciences.wustl.edu/mgs/mgs-m-mola-5-megdr-l3-v1/mgsl_300x/meg016/', 'NASA PDS, MGS MOLA MEGDR')}</li>
 <li>${L('수성 고도', 'Mercury elevation')}: ${link('https://astrogeology.usgs.gov/search/map/mercury_messenger_global_dem_665m', 'USGS, MESSENGER Global DEM')} (Becker ${ETAL}, 2016)</li>
+</ul>
+<h3>${L('지구의 구름', 'Earth’s clouds')}</h3>
+<ul>
+<li>${L('흐르는 구름', 'Moving clouds')}: ${link('https://registry.opendata.aws/noaa-gmgsi', 'NOAA GMGSI')}(${L('정지궤도 위성 다섯 대의 적외선 합성', 'a mosaic of infrared images from five geostationary satellites')}), ${link('https://registry.opendata.aws/noaa-gfs-bdp-pds', 'NOAA GFS')}. ${L('2025년 9월 17~26일의 3시간 간격 자료입니다. 지표보다 차가운 정도로 구름의 짙기를 정하고, 그림 사이의 움직임을 계산해 이었습니다. 극지방과 빠진 곳은 GFS 분석으로 메웠습니다. NOAA가 이 결과를 보증하지 않습니다.', 'Data every 3 hours from September 17–26, 2025. Cloud thickness was set by how much colder each spot looks than the ground, and the motion between images was calculated to join them. The polar regions and gaps were filled in from the GFS analysis. NOAA does not endorse the result.')}</li>
 </ul>
 <h3>${L('지구의 해류', 'Earth’s ocean currents')}</h3>
 <ul>
@@ -251,6 +258,7 @@ const SIGHTS = [
   ['모형', L('지구 그림자에 잠긴 달', 'The Moon deep in Earth’s shadow'), L('한국에서도 보인 개기월식입니다. 붉은색은 잘 보이게 고른 색입니다.', 'A total lunar eclipse that was also visible from Korea. The red was chosen to be easy to see.'), L('2025년 9월 8일', 'September 7–8, 2025'), '?focus=moon&t=2025-09-07T18:11:41Z&size=1&rate=600&play=0&cam=165,1,5'],
   ['측정', L('쿠로시오와 태평양의 해류', 'The Kuroshio and the currents of the Pacific'), L('표류 부이로 잰 평균 해류입니다. 계절에 따라 바뀝니다.', 'Average currents measured by drifting buoys. They change with the seasons.'), '', '?focus=earth&view=surface&currents=1&rate=864000&cam=150,22,3.2'],
   ['모형', L('황해의 밀물과 썰물', 'High and low tide in the Yellow Sea'), L('물이 높아진 곳이 바다를 돌고, 인천 앞바다는 몇 시간 만에 몇 m씩 오르내립니다.', 'The high water circles around the sea, and off Incheon the level rises and falls by several meters within hours.'), '', '?focus=earth&view=surface&tides=1&rate=3600&cam=124,35,1.45'],
+  ['측정', L('태풍 라가사와 허리케인 가브리엘', 'Typhoon Ragasa and Hurricane Gabrielle'), L('위성이 찍은 실제 구름입니다. 필리핀으로 다가가는 큰 태풍이 보이고, 지구가 반 바퀴 돌면 대서양의 허리케인이 나옵니다.', 'Real clouds seen by satellites. A huge typhoon closes in on the Philippines, and half a turn later a hurricane comes into view in the Atlantic.'), L('2025년 9월 21일', 'September 21, 2025'), '?focus=earth&t=2025-09-21T00:00Z&view=surface&rate=10800&cam=128,18,2.4'],
   ['모형', L('목성에 함께 지는 세 위성의 그림자', 'Three moon shadows on Jupiter at once'), L('이오, 유로파, 칼리스토의 그림자입니다.', 'The shadows of Io, Europa and Callisto.'), L('2015년 1월 24일', 'January 24, 2015'), '?focus=jupiter&t=2015-01-24T06:00Z&size=1&rate=600&play=0&cam=315,2,4.2'],
   ['모형', L('목성의 대적점을 도는 구름', 'Clouds circling Jupiter’s Great Red Spot'), L('관측한 풍속으로 계산한 흐름입니다.', 'The flow is calculated from observed wind speeds.'), '', '?focus=jupiter&t=2026-01-01T00:00Z&view=surface&rate=21600&cam=35,-18,2.4'],
   ['모형', L('토성 북극의 육각형 구름', 'The cloud hexagon at Saturn’s north pole'), L('관측한 풍속으로 계산한 흐름입니다.', 'The flow is calculated from observed wind speeds.'), '', '?focus=saturn&view=surface&rate=21600&cam=0,80,2.6'],
@@ -322,7 +330,7 @@ const HTML = `
         <div class="ramp"><i style="background:linear-gradient(to right, ${RAMP.map(([v, c]) => `${c} ${Math.round(100 * v / SPEEDS)}%`).join(', ')})"></i><span>0</span><span>${L('빠르기', 'Speed')} (m/s)</span><span>${SPEEDS}+</span></div>
         <p class="hint">${L('표류 부이로 잰 1987~2022년의 평균과 계절 변화입니다. 이 날짜의 실제 해류가 아니며, 그때그때 생기는 소용돌이는 나오지 않습니다. 선이 없는 바다는 관측이 모자란 곳입니다. 수심 15m 안팎의 흐름이고, 10일/초쯤에서 잘 보입니다.', 'The average and seasonal change measured by drifting buoys from 1987 to 2022. These are not the actual currents on this date, and passing eddies do not appear. Seas without lines have too few observations. The flow is at a depth of about 15 m and is easiest to see at around 10 days/s.')}</p></div></div>
       <div data-el="notes"></div>
-      <div data-el="gas"><p class="note" data-el="flowNote">${L('구름은 관측한 풍속으로 계산한 시뮬레이션이며, 이 날짜의 실제 구름 모습이 아닙니다.', 'The clouds are a simulation calculated from observed wind speeds, not how the clouds really looked on this date.')}</p>
+      <div data-el="gas"><p class="note" data-el="flowNote"></p>
         <p class="note" data-el="frozen"></p></div>
       <div data-el="sun">
         <p class="note">${L('극자외선 표면은 2025년 3월 관측 지도이고, 고리는 그때의 자기장 지도로 계산했습니다. 날짜가 달라도 같습니다. 가시광 무늬, 가까이서 보이는 잔무늬, 플레어의 모양은 만들어 낸 것입니다.', 'The extreme ultraviolet surface is a map from observations made in March 2025, and the coronal loops were calculated from a magnetic field map of that time. They are the same on every date. The visible-light pattern, the fine detail seen up close and the shapes of flares are made up.')}</p>
@@ -432,7 +440,8 @@ export function createUI({ root, state, actions }) {
       el.sun.hidden = s.focusId !== 'sun'
       el.eclipses.hidden = s.focusId !== 'earth' && s.focusId !== 'moon'
       el.ocean.hidden = s.focusId !== 'earth'
-      el.gas.hidden = el.flowHint.hidden = !hasFlow(s.focusId)
+      el.flowHint.hidden = !hasFlow(s.focusId)
+      el.gas.hidden = !hasFlow(s.focusId) && s.focusId !== 'earth'
       el.live.hidden = !hasFlow(s.focusId) && s.focusId !== 'sun'
       if (!el.live.hidden) {
         el.live.href = `${s.focusId}.html`
@@ -592,7 +601,7 @@ export function createUI({ root, state, actions }) {
       const now = performance.now()
       if (now - lastDraw < 100) return
       lastDraw = now
-      const { info, span, flares, chart: spots, flareNote, failedBands, probesFailed, probesHere, flowStill, oceanStill, sizeTimes } = extra()
+      const { info, span, flares, chart: spots, flareNote, failedBands, probesFailed, probesHere, flowStill, realClouds, oceanStill, sizeTimes } = extra()
       range = span
       for (const b of probeButtons) b.disabled = probesFailed
       for (const b of missions) b.disabled = !probesHere // 궤적을 받기 전에는 갈 수 없다
@@ -616,7 +625,8 @@ export function createUI({ root, state, actions }) {
       el.oceanStill.hidden = !oceanStill
       el.oceanStill.textContent = OCEAN[state.ocean]?.[oceanStill] ?? ''
       if (state.ocean === 'tides') el.spring.textContent = SPRING[Math.round(alignment(ms) + 1)]
-      el.flowNote.hidden = flowStill === 'failed'
+      el.flowNote.hidden = flowStill === 'failed' || state.focusId === 'earth' && !!flowStill
+      el.flowNote.textContent = flowNote(state.focusId, realClouds)
       for (const r of all('[name=band]')) r.disabled = !!failedBands?.has(r.value)
       if (state.focusId === 'sun') chart = spots, drawFlares(flares, flareNote), drawWings(ms)
       cover()

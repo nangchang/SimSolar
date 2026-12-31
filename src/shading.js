@@ -1,6 +1,7 @@
 // 표면·고리·대기 셰이더 조각. 모든 좌표는 천체 고정 좌표(spin)라 월드 좌표의 정밀도와 무관하다.
 import * as THREE from 'three'
 import { BODY, RING_KM } from './bodies.js'
+import { CLOUD_GLSL } from './clouds.js'
 import { addPatch } from './patch.js'
 import { createRingIce, ICE_GLSL } from './ringIce.js'
 
@@ -161,8 +162,8 @@ export function patchTrail(material, r) {
 
 // 바다만 반사하고(반사 지도: 바다가 1), 도시 불빛은 밤에만. 고른 조명에서는 둘 다 끈다.
 export function patchEarth(material, u) {
-  patchLocal(material, 'scene-earth', { uScSun: u.sun, uScEven: u.even, uCloudMap: u.cloudMap, uCloudCover: u.cloudCover },
-    'uniform sampler2D uCloudMap;\nuniform float uCloudCover;\n', fs => fs
+  patchLocal(material, 'scene-earth', { uScSun: u.sun, uScEven: u.even, uCloudMap: u.cloudMap, uCloudCover: u.cloudCover, ...u.flow },
+    `uniform sampler2D uCloudMap;\nuniform float uCloudCover;\n${CLOUD_GLSL}`, fs => fs
     .replace('#include <roughnessmap_fragment>', 'float scOcean = texture2D(roughnessMap, vRoughnessMapUv).r * (1.0 - uScEven), roughnessFactor = 0.42;')
     .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       // 비스듬히 볼 때의 반사는 두꺼운 대기를 지나며 약해지므로 밝기를 눌러 준다
@@ -173,7 +174,7 @@ export function patchEarth(material, u) {
       float mu = max(dot(p, s), 0.0);
       vec3 n = normalize((p + s * (sqrt(mu * mu + ${f(CLOUD_SCALE ** 2 - 1)}) - mu)) * k);
       vec2 at = vec2(atan(-n.z, n.x) / PI2, asin(clamp(n.y, -1.0, 1.0)) / PI) + 0.5;
-      float through = 1.0 - 0.68 * min(1.0, texture2D(uCloudMap, at).r * uCloudCover) * (1.0 - uScEven);
+      float through = 1.0 - 0.68 * min(1.0, cloudAt(uCloudMap, at) * uCloudCover) * (1.0 - uScEven);
       reflectedLight.directDiffuse *= through;
       reflectedLight.directSpecular *= through;`)
     .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -181,9 +182,11 @@ export function patchEarth(material, u) {
 }
 
 // 구름 지도는 한 채널만 올리므로 .g 대신 .r 을 읽는다.
-export function patchClouds(material) {
+export function patchClouds(material, flow) {
   addPatch(material, 'scene-clouds', shader => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <alphamap_fragment>', 'diffuseColor.a *= texture2D(alphaMap, vAlphaMapUv).r;')
+    Object.assign(shader.uniforms, flow)
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${CLOUD_GLSL}`)
+      .replace('#include <alphamap_fragment>', 'diffuseColor.a *= cloudAt(alphaMap, vAlphaMapUv);')
   })
 }
 

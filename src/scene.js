@@ -19,6 +19,7 @@ import { createStage } from './past/stage.js'
 import { probeState } from './probes.js'
 import { anchorOf, createPilot } from './roam.js'
 import { keepSunView, scaledPositionKm, scaledRadii, scaleRelative } from './scale.js'
+import { cloudUniforms } from './clouds.js'
 import { createCurrents } from './currents.js'
 import { createTides } from './tides.js'
 import { CLOUD_SCALE, createAtmosphere, createRing, createShade, patchClouds, patchEarth, patchHaze, patchMatte, patchSaturn, patchShade, patchSky, patchTrail } from './shading.js'
@@ -131,11 +132,11 @@ export function createScene({ canvas, state, onPick, early }) {
   slot('earth', 'earth_spec', [0, 0, 0, 255], t => { water.value = earthMaterial.roughnessMap = t }, { gray: true })
   slot('earth', 'earth_night', [0, 0, 0, 255], t => { earthMaterial.emissiveMap = t }, { srgb: true })
   earthMaterial.emissive.set('#fff')
-  const cloudMap = { value: null }, cloudCover = { value: 1 }
-  patchEarth(earthMaterial, { sun: item.earth.sun, even, cloudMap, cloudCover })
+  const cloudMap = { value: null }, cloudCover = { value: 1 }, cloudFlow = cloudUniforms()
+  patchEarth(earthMaterial, { sun: item.earth.sun, even, cloudMap, cloudCover, flow: cloudFlow })
   const clouds = new THREE.Mesh(earth.mesh.geometry, new THREE.MeshStandardMaterial({ roughness: 1, transparent: true, depthWrite: false }))
   slot('earth', 'earth_clouds', [0, 0, 0, 255], t => { cloudMap.value = clouds.material.alphaMap = t }, { gray: true })
-  patchClouds(clouds.material)
+  patchClouds(clouds.material, cloudFlow)
   patchMatte(clouds.material)
   patchShade(clouds.material, item.earth.shade)
   item.moon.shade.uShGlow.value.setRGB(0.11, 0.028, 0.01) // 지구의 대기를 스치며 꺾여 들어온 붉은빛. 실제로는 훨씬 어둡고, 눈이 익은 뒤의 모습처럼 고른 색이다
@@ -809,7 +810,7 @@ export function createScene({ canvas, state, onPick, early }) {
     state.set({ focusId: 'sun', view: 'free' }) // 표면 시점이면 태양계가 태양의 자전을 따라 돈다
   }
   return { direct, get event() { return directed?.event }, get eventSpeed() { return directed?.speed ?? 1 },
-    get oceanStill() { return oceanStill }, currents, tides, renderer, scene, camera, controls, bodies, update, pick, lookAt, shot, overview, loadModel, ready, get impact() { return stages.past?.impact }, get impactReady() { return stages.past?.ready }, get flying() { return !!fly }, get moving() { return pilot.moving }, get anchor() { return anchor } }
+    get oceanStill() { return oceanStill }, currents, tides, cloudFlow, renderer, scene, camera, controls, bodies, update, pick, lookAt, shot, overview, loadModel, ready, get impact() { return stages.past?.impact }, get impactReady() { return stages.past?.ready }, get flying() { return !!fly }, get moving() { return pilot.moving }, get anchor() { return anchor } }
 }
 
 function radialTexture(stops) {

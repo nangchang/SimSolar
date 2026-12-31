@@ -1,5 +1,6 @@
 // 미리 계산한 대기 흐름 프레임을 표면 재질 위에 재생한다. 파일 형식과 식은 DESIGN.md "흐름 자료 규약".
 import * as THREE from 'three'
+import { readMoves } from './clouds.js'
 import { patchJupiter } from './jupiter.js'
 import { addPatch } from './patch.js'
 import { STRIP, loadImage, upload } from './upload.js'
@@ -23,15 +24,16 @@ export const flowWeight = (rate, { frameHours }) =>
 export const framesToLoad = (i, rate, frames) =>
   [...new Set((rate < 0 ? [0, 1, -1, -2, -3] : [0, 1, 2, 3, 4]).map(k => mod(i + k, frames)))]
 
+// uniforms: 지구의 구름(clouds.js)처럼 셰이더를 스스로 갖춘 재질의 것. 그때는 한 채널 그림이고, 멈춘 그림은 그 재질에 이미 있어 0번을 붙들어 두지 않는다.
 // after: 이것이 끝난 뒤에 받는다. 보고 있지 않은 행성의 구름이 첫 화면의 자료를 늦추지 않게 한다.
-export function createFlow({ id, mesh, renderer, after, baseUrl = `${import.meta.env.BASE_URL}flow/${id}/` }) {
-  const u = {
+export function createFlow({ id, mesh, renderer, after, uniforms, baseUrl = `${import.meta.env.BASE_URL}flow/${id}/` }) {
+  const own = !uniforms, held = n => own && n === 0, u = uniforms ?? {
     flowStill: { value: null }, flowA: { value: null }, flowB: { value: null }, flowVel: { value: null },
     flowMix: { value: new THREE.Vector3() }, // 멈춘 그림, 앞 프레임, 뒤 프레임의 몫(합 1)
     flowF: { value: 0 }, flowShift: { value: 0 }, flowOn: { value: 0 }, // flowOn 0 = 원래 텍스처
   }
   // 자료를 받은 뒤에 붙이면 그때 셰이더를 다시 컴파일하느라 화면이 멈추므로 처음부터 붙인다.
-  addPatch(mesh.material, 'flow', shader => {
+  if (own) addPatch(mesh.material, 'flow', shader => {
     Object.assign(shader.uniforms, u)
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vFlowUv;')
@@ -64,15 +66,15 @@ if (flowOn > 0.) {
   async function fetchFrame(n) {
     const hurry = meta && Math.abs(last[1]) > meta.frameHours * 3600 // 1초에 한 장 넘게 써야 하면 조금 끊기더라도 큰 띠로 올린다
     const image = await loadImage(`${baseUrl}frame_${String(n).padStart(3, '0')}.webp`, hurry ? 2 * STRIP : STRIP)
-    if (n && !wanted.includes(n)) return image.close()
+    if (!held(n) && !wanted.includes(n)) return image.close()
     let tex
     if (cache.size > SLOTS) { // 가장 먼저 받은 것을 재사용한다
-      const old = [...cache.keys()].find(k => k && !wanted.includes(k) && !pending.has(k))
+      const old = [...cache.keys()].find(k => !held(k) && !wanted.includes(k) && !pending.has(k))
       tex = cache.get(old).tex
       cache.delete(old)
     } else {
       tex = new THREE.Texture()
-      tex.colorSpace = THREE.SRGBColorSpace
+      if (own) tex.colorSpace = THREE.SRGBColorSpace; else tex.format = THREE.RedFormat
       tex.wrapS = THREE.RepeatWrapping
       tex.anisotropy = renderer.capabilities.getMaxAnisotropy()
     }
@@ -93,7 +95,7 @@ if (flowOn > 0.) {
   function update(ms, rate) {
     last = [ms, rate]
     // 보고 있지 않은 행성(main.js 가 무한대로 부른다): 한 장에 43MB 인 프레임을 멈춘 그림만 남기고 놓는다
-    if (rate === Infinity) for (const [n, { tex, at }] of cache) if (n && at < Infinity) tex.dispose(), cache.delete(n)
+    if (rate === Infinity) for (const [n, { tex, at }] of cache) if (!held(n) && at < Infinity) tex.dispose(), cache.delete(n)
     if (!meta) return false
     const { i, j, f } = frameAt(ms, meta), w = flowWeight(rate, meta)
     wanted = w > 0 ? framesToLoad(i, rate, meta.frames) : []
@@ -104,7 +106,7 @@ if (flowOn > 0.) {
     u.flowA.value = cache.get(i)?.tex ?? null
     u.flowB.value = cache.get(j)?.tex ?? null
     u.flowF.value = f
-    u.flowShift.value = lonShift(ms, meta)
+    if (own) u.flowShift.value = lonShift(ms, meta); else u.flowPair.value = i
     u.flowOn.value = faded(shownAt)
     clouds?.((ms - meta.epochMs) / 3600000, rate)
     return u.flowOn.value === 1 && a + b > w - 1e-6
@@ -117,15 +119,17 @@ if (flowOn > 0.) {
     if (m.width > renderer.capabilities.maxTextureSize) return null // 파이어폭스의 지문 추적 방지는 2048까지만 허락한다. 못 받은 것이 아니라서 새로고침을 권하지 않게 구별한다.
     const r = await fetch(baseUrl + m.velocity.file)
     if (!r.ok) throw new Error(`${m.velocity.file} (${r.status})`)
-    const v = new THREE.DataTexture(new Uint16Array(await r.arrayBuffer()),
-      m.velocity.width, m.velocity.height, THREE.RGFormat, THREE.HalfFloatType)
-    v.wrapS = THREE.RepeatWrapping
-    v.minFilter = v.magFilter = THREE.LinearFilter
-    v.needsUpdate = true
-    u.flowVel.value = v
-    await load(0)
-    if (!cache.has(0)) return false
-    u.flowStill.value = cache.get(0).tex
+    if (own) {
+      const v = new THREE.DataTexture(new Uint16Array(await r.arrayBuffer()),
+        m.velocity.width, m.velocity.height, THREE.RGFormat, THREE.HalfFloatType)
+      v.wrapS = THREE.RepeatWrapping
+      v.minFilter = v.magFilter = THREE.LinearFilter
+      v.needsUpdate = true
+      u.flowVel.value = v
+      await load(0)
+      if (!cache.has(0)) return false
+      u.flowStill.value = cache.get(0).tex
+    } else u.flowVel.value = readMoves(m.velocity, m.frames, await r.arrayBuffer())
     meta = m
     if (last) {
       update(...last)
@@ -136,5 +140,5 @@ if (flowOn > 0.) {
     return true
   })().catch(e => { console.error(`${id} 흐름 자료`, e); return false }) // 원래 텍스처로 둔다
 
-  return { ready, update, failing: () => wanted.slice(0, 2).some(n => failed.has(n)) } // failing: 지금 그릴 프레임을 받지 못해 다시 받는 중인가
+  return { ready, update, get meta() { return meta }, failing: () => wanted.slice(0, 2).some(n => failed.has(n)) } // failing: 지금 그릴 프레임을 받지 못해 다시 받는 중인가
 }

@@ -64,7 +64,8 @@ let flareNote = L('기록을 받는 중입니다.', 'Loading the flare records.'
 const flaresReady = loadFlares(sunFiles).then(f => { Object.assign(flares, f); flareNote = ''; return true },
   e => { console.error('플레어 기록', e); flareNote = L('플레어 기록을 읽지 못했습니다.', 'The flare records could not be loaded.'); return false })
 const sun = createSun({ renderer: view.renderer, spin: sunBody.spin, mesh: sunBody.mesh, state, flares, baseUrl: sunFiles })
-const flows = Object.fromEntries(['jupiter', 'saturn'].map(id => [id, createFlow({ id, mesh: view.bodies.get(id).mesh, renderer: view.renderer, after: !isProbe(focusAsked) && ![focusAsked, BODY[focusAsked]?.parent].includes(id) && view.ready })])) // 위성과 탐사선 뒤로도 행성의 구름이 보인다
+const flows = Object.fromEntries(['jupiter', 'saturn', 'earth'].map(id => [id, createFlow({ id, mesh: view.bodies.get(id).mesh, renderer: view.renderer, uniforms: id === 'earth' ? view.cloudFlow : undefined, after: !isProbe(focusAsked) && ![focusAsked, BODY[focusAsked]?.parent].includes(id) && view.ready })])) // 위성과 탐사선 뒤로도 행성의 구름이 보인다. 지구의 구름은 지구를 볼 때만 흘린다
+const REAL_CLOUDS_END = Date.UTC(2025, 8, 26) // 여기부터 하루는 되풀이의 처음으로 이어지느라 다른 날의 구름이 섞인다(tools/prepare_clouds.py 의 SEAM)
 const flowFailed = {}
 for (const k in flows) flows[k].ready.then(ok => { flowFailed[k] = !ok })
 
@@ -333,7 +334,7 @@ function draw() {
   const host = isProbe(id) ? probeState(id, ms)?.near?.id : parent
   let steady = true
   for (const k in flows) { // 보고 있지 않은 행성은 무한대 속도로 넘겨 멈춘 그림으로 둔다(프레임을 내려받지 않는다)
-    const full = flows[k].update(Math.min(MAX_MS, Math.max(ms, MIN_MS)), !era && (id === k || host === k) ? rate : Infinity) // 옛 시대와 먼 미래에는 흐름이 보이지 않는다
+    const full = flows[k].update(Math.min(MAX_MS, Math.max(ms, MIN_MS)), !era && (id === k || host === k && k !== 'earth') ? rate : Infinity) // 옛 시대와 먼 미래에는 흐름이 보이지 않는다
     if (id === k) steady = full
   }
   if (steady) steadyAt = performance.now()
@@ -342,8 +343,9 @@ function draw() {
   leaveSwallowed(ms)
   ui?.update(ms, () => ({ // 정보 창은 0.1초마다만 다시 쓰므로 그때만 구한다
     info: era ? {} : info(id, ms), span: isProbe(id) ? probeSpan(id) : null, probesFailed, probesHere: !!probeSpan('voyager1'), flares: id === 'sun' && !era ? flares.active(ms) : [], chart: flares.chart, flareNote, failedBands: sun.failed,
-    // 구름이 흐르지 않는 까닭. src/flow.js 의 flowWeight: 1초에 6시간짜리 프레임 6장부터 멈춘 그림
-    flowStill: flowFailed[id] ? 'failed' : Math.abs(rate) >= 6 * 6 * 3600 ? 'fast' : performance.now() - steadyAt > 1500 ? (flows[id]?.failing() ? 'retry' : 'late') : '',
+    // 구름이 흐르지 않는 까닭. src/flow.js 의 flowWeight: 1초에 프레임 6장부터 멈춘 그림
+    flowStill: flowFailed[id] ? 'failed' : Math.abs(rate) >= 6 * 3600 * (flows[id]?.meta?.frameHours ?? 6) ? 'fast' : performance.now() - steadyAt > 1500 ? (flows[id]?.failing() ? 'retry' : 'late') : '',
+    realClouds: flows.earth.meta && ms >= flows.earth.meta.epochMs && ms < REAL_CLOUDS_END,
     oceanStill: view.oceanStill,
     sizeTimes: scaledRadii(state, ms)[id] / (reachM ? reachM / 1000 : radiusKm[0] * (era ? era.sizeAt(id, era.t(ms)) : 1)),
   }))

@@ -160,6 +160,19 @@ test('해류: 자료를 못 받으면 그렇게 적고 나머지는 그대로다
   assert.equal(s.focus, 'earth')
   assert.match(s.text, /읽지 못했습니다/)
 })
+test('지구의 구름: 찍은 날에는 그날의 구름이라고 적고, 시간이 가면 움직이며, 다른 날에는 되풀이라고 적고, 너무 빠르면 멈춘 그림이 된다', () => {
+  const s = open('?focus=earth&t=2025-09-21T00:00Z&view=surface&rate=3600&play=0&cam=128,18,2.4', `const { canvas = view.renderer.domElement } = view, mix = () => view.cloudFlow.flowOn.value * (1 - view.cloudFlow.flowMix.value.x), note = async () => { await new Promise(r => setTimeout(r, 300)); await frames(3); return [$('[data-el=flowNote]').hidden, $('[data-el=flowNote]').textContent, $('[data-el=frozen]').textContent] }
+    const settle = async () => { for (let i = 0; i < 400 && mix() < .999; i++) await frames(1) }
+    const shot = () => { const c = Object.assign(document.createElement('canvas'), { width: 400, height: 300 }), g = c.getContext('2d'); window.__sim.draw(); g.drawImage(canvas, canvas.width / 2 - 200, canvas.height / 2 - 150, 400, 300, 0, 0, 400, 300); return g.getImageData(0, 0, 400, 300).data }
+    const apart = (a, b) => a.reduce((n, x, i) => n + (Math.abs(x - b[i]) > 8), 0), ms = state.timeMs, out = {}
+    await settle(); out.mix = mix(); out.real = await note(); const a = shot(); __sim.actions.setTime(ms + 6 * 36e5); await settle(); out.moved = apart(a, shot())
+    __sim.actions.setTime(ms + 240 * 36e5); await settle(); out.repeat = apart(a, shot()); out.later = await note()
+    state.set({ rate: 86400, playing: true }); out.fast = await note(); out.still = mix(); return out`, `${KEEP}; ${STILL}`)
+  assert.ok(s.mix > .99 && s.moved > 30000 && s.repeat === 0 && s.still === 0, JSON.stringify([s.mix, s.moved, s.repeat, s.still]))
+  assert.match(s.real[1], /이 날짜에 찍은 실제 구름/)
+  assert.match(s.later[1], /되풀이/)
+  assert.ok(!s.real[0] && !s.later[0] && s.fast[0] && /멈춘 그림/.test(s.fast[2]), JSON.stringify(s.fast))
+})
 test('조석: 켜면 물의 높이가 칠해지고, 해류와 번갈아 켜지며, 반나절 뒤에는 달라졌다가 돌아오면 같은 그림이고, 자료를 못 받으면 그렇게 적는다', () => {
   const s = open('?focus=earth&view=surface&t=2026-03-04T06:00Z&rate=864000&play=0&cam=124,35,1.6', `const { canvas = view.renderer.domElement } = view, wait = async layer => { while (!layer.ready) await frames(1); await frames(3) }
     const shot = () => { const c = Object.assign(document.createElement('canvas'), { width: 400, height: 300 }), g = c.getContext('2d'); window.__sim.draw(); g.drawImage(canvas, canvas.width / 2 - 200, canvas.height / 2 - 150, 400, 300, 0, 0, 400, 300); return g.getImageData(0, 0, 400, 300).data }

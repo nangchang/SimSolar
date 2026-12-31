@@ -115,6 +115,9 @@ details.panel { min-height: 40px; overflow: auto; scrollbar-width: thin; scroll-
 .modes > * { grid-area: 1 / 1 } /* 설명의 길이가 달라도 누른 단추가 움직이지 않게 셋을 겹쳐 둔다 */
 .view [data-el=share] { width: 100%; margin-top: 12px }
 .checks { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 10px }
+.ramp { display: grid; grid-template-columns: 1fr auto 1fr; margin-top: 8px; color: var(--dim); font-size: 12px }
+.ramp i { grid-column: 1 / -1; height: 6px; margin-bottom: 3px; border-radius: 3px }
+.ramp :last-child { text-align: right }
 .checks label { display: flex; align-items: center; gap: 6px; min-height: 24px; cursor: pointer }
 
 .bar { justify-self: center; max-width: 100%; display: flex; align-items: center; gap: 18px; padding: 8px 14px }

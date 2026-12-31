@@ -44,6 +44,14 @@
 - 재생: `mix(frame[i](uv − f·d), frame[i+1](uv + (1−f)·d), f)`, `d = velocity(uv)`. 단순 섞기는 잔상이 남으므로 쓰지 않는다.
 - 용량: 목성 60MB 이하, 토성 30MB 이하.
 
+## 해류 자료 규약: `public/currents/`
+
+`tools/prepare_currents.py`가 표류 부이의 관측으로 만든다. 4.1MB이고 지구에서 해류를 처음 켤 때 받는다.
+
+- `earth.json`: 격자 `nx`×`ny`(1440×720, 0.25°), 정수 127의 속력 `full`(m/s), 한 해의 날수 `yearDays`, 관측의 첫해와 끝 해, 쓴 부이의 날수.
+- `earth.bin`: int8. 행은 남쪽부터, 열은 180°W부터. 먼저 평균 유속 `ny`×`nx`×(동쪽, 북쪽), 이어서 계절 성분 `ny/2`×`nx/2`×(동쪽, 북쪽)×(1년 cos, 1년 sin, 반년 cos, 반년 sin). 정수 q는 `sign(q)·(q/127)²·full` m/s이다. 평균의 동쪽 값이 -128이면 땅이거나 관측이 모자란 칸이다.
+- 계절의 각은 `2π × (1970-01-01부터의 날수) / yearDays`다.
+
 ## 실시간 화면 자료 규약: `public/live/`
 
 `tools/flow/live.py`가 행성(`jupiter`, `saturn`)마다 만든다. 격자는 2048×1024(적도에서 한 칸이 목성 약 220km, 토성 약 185km), 한 걸음은 30분이고 좌표는 그 행성의 흐름 좌표와 같다. 와도의 단위는 1e-5/s.
@@ -126,7 +134,7 @@
 | `src/about.js` | `ABOUT` 천체와 혜성과 탐사선마다의 소개 글. 정보 창의 표 위에 보인다. 1900~2100년 어느 날짜에서도 맞게 쓴다 |
 | `src/geo.js` | `latLonToVec`, `createBodyGeometry` |
 | `src/patch.js` | `addPatch(material, key, fn)`: `MeshStandardMaterial` 셰이더를 함께 고치는 방법 |
-| `src/state.js` | `createState`, `DEFAULTS` · `hasFlow(id)` · `boostRate(state)` 표면 시점으로 목성·토성에 들어갈 때 속도를 6시간/초로 올리고 나올 때 되돌린다. `timeMs`와 `covered`(패널이 가린 자리), `room`(메뉴가 비워 둔 자리)은 알림 없이 직접 고친다 |
+| `src/state.js` | `createState`, `DEFAULTS` · `hasFlow(id)` · `surfaceRate(state)` 표면 시점에서 지금 보는 흐름에 알맞은 속도 · `boostRate(state)` 표면 시점으로 목성·토성에 들어갈 때 속도를 6시간/초로, 지구의 해류를 볼 때 10일/초로 올리고 나올 때 되돌린다. `timeMs`와 `covered`(패널이 가린 자리), `room`(메뉴가 비워 둔 자리)은 알림 없이 직접 고친다 |
 | `src/ephemeris.js` | `positionKm(id, ms)` 태양 중심 황도 J2000 `[x,y,z]` km · `relativeKm(id, ms)` 모천체 기준 · `orientation(id, ms)` spin→scene 쿼터니언 `[x,y,z,w]` · `shadeKm(id, by, ms)` `id`에 닿는 햇빛을 `by`가 가린 자리(`id` 중심 기준) · `AIR_KM` 월식에서 지구 반지름에 더하는 대기의 두께 · `orbitPathKm(id, ms, n)` 모천체 기준 한 공전 궤도 `Float64Array(3n)` · `subsolarLonLat(id, ms)` `[동경, 행성중심위도]` · `sunL0(ms)` 지구를 향한 카링턴 경도 · `velocityKms(id, ms)` 모천체 기준 속도 · `info(id, ms)` `{ distSunKm, distEarthKm, speedKms }`. 탐사선은 `speedKms`가 태양 기준이고 `near`(영향권 안의 행성 `{ id, distKm, speedKms }` 또는 `null`)가 더 있다. 탐사선의 `positionKm`, `orientation`, `info`는 자료를 받기 전이거나 기간 밖이면 `null`이다 · `memo(fn)` 천체마다 마지막 시각의 결과 하나를 기억하는 `(id, ms)` 함수 (three.js와 DOM을 쓰지 않는다) |
 | `src/dwarfs.js`, `src/comets.js` | `DWARF_TRACKS`, `COMET_TRACKS`. 만들어진 파일이라 손으로 고치지 않는다 |
 | `src/track.js` | `trackAt(times, states, first, count, tt)` → `[x, y, z, vx, vy, vz]` 또는 기간 밖이면 `null` · `unpackGrid`, `unpackTracks` |
@@ -139,6 +147,7 @@
 | `src/flight.js` | 카메라가 날아가는 길. `flightAt`, `turnTo`, `unwrap` · `gaze`, `carry` 같은 천체 둘레를 돌 때 천체를 가운데에 두는 자세 · `clearLift(…)` 다른 천체를 비켜 갈 각도 · `dodge(eye, bodies, flying)` 다가오는 천체를 비켜선 눈의 자리 · `hidden(eye, bodies)` 앞이 가렸는가 · `beside(…)` 곁의 행성이 뒤에 함께 보이게 탐사선을 볼 방향 |
 | `src/roam.js` | 자유 비행의 조작. `createPilot({ canvas, state, radPerPx })` → `{ moving, start(quat), step(rig, gap, dt) }` · `anchorOf(list, now)` 함께 움직일 천체 · `stride(gap, speed, dt)` 갈 거리 |
 | `src/scene.js` | `createScene({ canvas, state, onPick })` → `{ renderer, scene, camera, controls, bodies, update(ms), pick(x, y), lookAt(id, dir, radii, onBody), shot(), overview(), loadModel(id), ready, flying, moving, anchor }`. `flying`은 카메라가 천체에서 천체로 날아가는 중인지, `moving`은 자유 비행의 키를 누르고 있는지다. `anchor`는 자유 비행에서 다음 프레임에 초점으로 삼을 천체이고, `main.js`가 그리기 전에 `state.focusId`에 넣는다. `onPick(id)`은 화면에서 천체를 골랐을 때 부른다. `shot()`은 지금 구도를 `[경도, 위도, 거리]`로 주고, `lookAt(id, latLonToVec(위도, 경도), 거리, 표면 시점인가)`이 되돌린다. 거리는 반지름의 배수이고 화면 비율의 몫을 빼서, 세로 화면에서 열어도 같은 크기로 보인다. `loadModel`은 탐사선 모형을 받아 붙였는지를 `true`/`false`로 주고, `lookAt`도 그 결과를 돌려준다. `bodies`: `Map(id → { group, spin, mesh })`, 탐사선은 없다. `group`은 위치만, `spin`은 자전과 크기(적도 반지름 1), `mesh`는 표면. `ready`는 실패해도 거절하지 않고 모두 받았는지를 `true`/`false`로 준다(`flow.js`, `sun.js`도 같다) |
+| `src/currents.js` | `createCurrents({ parent, count })` → `{ update(ms, rate, on, 화면 크기), ready, filling }`. 지구의 `spin`에 붙는 선 14,000개(휴대기기 6,000개). 점마다 80일을 흐르고 새 자리에서 다시 난다. 나는 때와 자리와 길이 날짜만으로 정해지므로 원칙 1을 지킨다. 길은 날 때 한 번 구해 텍스처에 하루에 한 점씩 적고, 꼬리는 셰이더가 그 위에서 자른다. 날짜를 건너뛰면 프레임마다 8ms(느린 기기에서는 프레임의 3분의 1)씩 나눠 다시 구하고(`filling`), 그동안 못 구한 것은 감춘다. 90일/초부터 옅어져 180일/초에서 사라진다 · `RAMP` 속력과 빛깔 · 시험용: `readField`, `drift`, `lifeOf` |
 | `src/shading.js` | 지구의 밤과 바다, 구름, 토성과 고리의 그림자, 위성과 모행성의 그림자(`patchShade`), 대기 테두리, 탐사선 모형과 궤적선의 셰이더 |
 | `src/ringIce.js` | 토성 고리 근접 시 보이는 얼음 조각과 고운 입자 무늬의 차등 공전 |
 | `src/upload.js` | `loadImage(url, strips)`, `open(src)`, `upload(renderer, tex, image, stale)`: 큰 그림을 워커에서 띠로 잘라, 화면이 멈추지 않게 나누어 올린다 |
@@ -147,7 +156,7 @@
 | `src/butterfly.js` | 태양 정보 창의 나비 그림. `drawButterfly(canvas, chart, width)`, `pick(chart, x, y, width)` 누른 자리의 M급 이상, `timeline(chart, width)` 시각의 가로 자리. `chart`는 `flares.js`가 준다: `years`(해마다 기록된 건수)와 `spots`(위치가 기록된 것만). 위치가 기록된 비율이 해마다 달라서(2016년까지 약 36%, 2018년부터 97% 이상) 건수를 막대로 따로 그린다. 통계로 만든 플레어는 넣지 않는다 |
 | `src/sun.js` | `createSun({ renderer, spin, mesh, state, flares, baseUrl })` → `{ ready, update(ms), failed }`. 지금 보는 파장의 지도를 먼저, 나머지와 고리를 그 뒤에 따로따로 받아 붙인다. 고른 파장을 아직 받는 중이면 앞의 파장을 그대로 보여 준다. `failed`는 못 받은 파장의 `Set` |
 | `src/lang.js` | 화면의 언어(한국어, 영어). `L(ko, en)` 문구 · `LANG`, `EN` · `plural(count, word)` · `langLink`, `setLangLink(root, query)` 언어를 바꾸는 단추. 언어는 페이지를 열 때 `?lang=`, 저장된 선택, 브라우저 언어 차례로 정하고, 바꾸면 다시 연다. **글을 더하거나 고칠 때는 두 언어를 함께 쓴다.** HTML에 적힌 글의 영어는 `data-en`에 둔다. 근거의 종류(`측정`, `모형`, `가설`, `보기용`)와 플레어의 `통계`는 열쇠라서 영어에서도 그대로다. 빠뜨린 영어는 `test/english.test.js`와 `tools/check.mjs`가 찾지만, 받기에 실패했을 때처럼 드물게 뜨는 알림은 둘 다 보지 못한다 |
-| `src/ui.js` | `createUI({ root, state, actions })` → `{ update(ms, extra), notify(text) }`. `extra()`는 정보 창을 다시 쓸 때(0.1초마다)만 불리고 `{ info, span, probesFailed, probesHere, flares, chart, flareNote, failedBands, flowStill, sizeTimes }`를 준다 · `SIGHTS` 볼거리 10개. 주소로 열고, 화면에 그 일이 보이는 것만 담는다 · 시간 속도와 숫자 표기, 탐사선 기간과 안내문 함수들 |
+| `src/ui.js` | `createUI({ root, state, actions })` → `{ update(ms, extra), notify(text) }`. `extra()`는 정보 창을 다시 쓸 때(0.1초마다)만 불리고 `{ info, span, probesFailed, probesHere, flares, chart, flareNote, failedBands, flowStill, sizeTimes }`를 준다 · `SIGHTS` 볼거리 11개. 주소로 열고, 화면에 그 일이 보이는 것만 담는다 · 시간 속도와 숫자 표기, 탐사선 기간과 안내문 함수들 |
 | `src/menu.js` | 다섯 화면이 함께 쓴다. `appTools` 언어와 메뉴 숨기기 단추, `createMenu(ui, onChange)` → `{ hidden, room() }` 메뉴를 숨기는 단추와 메뉴가 비워 둔 자리 · `centerOf(room, width, height)` 천체를 둘 자리 · `createAim(glide)` → `aim(camera, room, width, height)` 카메라가 보는 점을 그 자리에 비치게 한다. 화면의 가운데가 천체의 가운데가 아니므로, 화면의 자리를 구할 때는 돌려받은 `[x, y]`를 쓴다 |
 | `src/main.js` | 전부 연결. 주소 매개변수 `t`(ISO 시각), `past`, `future`(백만 년. `t`보다 먼저다), `focus`, `view`, `cam`, `rate`, `play=0`, `size`, `dist`, `band`, `ui=0`. `actions.copyLink`가 지금 장면을 이 값들로 적는다. `cam`이 있으면 자료를 다 받거나 화면에 손댈 때까지 시간을 세워 둔다. 준비되면(탐사선에 초점이 있으면 그 모형까지) `window.__ready = true`, `window.__sim = { state, … }`. 천체로 갈 때는 `actions.focus(id)`를 쓴다. `state`의 `focusId`만 바꾸면 모형을 받지 않는다. 잘못된 값과 빈 값은 버린다. `rate=0`은 멈춘 채로 연다 |
 
@@ -212,6 +221,7 @@
 
 - **자유 시점** `view: 'free'`: 태양 빛에 따른 낮과 밤. 초점 천체를 따라간다. 탐사선에 초점이 있으면 밤 쪽을 조금 밝힌다(주변광 0.012 → 0.04배). 근접 통과의 절반 가까이가 행성의 밤 쪽만 보이는 자리라, 그대로 두면 무엇을 지나는지 알 수 없다.
 - **표면 시점** `view: 'surface'`: 카메라가 천체와 함께 돌고 조명이 고르다. 구름의 움직임은 1초에 6시간 이상 흘러야 보이는데, 그때 목성은 2초에 한 번 넘게 돌아서 이 시점이 아니면 볼 수 없다.
+  - 지구의 해류(`showCurrents`)를 이 시점으로 볼 때는 지구만 그린다. 10일/초에서는 하늘이 1초에 열 바퀴를 돌고 크게 그린 달이 화면을 휩쓸기 때문이다. 구름은 12%로 옅게 한다.
 - **자유 비행** `view: 'roam'`: 조명은 자유 시점과 같다. 표면이 가장 가까운 천체(멀리서는 태양)를 초점으로 삼아 함께 움직인다. 시간이 흐르면 천체가 카메라보다 훨씬 빨라서(실제 비율, 1시간/초에서 지구는 1초에 제 반지름의 17배를 간다) 가만히 떠 있으면 놓치기 때문이다. 초점이 바뀌어도 카메라의 자리는 이어진다.
   - 빠르기는 가장 가까운 표면까지의 거리에 비례한다. 반지름의 1.05배(지구 대기의 껍질 바로 밖) 안으로는 들어가지 않는다. 탐사선은 스쳐 가며 카메라를 끌고 가지 않게, 탐사선을 보다가 켰을 때만 함께 간다. 그래서 날아서 다가간 탐사선은 점으로만 보인다(모형은 초점을 둘 때 받는다).
   - 위쪽은 늘 황도의 북쪽이다. 보던 천체가 사라지거나 달을 만든 충돌에 닿아도 카메라를 옮기지 않는다. 함께 가던 탐사선의 자료가 끝날 때만 다른 시점처럼 가까운 천체로 옮긴다. `lookAt`과 `overview`가 이 시점을 끝낸다.
@@ -227,6 +237,7 @@
 - 목성의 잔구름(`src/jupiter.js`)은 흐름 지도의 풍속이나 실시간 계산의 속도를 따라 움직인다. 대적점 안쪽과 바깥쪽의 무늬는 흐름 지도와 같은 24일에 각각 5바퀴와 6바퀴를 돈다. [주노의 대적점 사진](https://science.nasa.gov/photojournal/the-great-red-spot/)과 [극지방 관측](https://science.nasa.gov/jupiter/jupiter-facts/)을 참고해 구름 결, 높낮이, 그림자와 극 소용돌이를 시각적으로 재현했다. [고위도 번개](https://science.nasa.gov/science-research/planetary-science/lightning-across-the-solar-system/)의 위치와 시각은 보기용이다. 햇빛을 쓰는 화면에서 밤 쪽에만 보이며, 배속에 따라 잔광을 늘리고 고배속에서는 감춘다.
 - 토성 고리의 색과 산란은 [카시니 사진](https://science.nasa.gov/resource/ringscape-in-color/)과 [역광 관측](https://science.nasa.gov/resource/a-dark-bend/)을 참고한 근사다. 고리 지도에 [엔케·킬러 간극의 폭](https://science.nasa.gov/resource/musical-rings/)을 반영하고 F 고리는 중심 띠와 먼지로 그린다. 가까이서는 두께 10m 안에 원궤도를 도는 얼음 표본을 배치한다. 한 점은 거리에 따라 조각 하나 또는 입자 무리를 나타낸다. 입자의 모양과 크기는 보기용이고 충돌과 상호 중력은 계산하지 않는다. 고배속에서는 깜빡임을 줄이려고 작은 입자부터 감춘다.
 - 대기: 관측 풍속을 배경으로 하는 2차원 흐름이다. 특정 날짜의 실제 구름 모양이 아니다. 목성은 위도 약 69°보다 높은 곳의 풍속 자료가 없어 0으로 줄여 간다. 토성 육각형 안의 구름 무늬는 텍스처 한 장(`8k_saturn.jpg`)에서 왔고, 실제 관측인지 제작자가 그린 것인지 확인하지 못했다. 구름은 같은 바탕 그림을 돌려 가며 다시 심는다(목성은 하루마다 105°, 토성은 18시간마다 326°, 육각형 안은 79°). 그래서 자세히 보면 비슷한 무늬가 다른 경도에 또 나온다. 눈에 띄는 것은 `paint.py`의 `lone` 목록에서 지웠다.
+- 해류: 유체를 풀지 않고, 부이로 잰 평균 유속(1987~2022년)과 계절 변화를 따라 점을 흘린다. 계절은 한 해를 24로 나눠 바꾼다. 그때그때의 소용돌이와 해마다의 차이는 없다. 방법과 검증은 [reference/README.md](reference/README.md) 23번에 있다.
 - 태양: 표면과 고리는 2025년 3월(카링턴 회전 2295) 관측 지도에서 만들었다. 다른 날짜에도 같은 지도를 쓴다. 표면 무늬의 차등 회전은 10일마다 되감는다(`mapAges`). 몇 년씩 쌓으면 무늬가 실처럼 늘어난다. 플레어의 시각, 세기, 위치는 1995-01-03~2026-12-13에는 GOES 기록이고 그 밖에는 통계로 만든다. 기록에 위치가 없는 플레어는 임의의 자리에 그리고 화면에 그렇게 적는다.
 - 일식, 월식, 위성의 그림자: 화소마다 해의 원반이 가려진 넓이만큼 햇빛을 줄인다. 가리는 천체는 구로 보고, 납작한 목성은 극 쪽으로 늘여 구로 만든 뒤 잰다. 조명이 고른 표면 시점에서도 낮 쪽에만 그림자를 남긴다. 옛 시대에는 그리지 않는다. 월식 때 달에 남는 붉은빛은 보기용이다(실제로는 훨씬 어둡고 월식마다 다르다). 목성 위성끼리의 식, 토성 위성(그리지 않는다)의 그림자, 해의 가장자리가 어두운 것은 넣지 않았다. 곳에 따라 개기로도 금환으로도 보이는 혼성일식은 최대인 곳의 종류로 적는다. 견준 값은 [reference/README.md](reference/README.md) 20번에 있다.
 - 왜소행성: 하우메아·마케마케·에리스의 무늬는 상상도다. 마케마케의 자전축, 하우메아의 회전 방향, 에리스의 적도면은 가정이다. 하우메아의 자전 위상은 먼 날짜일수록 틀린다. 하우메아의 고리와 카론을 뺀 위성은 그리지 않는다. 근거는 [reference/README.md](reference/README.md) 15번에 있다.
@@ -260,4 +271,4 @@
 
 - 목성과 토성에 더할 것: 풍속 바꾸기, 대적점 없애기, 혜성 떨어뜨리기.
 - 태양에 더할 것: 위도와 시간으로 편 자기장 그림(나비 그림), 주기의 세기 바꾸기.
-- 암석 행성과 위성은 표면에 흐르는 것이 없어 뺐다.
+- 암석 행성과 위성은 표면에 흐르는 것이 없어 뺐다. 지구의 바다는 본 화면에서 잰 해류로 보인다.

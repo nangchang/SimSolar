@@ -1,7 +1,7 @@
 import { Quaternion, Vector3 } from 'three'
 import { BODY, MIN_MS, MAX_MS, PROBES, nameIn } from './bodies.js'
 import { L } from './lang.js'
-import { boostRate, createState, DEFAULTS, FLOW_RATE } from './state.js'
+import { boostRate, createState, DEFAULTS, surfaceRate } from './state.js'
 import { info, orientation, pace, positionKm } from './ephemeris.js'
 import { nextEclipse, shadowSpot } from './eclipses.js'
 import { latLonToVec } from './geo.js'
@@ -38,7 +38,7 @@ const given = {
   timeMs: pastAsked !== undefined ? clamp(PAST.toMs(pastAsked)) : aheadAsked !== undefined ? AHEAD.toMs(aheadAsked) : Math.max(MIN_MS, Math.min(MAX_MS, Number.isNaN(asked) ? Date.now() : asked)),
   focusId: isProbe(focusAsked) ? undefined : focusAsked, view: rate ? viewAsked : undefined,
   rate: rate || undefined, playing: rate !== 0 && q.get('play') !== '0', sizeScale: num('size', 1, 2000), distPower: num('dist', 0.35, 1),
-  sunBand: oneOf('band', ['visible', '171', '193', '304']),
+  sunBand: oneOf('band', ['visible', '171', '193', '304']), showCurrents: q.get('currents') === '1' || undefined,
 }
 const state = createState({ ...DEFAULTS, sizeScale: 600, distPower: 0.5, ...Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined)) })
 
@@ -103,7 +103,7 @@ function leaveScene(to) {
   if (!scene || scene.id === to) return
   const { was, now } = scene, { view } = state
   scene = null
-  if (view === 'surface' && Math.abs(state.rate) === FLOW_RATE) state.set({ view: 'free' }) // 표면 시점이 올려 둔 속도(boostRate)를 내려놓고 견준다. 자유 비행으로 목성에 가면 사건을 떠나기 전에도 올라간다
+  if (view === 'surface' && Math.abs(state.rate) === surfaceRate(state)) state.set({ view: 'free' }) // 표면 시점이 올려 둔 속도(boostRate)를 내려놓고 견준다. 자유 비행으로 목성에 가면 사건을 떠나기 전에도 올라간다
   state.set({ ...Object.fromEntries(Object.keys(now).filter(k => state[k] === now[k]).map(k => [k, was[k]])), view })
 }
 
@@ -112,6 +112,7 @@ function visit(id) {
   leaveScene(id)
   view.lookAt(id).then(ok => { if (!ok && state.focusId === id) ui?.notify(L('탐사선 모형을 읽지 못해 점으로 보여 줍니다.', 'The spacecraft model could not be loaded, so it is shown as a dot.')) })
 }
+let viewBefore = 'free' // 해류를 켜기 전의 시점
 let seen = NaN // 마지막으로 찾아간 플레어나 식의 최대 시각
 // 지금 시각에 있는 천체인가(탐사선은 따로 본다)
 const there = (id, ms) => { const era = eraOf(ms); return era ? era.exists(id, era.t(ms)) : BODY[id].kind !== 'gone' }
@@ -154,7 +155,7 @@ const actions = {
   sceneQuery: () => {
     const { timeMs: ms, focusId: focus, rate, playing, sizeScale: size, distPower: dist } = state, [lon, lat, far] = view.shot()
     const era = eraOf(ms), p = new URLSearchParams({ ...era ? { [era === PAST ? 'past' : 'future']: era.t(ms) } : { t: new Date(ms).toISOString() }, focus, view: state.view === 'surface' ? 'surface' : 'free',
-      ...view.event && { event: view.event.t }, cam: [lon.toFixed(2), lat.toFixed(2), +far.toPrecision(5)], rate, ...!playing && { play: 0 }, size, dist, band: state.sunBand })
+      ...view.event && { event: view.event.t }, cam: [lon.toFixed(2), lat.toFixed(2), +far.toPrecision(5)], rate, ...!playing && { play: 0 }, size, dist, band: state.sunBand, ...state.showCurrents && focus === 'earth' && { currents: 1 } })
     return `${p}`.replaceAll('%2C', ',').replaceAll('%3A', ':')
   },
   copyLink: async () => {
@@ -174,6 +175,11 @@ const actions = {
     ui?.notify(L('자유 비행: W·A·S·D로 움직이고, 끌어서 둘러보고, 휠로 빠르기를 바꿉니다.', 'Free flight: move with W, A, S and D, drag to look around, and scroll to change speed.'))
   },
   eventSpeed: () => view.eventSpeed,
+  currents: on => { // 해류는 며칠/초로 흘려야 움직임이 보이고, 그때는 카메라가 지구와 함께 돌아야 한다
+    if (on === state.showCurrents) return
+    if (on) viewBefore = state.view === 'surface' ? 'surface' : 'free'
+    state.set({ showCurrents: on, view: on ? 'surface' : state.view === 'surface' ? viewBefore : state.view })
+  },
   setTime: ms => { state.timeMs = clamp(ms); seen = NaN },
   scrub: ms => { // 시간 막대를 끈다. 사건 장면을 떠나며 재생을 되살리지 않게 한다.
     if (scene) delete scene.now.playing
@@ -206,6 +212,7 @@ const actions = {
   nextEclipse: (kind, dir) => {
     const e = nextEclipse(kind, state.timeMs, dir, seen), { sizeScale, playing } = state
     if (!e) return ui?.notify(L('1900~2100년 안에는 더 없습니다.', 'There are no more between 1900 and 2100.'))
+    actions.currents(false) // 해류를 볼 때는 달을 감춘다
     const id = kind === 'solar' ? 'earth' : 'moon', sun = positionKm(id, e.ms).map(x => -x), far = Math.hypot(...sun)
     const [x, y, z] = kind === 'solar' ? shadowSpot(e.ms).map((x, i) => x + 0.5 * sun[i] / far) : sun // 그림자가 가장자리에 걸려도 낮 쪽이 함께 보이게 해 쪽으로 조금 돌아서 본다
     stopWaiting()
@@ -250,7 +257,7 @@ function frame(now) {
     else if (era || (state.timeMs === MAX_MS && state.rate > 0)) playAhead(dt)
     else playNow(dt)
   }
-  if (state.playing || view.moving || now < awake || now - drawn > 250) draw(), drawn = now
+  if (state.playing || view.moving || view.currents.filling || now < awake || now - drawn > 250) draw(), drawn = now
   requestAnimationFrame(frame)
 }
 function playNow(dt) {
@@ -337,6 +344,7 @@ function draw() {
     info: era ? {} : info(id, ms), span: isProbe(id) ? probeSpan(id) : null, probesFailed, probesHere: !!probeSpan('voyager1'), flares: id === 'sun' && !era ? flares.active(ms) : [], chart: flares.chart, flareNote, failedBands: sun.failed,
     // 구름이 흐르지 않는 까닭. src/flow.js 의 flowWeight: 1초에 6시간짜리 프레임 6장부터 멈춘 그림
     flowStill: flowFailed[id] ? 'failed' : Math.abs(rate) >= 6 * 6 * 3600 ? 'fast' : performance.now() - steadyAt > 1500 ? (flows[id]?.failing() ? 'retry' : 'late') : '',
+    currentsStill: view.currentsStill,
     sizeTimes: scaledRadii(state, ms)[id] / (reachM ? reachM / 1000 : radiusKm[0] * (era ? era.sizeAt(id, era.t(ms)) : 1)),
   }))
 }

@@ -9,6 +9,7 @@ import { addSpace } from './keys.js'
 import { L, LANG, plural, setLangLink } from './lang.js'
 import * as aheadText from './future/text.js'
 import { appTools, createMenu } from './menu.js'
+import { RAMP } from './currents.js'
 import { bornAt } from './past/history.js'
 import * as pastText from './past/text.js'
 import { hasFlow } from './state.js'
@@ -122,6 +123,12 @@ const STILL = {
   retry: L('구름 자료를 읽지 못해 다시 받는 중입니다.', 'Could not read the cloud data. Trying again.'),
   failed: L('구름의 흐름을 쓸 수 없어 움직이지 않는 그림을 보여 줍니다.', 'Cloud flow is not available, so a still picture is shown.'),
 }
+const CURRENTS = {
+  fast: L('지금은 시간이 너무 빨라 해류를 감췄습니다. 2개월/초 이하로 낮추면 다시 보입니다.', 'Time is running too fast right now, so the currents are hidden. Lower the speed to 2 months/s or less to see them again.'),
+  late: L('해류 자료를 받는 중입니다.', 'Loading the ocean current data.'),
+  failed: L('해류 자료를 읽지 못했습니다. 새로고침해 보세요.', 'The ocean current data could not be loaded. Try reloading the page.'),
+}
+const SPEEDS = RAMP.at(-1)[0] // 범례의 오른쪽 끝(m/s)
 const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone
 const link = (href, text) => `<a href="${href}" target="_blank" rel="noreferrer">${text}</a>`
 const CC = link('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0')
@@ -139,6 +146,10 @@ const CREDITS = `
 <li>${L('달 고도', 'Moon elevation')}: ${link('https://svs.gsfc.nasa.gov/4720', 'NASA SVS CGI Moon Kit')}</li>
 <li>${L('화성 고도', 'Mars elevation')}: ${link('https://pds-geosciences.wustl.edu/mgs/mgs-m-mola-5-megdr-l3-v1/mgsl_300x/meg016/', 'NASA PDS, MGS MOLA MEGDR')}</li>
 <li>${L('수성 고도', 'Mercury elevation')}: ${link('https://astrogeology.usgs.gov/search/map/mercury_messenger_global_dem_665m', 'USGS, MESSENGER Global DEM')} (Becker ${ETAL}, 2016)</li>
+</ul>
+<h3>${L('지구의 해류', 'Earth’s ocean currents')}</h3>
+<ul>
+<li>${L('표류 부이의 시간별 관측', 'Hourly drifter observations')}: NOAA Global Drifter Program v2.01.1, Elipot ${ETAL}, 2022, ${link('https://doi.org/10.25921/x46c-3620', 'doi:10.25921/x46c-3620')}, ${link('https://doi.org/10.1002/2016JC011716', `Elipot ${ETAL}, 2016`)}. ${L('닻(수심 15m의 저항체)이 달린 동안의 관측만 골라 하루 평균을 내고, 격자마다 평균과 계절 변화를 맞췄습니다.', 'Only observations made while the drogue (an underwater sail at 15 m) was attached were used. They were averaged by day and fitted to a grid as a mean and a seasonal cycle.')}</li>
 </ul>
 <h3>${L('목성·토성의 구름', 'Clouds of Jupiter and Saturn')}</h3>
 <ul>
@@ -223,6 +234,7 @@ const barTicks = ticksHtml([...ERAS.past.map(p => ({ s0: p.s0 / 2 })), { s0: .5 
 const SIGHTS = [
   ['모형', L('한반도를 지나는 개기일식', 'Total solar eclipse over the Korean Peninsula'), L('달의 본그림자가 평양과 원산 쪽을 지납니다. 재생하면 태평양으로 건너갑니다.', 'The Moon’s umbra passes over the Pyongyang and Wonsan area. Press play and it crosses to the Pacific.'), L('2035년 9월 2일', 'September 2, 2035'), '?focus=earth&t=2035-09-02T00:46Z&size=1&rate=600&play=0&cam=120,15,3'],
   ['모형', L('지구 그림자에 잠긴 달', 'The Moon deep in Earth’s shadow'), L('한국에서도 보인 개기월식입니다. 붉은색은 잘 보이게 고른 색입니다.', 'A total lunar eclipse that was also visible from Korea. The red was chosen to be easy to see.'), L('2025년 9월 8일', 'September 7–8, 2025'), '?focus=moon&t=2025-09-07T18:11:41Z&size=1&rate=600&play=0&cam=165,1,5'],
+  ['측정', L('쿠로시오와 태평양의 해류', 'The Kuroshio and the currents of the Pacific'), L('표류 부이로 잰 평균 해류입니다. 계절에 따라 바뀝니다.', 'Average currents measured by drifting buoys. They change with the seasons.'), '', '?focus=earth&view=surface&currents=1&rate=864000&cam=150,22,3.2'],
   ['모형', L('목성에 함께 지는 세 위성의 그림자', 'Three moon shadows on Jupiter at once'), L('이오, 유로파, 칼리스토의 그림자입니다.', 'The shadows of Io, Europa and Callisto.'), L('2015년 1월 24일', 'January 24, 2015'), '?focus=jupiter&t=2015-01-24T06:00Z&size=1&rate=600&play=0&cam=315,2,4.2'],
   ['모형', L('목성의 대적점을 도는 구름', 'Clouds circling Jupiter’s Great Red Spot'), L('관측한 풍속으로 계산한 흐름입니다.', 'The flow is calculated from observed wind speeds.'), '', '?focus=jupiter&t=2026-01-01T00:00Z&view=surface&rate=21600&cam=35,-18,2.4'],
   ['모형', L('토성 북극의 육각형 구름', 'The cloud hexagon at Saturn’s north pole'), L('관측한 풍속으로 계산한 흐름입니다.', 'The flow is calculated from observed wind speeds.'), '', '?focus=saturn&view=surface&rate=21600&cam=0,80,2.6'],
@@ -283,6 +295,11 @@ const HTML = `
         <div class="pair"><button type="button" data-eclipse="solar" data-dir="-1">${L('← 이전 일식', '← Prev. solar')}</button><button type="button" data-eclipse="solar" data-dir="1">${L('다음 일식 →', 'Next solar →')}</button></div>
         <div class="pair"><button type="button" data-eclipse="lunar" data-dir="-1">${L('← 이전 월식', '← Prev. lunar')}</button><button type="button" data-eclipse="lunar" data-dir="1">${L('다음 월식 →', 'Next lunar →')}</button></div>
         <p class="hint">${L('달이 지구의 반그림자만 지나는 월식은 거의 티가 나지 않아 건너뜁니다.', 'Lunar eclipses in which the Moon crosses only Earth’s penumbra are barely noticeable, so they are skipped.')}</p></div>
+      <div data-el="ocean"><h3>${L('해류', 'Ocean currents')}</h3>
+        <div class="checks"><label><input type="checkbox" data-el="currents">${L('해류 보기', 'Show ocean currents')}</label></div>
+        <div data-el="currentsOn"><p class="note" data-el="currentsStill"></p>
+        <div class="ramp"><i style="background:linear-gradient(to right, ${RAMP.map(([v, c]) => `${c} ${Math.round(100 * v / SPEEDS)}%`).join(', ')})"></i><span>0</span><span>${L('빠르기', 'Speed')} (m/s)</span><span>${SPEEDS}+</span></div>
+        <p class="hint">${L('표류 부이로 잰 1987~2022년의 평균과 계절 변화입니다. 이 날짜의 실제 해류가 아니며, 그때그때 생기는 소용돌이는 나오지 않습니다. 선이 없는 바다는 관측이 모자란 곳입니다. 수심 15m 안팎의 흐름이고, 10일/초쯤에서 잘 보입니다.', 'The average and seasonal change measured by drifting buoys from 1987 to 2022. These are not the actual currents on this date, and passing eddies do not appear. Seas without lines have too few observations. The flow is at a depth of about 15 m and is easiest to see at around 10 days/s.')}</p></div></div>
       <div data-el="notes"></div>
       <div data-el="gas"><p class="note" data-el="flowNote">${L('구름은 관측한 풍속으로 계산한 시뮬레이션이며, 이 날짜의 실제 구름 모습이 아닙니다.', 'The clouds are a simulation calculated from observed wind speeds, not how the clouds really looked on this date.')}</p>
         <p class="note" data-el="frozen"></p></div>
@@ -393,6 +410,7 @@ export function createUI({ root, state, actions }) {
       el.eventList.innerHTML = b.events ? b.events.map((e, k) => `<li><button type="button" data-event="${k}">${e.name} <small>${listDay.format(k || !probe ? e.ms : b.launchMs)}</small></button></li>`).join('') : ''
       el.sun.hidden = s.focusId !== 'sun'
       el.eclipses.hidden = s.focusId !== 'earth' && s.focusId !== 'moon'
+      el.ocean.hidden = s.focusId !== 'earth'
       el.gas.hidden = el.flowHint.hidden = !hasFlow(s.focusId)
       el.live.hidden = !hasFlow(s.focusId) && s.focusId !== 'sun'
       if (!el.live.hidden) {
@@ -408,6 +426,8 @@ export function createUI({ root, state, actions }) {
     set(el.dist, Math.round((1 - s.distPower) * 100), s.distPower === 1 ? L('실제 거리', 'real distances') : L(`압축 (${num(s.distPower)}제곱)`, `compressed (^${num(s.distPower)})`), el.distText)
     el.moonHint.hidden = s.sizeScale === 1
     el.orbits.checked = s.showOrbits
+    el.currents.checked = s.showCurrents
+    el.currentsOn.hidden = !s.showCurrents
     el.labels.checked = s.showLabels
     el[s.view].checked = true
     for (const v of ['free', 'surface', 'roam']) el[`${v}Hint`].style.visibility = s.view === v ? '' : 'hidden'
@@ -435,6 +455,7 @@ export function createUI({ root, state, actions }) {
   el.size.oninput = () => state.set({ sizeScale: stepToSize(+el.size.value) })
   el.dist.oninput = () => state.set({ distPower: (100 - el.dist.value) / 100 })
   el.orbits.onchange = () => state.set({ showOrbits: el.orbits.checked })
+  el.currents.onchange = () => actions.currents(el.currents.checked)
   el.labels.onchange = () => state.set({ showLabels: el.labels.checked })
   const sign = () => state.rate < 0 ? -1 : 1
   for (const v of ['free', 'surface']) el[v].onchange = () => state.set({ view: v })
@@ -551,7 +572,7 @@ export function createUI({ root, state, actions }) {
       const now = performance.now()
       if (now - lastDraw < 100) return
       lastDraw = now
-      const { info, span, flares, chart: spots, flareNote, failedBands, probesFailed, probesHere, flowStill, sizeTimes } = extra()
+      const { info, span, flares, chart: spots, flareNote, failedBands, probesFailed, probesHere, flowStill, currentsStill, sizeTimes } = extra()
       range = span
       for (const b of probeButtons) b.disabled = probesFailed
       for (const b of missions) b.disabled = !probesHere // 궤적을 받기 전에는 갈 수 없다
@@ -572,6 +593,8 @@ export function createUI({ root, state, actions }) {
       el.times.textContent = b.reachM ? L(`실제의 약 ${rounded.format(sizeTimes)}배`, `~${rounded.format(sizeTimes)}× actual size`) : timesText(sizeTimes)
       el.frozen.hidden = !flowStill
       el.frozen.textContent = STILL[flowStill] ?? ''
+      el.currentsStill.hidden = !currentsStill
+      el.currentsStill.textContent = CURRENTS[currentsStill] ?? ''
       el.flowNote.hidden = flowStill === 'failed'
       for (const r of all('[name=band]')) r.disabled = !!failedBands?.has(r.value)
       if (state.focusId === 'sun') chart = spots, drawFlares(flares, flareNote), drawWings(ms)

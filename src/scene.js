@@ -19,6 +19,7 @@ import { createStage } from './past/stage.js'
 import { probeState } from './probes.js'
 import { anchorOf, createPilot } from './roam.js'
 import { keepSunView, scaledPositionKm, scaledRadii, scaleRelative } from './scale.js'
+import { createCurrents } from './currents.js'
 import { CLOUD_SCALE, createAtmosphere, createRing, createShade, patchClouds, patchEarth, patchHaze, patchMatte, patchSaturn, patchShade, patchSky, patchTrail } from './shading.js'
 import { createNucleus, createTail, patchNucleus } from './tail.js'
 import { createTrail } from './trail.js'
@@ -138,6 +139,8 @@ export function createScene({ canvas, state, onPick, early }) {
   item.moon.shade.uShGlow.value.setRGB(0.11, 0.028, 0.01) // 지구의 대기를 스치며 꺾여 들어온 붉은빛. 실제로는 훨씬 어둡고, 눈이 익은 뒤의 모습처럼 고른 색이다
   clouds.scale.setScalar(CLOUD_SCALE)
   clouds.renderOrder = 1
+  const coarse = matchMedia('(pointer: coarse)').matches, currents = createCurrents({ parent: earth.spin, count: coarse ? 6000 : 14000 })
+  let cover = 1, currentsStill = '' // cover: 그 시대의 구름의 양
   const air = { value: 1 }, rings = { value: 1 } // 옛 시대에 대기와 고리가 있는 정도
   earth.spin.add(clouds, createAtmosphere(earth.mesh.geometry, { sun: item.earth.sun, even, air }, item.earth.shade))
 
@@ -291,7 +294,10 @@ export function createScene({ canvas, state, onPick, early }) {
   controls.addEventListener('start', release)
   canvas.addEventListener('keydown', e => { if (e.key.startsWith('Arrow') || ['+', '=', '-'].includes(e.key)) release() })
   const narrow = () => Math.min(1, width / height)
-  const others = it => solid.filter(o => o !== it && o.here).map(o => {
+  // 표면 시점으로 해류를 볼 때는 지구만 남긴다. 며칠/초로 흐르면 하늘이 1초에 몇 바퀴씩 돌고 달이 화면을 휩쓴다
+  let alone = null
+  const gone = it => alone && it !== alone
+  const others = it => solid.filter(o => o !== it && o.here && !gone(o)).map(o => {
     const c = o.group.position.clone(), [eq, pole] = o.b.radiusKm, sin = UP.clone().applyQuaternion(o.spin.quaternion).dot(c) / c.length()
     return { id: o.id, c, r: o.r, low: o.r / Math.sqrt(1 + sin * sin * ((eq / pole) ** 2 - 1)) }
   })
@@ -455,7 +461,7 @@ export function createScene({ canvas, state, onPick, early }) {
     const px = height / 2 / TAN
     for (const it of items) {
       const s = it.screen
-      if (!it.here) { Object.assign(s, { depth: -1, r: 0, away: 0, own: 0 }); continue }
+      if (!it.here || gone(it)) { Object.assign(s, { depth: -1, r: 0, away: 0, own: 0 }); continue }
       const eye = s.eye = it.group.position.clone().applyMatrix4(camera.matrixWorldInverse), d = eye.length()
       s.depth = -eye.z
       s.x = midX + eye.x / s.depth * px
@@ -614,7 +620,6 @@ export function createScene({ canvas, state, onPick, early }) {
   }
   const terrain = RELIEF.map(id => loadRelief(id).catch(failed))
   const ready = Promise.all([first, begin.then(() => Promise.all(rest.map(get))), ...terrain]).then(all => all.flat()).then(all => { renderer.compile(scene, camera); return all.every(Boolean) }) // 모두 받았으면 true
-  const coarse = matchMedia('(pointer: coarse)').matches
   async function loadHi(id) { // null 은 배경
     // shortcut: 휴대기기는 기본판만 쓴다(지구 고해상도는 약 500MB), 압축 텍스처(KTX2)를 만들면 없앤다
     if (coarse) return
@@ -678,7 +683,7 @@ export function createScene({ canvas, state, onPick, early }) {
     sunLight.color.copy(light?.tint ?? white)
     stars.material.color.setScalar(far ? starsAt(t) : 1)
     if (light) sunColor.clone().multiply(tint).toArray(dotColor.array, 4 * sunDot); else sunColor.toArray(dotColor.array, 4 * sunDot)
-    cloudCover.value = clouds.material.opacity = x.clouds
+    cover = x.clouds
     air.value = x.air
     rings.value = x.rings
     ringUniforms.formation.value = past ? x.rings : 1
@@ -730,9 +735,13 @@ export function createScene({ canvas, state, onPick, early }) {
     systemR = era ? scaleRelative('neptune', [era.stageAU(t) * AU_KM, 0, 0], opts)[0] / UNIT_KM : Math.hypot(...item.neptune.pos)
     if (aged || drawnMs === null) dress(era, t)
     drawnMs = ms
+    const flowing = state.showCurrents && state.focusId === 'earth' && !era
+    alone = flowing && state.view === 'surface' ? item.earth : null
+    stars.visible = !alone
+    cloudCover.value = clouds.material.opacity = cover * (flowing ? 0.12 : 1)
     const origin = item[state.focusId].pos
     for (const it of items) {
-      it.group.visible = it.here
+      it.group.visible = it.here && !gone(it)
       if (!it.here) continue
       it.group.position.set(...minus(it.pos, origin))
       it.spin.quaternion.set(...orientation(it.id, ms))
@@ -771,6 +780,7 @@ export function createScene({ canvas, state, onPick, early }) {
     for (const it of items) if (it.shade && it.spin.visible) drawShade(it, ms)
     for (const it of items) if (it.line?.visible) drawOrbit(it, ms, opts)
     drawTrail(item[focus], ms, opts)
+    currentsStill = currents.update(ms, state.playing ? state.rate : 0, flowing, { width, height, ratio })
     if (stages.past?.covers) earth.spin.visible = item.theia.spin.visible = false // 입자가 대신한다
     if (era?.id === 'past') stages.past.prepare(camera)
     renderer.render(scene, camera)
@@ -795,7 +805,7 @@ export function createScene({ canvas, state, onPick, early }) {
     state.set({ focusId: 'sun', view: 'free' }) // 표면 시점이면 태양계가 태양의 자전을 따라 돈다
   }
   return { direct, get event() { return directed?.event }, get eventSpeed() { return directed?.speed ?? 1 },
-    renderer, scene, camera, controls, bodies, update, pick, lookAt, shot, overview, loadModel, ready, get impact() { return stages.past?.impact }, get impactReady() { return stages.past?.ready }, get flying() { return !!fly }, get moving() { return pilot.moving }, get anchor() { return anchor } }
+    get currentsStill() { return currentsStill }, currents, renderer, scene, camera, controls, bodies, update, pick, lookAt, shot, overview, loadModel, ready, get impact() { return stages.past?.impact }, get impactReady() { return stages.past?.ready }, get flying() { return !!fly }, get moving() { return pilot.moving }, get anchor() { return anchor } }
 }
 
 function radialTexture(stops) {

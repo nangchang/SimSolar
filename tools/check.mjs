@@ -134,9 +134,31 @@ test('볼거리와 사건: 탐사선의 사건은 궤적을 받은 뒤에 켜지
   assert.deepEqual([s.off, s.open, s.focus, s.playing, s.ms], [PROBES.flatMap(b => b.events).length, false, 'newhorizons', false, events[2].ms])
   for (const link of s.links) {
     const { focus, cam, t = '2026-01-01', ...rest } = Object.fromEntries(new URLSearchParams(link))
-    const ok = { view: /^surface$/, rate: /^\d+$/, play: /^0$/, size: /^1$/, dist: /^1$/, band: /^171$/ }
+    const ok = { view: /^surface$/, rate: /^\d+$/, play: /^0$/, size: /^1$/, dist: /^1$/, band: /^171$/, currents: /^1$/ }
     assert.ok(BODY[focus] && /^\d+,-?[0-8]?\d,[\d.]+$/.test(cam) && Date.parse(t) && Object.entries(rest).every(([k, v]) => ok[k]?.test(v)), link)
   }
+})
+test('해류: 켜면 표면 시점과 10일/초로 지구만 보이고, 날짜를 건너뛰었다 돌아와도 같은 그림이며, 끄면 되돌아온다', () => {
+  const s = open('?focus=earth&t=2026-07-15T00:00Z&rate=3600&play=0&cam=60,5,2.4', `const { canvas = view.renderer.domElement } = view, sky = view.scene.children.find(o => o.renderOrder === -1)
+    const settle = async () => { await frames(4); while (!view.currents.ready) await frames(1); await frames(2) }
+    const shot = () => { const c = Object.assign(document.createElement('canvas'), { width: 400, height: 300 }), g = c.getContext('2d'); window.__sim.draw(); g.drawImage(canvas, canvas.width / 2 - 200, canvas.height / 2 - 150, 400, 300, 0, 0, 400, 300); return g.getImageData(0, 0, 400, 300).data }
+    const apart = (a, b) => a.reduce((n, x, i) => n + (Math.abs(x - b[i]) > 8), 0), look = () => [state.view, state.rate, sky.visible, view.bodies.get('moon').group.visible, state.showCurrents]
+    const out = { looks: [look()] }, ms = state.timeMs
+    press('[data-el=currents]'); await settle(); out.looks.push(look()); out.link = new URLSearchParams(__sim.actions.sceneQuery()).get('currents')
+    const a = shot(); __sim.actions.setTime(ms + 200 * 864e5); await settle(); const b = shot(); __sim.actions.setTime(ms); await settle(); const c = shot()
+    out.moved = apart(a, b); out.back = apart(a, c)
+    press('[data-body=jupiter]'); await frames(3); out.looks.push(look()); press('[data-body=earth]'); await frames(3); out.looks.push(look())
+    state.set({ rate: 31557600, playing: true }); await new Promise(r => setTimeout(r, 300)); await frames(3); out.fast = $('[data-el=currentsStill]').textContent; state.set({ rate: 864000, playing: false })
+    press('[data-eclipse=solar][data-dir="1"]'); await frames(3); out.looks.push(look()); return out`, `${KEEP}; ${STILL}`)
+  assert.deepEqual(s.looks, [['free', 3600, true, true, false], ['surface', 864000, false, false, true], ['surface', 21600, true, true, true], ['surface', 864000, false, false, true], ['free', 600, true, true, false]])
+  assert.equal(s.link, '1')
+  assert.ok(s.moved > 500 && s.back === 0, JSON.stringify([s.moved, s.back]))
+  assert.match(s.fast, /너무 빨라/)
+})
+test('해류: 자료를 못 받으면 그렇게 적고 나머지는 그대로다', () => {
+  const s = open('?focus=earth&rate=0&currents=1&view=surface', `await new Promise(r => setTimeout(r, 400)); await frames(3); return { ...now(), text: $('[data-el=currentsStill]').textContent }`, onFetch('earth.bin', `throw new Error('끊김')`), true)
+  assert.equal(s.focus, 'earth')
+  assert.match(s.text, /읽지 못했습니다/)
 })
 test('다른 화면으로 가는 단추: 실시간 시뮬레이션은 목성, 토성, 태양에서만, 태양계의 탄생은 옛 시대에서만 정보 창에 나온다', () => {
   const s = open('?focus=mars&rate=0', `const shown = async () => { await new Promise(r => setTimeout(r, 200)); await frames(3); return [...document.querySelectorAll('.info .go')].filter(a => a.offsetParent).map(a => a.getAttribute('href')).join() }, out = [await shown()]

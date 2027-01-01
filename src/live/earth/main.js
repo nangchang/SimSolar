@@ -6,12 +6,12 @@ import { latLonToVec } from '../../geo.js'
 import { L } from '../../lang.js'
 import { createStage, get, launch, openRenderer } from '../stage.js'
 import { createUI } from '../ui.js'
-import { STEP_HOURS as AIR_STEP, createAir } from './air.js'
+import { STEP_HOURS as AIR_STEP, createAir, limitOf } from './air.js'
 import { readFields } from './data.js'
 import { carry, createDots, createDrift } from './drift.js'
 import { MOST, createLook } from './look.js'
 import { STEP_HOURS as SEA_STEP, createSea } from './sea.js'
-import { SAY, nameOf, newName, seaRows, skyRows } from './words.js'
+import { SAY, chartHtml, nameOf, newName, seaRows, skyRows } from './words.js'
 
 const WIND = [[0, '#8fa9c8'], [10, '#bfe6f0'], [20, '#a4f5a6'], [35, '#ffe26a'], [50, '#ff7440']] // 바람의 빠르기(m/s)와 빛깔
 const TICK = { air: .3, sea: 12 } // 줄기를 옮기는 간격(시간). 빠르기를 바꿔도 줄기의 길이는 같다
@@ -29,20 +29,36 @@ launch(async () => {
   const wind = createDrift({ count: coarse ? 2500 : 5000, keep: 40, ramp: WIND, velocity(lon, lat, out) { out[0] = air.at(air.u, lon, lat); out[1] = air.at(air.v, lon, lat) } })
   const current = createDrift({ count: coarse ? 3500 : 8000, keep: 48, ramp: RAMP, life: [90, 220], velocity: sea.velocity, fits: sea.isSea })
   const tracks = createDots({ most: 1500, size: 4.5, colors: ['#ffffff', '#ffd27a', '#ff7a5c'], opacity: .9 }), buoys = createDots({ most: MOST_BUOYS, size: 6, colors: ['#fff06a', '#c98a5a'] })
-  const scene = new THREE.Scene(), light = new THREE.DirectionalLight('#fff', .45 * Math.PI)
-  scene.add(look.mesh, look.glow, new THREE.AmbientLight('#fff', .6 * Math.PI), light, wind.mesh, current.mesh, tracks.mesh, buoys.mesh) // 본 화면의 표면 시점과 같은 고른 조명
+  const scene = new THREE.Scene(), light = new THREE.DirectionalLight('#fff', .45 * Math.PI), fill = new THREE.AmbientLight('#fff', .6 * Math.PI)
+  scene.add(look.mesh, look.glow, fill, light, wind.mesh, current.mesh, tracks.mesh, buoys.mesh) // 본 화면의 표면 시점과 같은 고른 조명
 
   const view = query.get('view')
-  const state = { playing: query.get('play') !== '0', view: ['wind', 'sea'].includes(view) ? view : 'clouds', rate: 6, spin: 1, galeKm: 600, trade: 1, westerly: 1 }
+  const state = { playing: query.get('play') !== '0', view: ['wind', 'sea'].includes(view) ? view : 'clouds', rate: 6, spin: 1, galeKm: 600, trade: 1, westerly: 1, warm: 0, whole: 0, day: 0, coupled: 0 }
   const inSea = () => state.view === 'sea', clock = { air: 0, sea: 0, tick: 0 } // 다음 걸음까지 온 몫
-  let drawn = 0, made = 0, floats = [], marks = [], east0 = 0
+  let drawn = 0, slow = .016, made = 0, floats = [], marks = [], east0 = 0
   const PACIFIC = [-150, -90, -5, 5]
 
   function restart() { // 보고 있는 쪽만 처음으로
     if (inSea()) { sea.reset(); sea.blow(state.trade, state.westerly); clock.sea = 0; floats = []; buoys.set(floats); look.swell(sea.h, fields.h); current.fill(12) }
     else { air.reset(head.storms.map(s => ({ kind: 'low', ready: true, ...s }))); clock.air = made = 0; marks = []; tracks.set(marks); look.reset(air); wind.fill(.3) }
   }
-  const ui = createUI({ root: document.getElementById('ui'), planet: 'earth', state, restart, change: () => sea.blow(state.trade, state.westerly) })
+  const ui = createUI({ root: document.getElementById('ui'), planet: 'earth', state, restart, change })
+
+  function change(key) {
+    air.warm = state.warm; air.whole = !!state.whole; sea.coupled = !!state.coupled
+    sea.blow(state.trade, state.westerly)
+    if (key === 'day' && state.day && state.rate > 1) ui.pace(1) // 빨리 돌리면 낮과 밤이 깜박인다
+    if (key === 'coupled' && state.coupled) ui.pace(960) // 몇 년을 기다려야 보인다
+  }
+  // 그 시각에 해가 머리 위에 있는 곳(출발한 날의 적위와 균시차)
+  const sun = new THREE.Vector3(), start = head.startMs / 36e5 % 24, across = new THREE.Vector3()
+  function shine(camera, hours) {
+    if (state.day && !inSea()) latLonToVec(.6, 180 - 15 * ((start + hours + .12) % 24), 1, sun)
+    else sun.copy(camera.position).normalize().multiplyScalar(1.1).addScaledVector(across.setFromMatrixColumn(camera.matrixWorld, 0), -.7).addScaledVector(across.setFromMatrixColumn(camera.matrixWorld, 1), .7).normalize() // 왼쪽 위에서 비춰 구름이 도드라지게
+    light.position.copy(sun)
+    const to = look.night.value
+    light.intensity = (.45 + 1.05 * to) * Math.PI; fill.intensity = (.6 - .56 * to) * Math.PI
+  }
 
   // 태풍의 이름표
   const names = document.createElement('div'), tags = Array.from({ length: MOST }, () => names.appendChild(document.createElement('div'))), spot = new THREE.Vector3()
@@ -118,17 +134,21 @@ launch(async () => {
     draw(camera) {
       const now = performance.now(), lag = (now - drawn) / 1e3
       drawn = now
-      light.position.copy(camera.position)
+      if (state.playing && lag < .2) { // 기기가 1초에 스무 장 남짓도 못 그리면 화소를 줄인다. 저전력 모드의 서른 장은 그대로 둔다
+        slow += (lag - slow) * .03
+        if (slow > .045 && renderer.getPixelRatio() > 1) { renderer.setPixelRatio(Math.max(1, .8 * renderer.getPixelRatio())); slow = .016 }
+      }
+      shine(camera, air.hours + clock.air * AIR_STEP)
       const px = renderer.getPixelRatio(), size = { width: canvas.width, height: canvas.height }
       wind.mesh.visible = state.view === 'wind'; current.mesh.visible = buoys.mesh.visible = inSea(); tracks.mesh.visible = !inSea()
       wind.look(clock.tick, size, px); current.look(clock.tick, size, px); tracks.look(px); buoys.look(px)
-      look.update({ part: clock.air * AIR_STEP, storms: air.storms, view: state.view, dt: lag })
+      look.update({ part: clock.air * AIR_STEP, storms: air.storms, view: state.view, dt: lag, day: !!state.day && !inSea(), sun })
     },
     after() {
       label(stage.camera)
       const ashore = floats.reduce((n, f) => n + f[2], 0)
-      if (inSea()) ui.update(24 * sea.days + clock.sea * SEA_STEP, seaRows({ east: sea.mean(...PACIFIC) - east0, afloat: floats.length - ashore, ashore }))
-      else ui.update(air.hours + clock.air * AIR_STEP, skyRows(air.storms))
+      if (inSea()) ui.update(24 * sea.days + clock.sea * SEA_STEP, seaRows({ warm: sea.warm, east: sea.mean(...PACIFIC) - east0, afloat: floats.length - ashore, ashore }), chartHtml(sea.log))
+      else ui.update(air.hours + clock.air * AIR_STEP, skyRows(air.storms, limitOf(29, air.warm, air.whole)))
     },
   })
   east0 = sea.mean(...PACIFIC)

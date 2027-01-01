@@ -1,7 +1,7 @@
 """실시간 지구(earth.html)의 출발 상태 → public/live/earth.json, earth.bin, earth_clouds_N.webp, earth_storm.webp. 형식은 DESIGN.md "실시간 지구의 자료 규약", 자료와 검증은 reference/README.md 26번.
 
   uv run -q --no-project --with numpy --with scipy --with eccodes --with numcodecs --with pillow python -I tools/live_earth.py <임시 폴더>
-받는 것은 약 0.85GB(GFS 분석, ERA5 평년값). 이미 받은 파일은 건너뛴다. 바다는 40년을 미리 돌려 두므로(tools/live_earth_spin.mjs) 2분쯤 더 걸린다. 구름은 public/flow/earth/ 의 그림에서 따므로 tools/prepare_clouds.py 가 먼저다.
+받는 것은 약 0.85GB(GFS 분석, ERA5 평년값). 이미 받은 파일은 건너뛴다. 바다는 150년을 미리 돌려 두므로(tools/live_earth_spin.mjs) 9분쯤 더 걸린다. 구름은 public/flow/earth/ 의 그림에서 따므로 tools/prepare_clouds.py 가 먼저다.
 """
 import datetime, glob, json, os, re, subprocess, sys, time, urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -131,7 +131,7 @@ def pictures(work):
             d = far(la, lo, a, o)
             other = max((j for j in CLOUDS if j != k), key=lambda j: near[j][d < 1100].min())  # 그 자리에 태풍이 없던 날
             out += np.clip((1300 - d) / 400, 0, 1) * (images[other] - out)
-        Image.fromarray(np.uint8(np.round(out))).save(f'{OUT}earth_clouds_{n}.webp', quality=55, method=6)
+        Image.fromarray(np.uint8(np.round(out))).save(f'{OUT}earth_clouds_{n}.webp', quality=75, method=6)
     k, lon, lat = STAMP
     g = (np.arange(STAMP_PX) + .5) / STAMP_PX * 2 - 1
     full = np.asarray(Image.open(f'{ROOT}/public/flow/earth/frame_{k:03d}.webp').convert('L'), 'f4')

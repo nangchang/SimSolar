@@ -14,10 +14,10 @@ const seeded = n => () => (n = n * 16807 % 2147483647) / 2147483647
 const calm = () => createAir(head.air, { start: new Float32Array(n), climate: null, sst: new Float32Array(n).fill(29), land: new Float32Array(n) }, { weather: false })
 const storms = () => head.storms.map(s => ({ kind: 'low', ...s }))
 
-test('실시간 지구: 자료의 크기가 맞고 모두 합쳐 4MB를 넘지 않는다', () => {
+test('실시간 지구: 자료의 크기가 맞고 모두 합쳐 4.5MB를 넘지 않는다', () => {
   assert.equal(fields.start.length, n); assert.equal(fields.sst.length, n); assert.equal(fields.h.length, head.sea.nx * head.sea.ny)
   const files = ['earth.bin', 'earth.json', 'earth_storm.webp', ...Array.from({ length: head.clouds }, (_, k) => `earth_clouds_${k}.webp`)]
-  assert.ok(files.every(f => existsSync(at(f))) && files.reduce((s, f) => s + statSync(at(f)).size, 0) < 4e6)
+  assert.ok(files.every(f => existsSync(at(f))) && files.reduce((s, f) => s + statSync(at(f)).size, 0) < 4.5e6)
   const read = (f, lon, lat) => f[Math.floor((lat + 90) / 180 * ny) * nx + Math.floor((lon + 180) / 360 * nx)]
   assert.ok(read(fields.land, 103, 35) > .9 && read(fields.land, -140, 0) < .1) // 티베트, 태평양: 위아래와 좌우가 뒤집히지 않았다
   assert.ok(read(fields.sst, 150, 5) > 28 && read(fields.sst, 150, -60) < 6)
@@ -45,6 +45,8 @@ test('실시간 지구: 태풍은 따뜻한 바다에서 한계까지 세지고,
   assert.ok(limitOf(30) > 80 && limitOf(26) > 50 && limitOf(26) < 60 && limitOf(20) === 0)
   assert.ok(run(35, 29.5, 0, 48) > 50 && run(35, 29.5, 0, 24 * 30) < limitOf(29.5))
   assert.ok(run(60, 22, 0, 48) < 30)
+  assert.ok(Math.abs(limitOf(29, 2) - limitOf(29) - 15) < 1e-9 && Math.abs(limitOf(29, 2, true) - limitOf(29) - 2) < 1e-9) // 바다만 데우면 1°C에 7.5m/s, 하늘까지면 1m/s
+  assert.ok(limitOf(22, 3) > 0 && limitOf(22, 3) > 2 * limitOf(22, 3, true)) // 하늘까지 데우면 찬 바다는 여전히 찬 바다다
   const land = run(60, 29, 1, 12)
   assert.ok(Math.abs(land - (10 + 50 * Math.exp(-.095 * 12))) < 1.5, `${land}`) // Kaplan & DeMaria(1995)의 꼴
 })
@@ -78,6 +80,15 @@ test('실시간 지구: 바람이 그대로면 바다도 그대로고, 해류의
 test('실시간 지구: 무역풍이 약해지면 동태평양의 윗물이 두꺼워지고, 세지면 얇아지며, 처음부터 다시 하면 돌아온다', () => {
   const change = (trade, days) => { const sea = createSea(head.sea, { ...fields, start: fields }), from = sea.mean(-150, -90, -5, 5); sea.blow(trade, 1); while (sea.days < days) sea.step(); const d = sea.mean(-150, -90, -5, 5) - from; sea.reset(); assert.equal(sea.days, 0); assert.ok(sea.h.every((h, k) => h === fields.h[k])); return d }
   assert.ok(change(.5, 90) > 8 && change(1.3, 90) < -4)
+})
+test('실시간 지구: 바다가 바람을 바꾸면 엘니뇨와 라니냐가 몇 년마다 오가고, 바꾸지 않으면 그대로다', () => {
+  const run = (coupled, years) => { const sea = createSea(head.sea, { ...fields, start: fields }, { random: seeded(11) }); sea.coupled = coupled; while (sea.days < 365 * years) sea.step(); return sea.log }
+  assert.ok(run(false, 2).every(t => Math.abs(t) < .15))
+  const log = run(true, 9)
+  assert.ok(Math.max(...log) > .8 && Math.min(...log) < -.5 && log.every(t => Math.abs(t) < 4), `${Math.min(...log)} ~ ${Math.max(...log)}`)
+  let turns = 0, side = 0
+  for (const t of log) if (Math.abs(t) > .5 && Math.sign(t) !== side) side = Math.sign(t), turns++
+  assert.ok(turns >= 2 && turns <= 9, `${turns}`)
 })
 test('실시간 지구: 부표가 흐름의 빠르기로 가고 날짜변경선을 넘는다', () => {
   const p = carry([179.9, 0], [1, 0], 24)

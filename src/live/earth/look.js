@@ -5,8 +5,9 @@ import { createBodyGeometry } from '../../geo.js'
 import { addPatch } from '../../patch.js'
 import { createAtmosphere, createShade, patchMatte } from '../../shading.js'
 import { loadImage, STRIP, upload } from '../../upload.js'
+import { grain } from './grain.js'
 
-const GENS = 3, DAY = 24 // 하루에 한 세대씩 태어나 사흘을 산다
+const GENS = 3, DAY = 12 // 반나절에 한 세대씩 태어나 하루 반을 산다. 더 오래 살면 바람에 늘어나 실처럼 된다
 const TX = 1024, TY = 512 // 흘러온 거리의 격자
 export const MOST = 12 // 한꺼번에 그리는 태풍과 고기압
 const mod = (a, n) => ((a % n) + n) % n
@@ -20,17 +21,14 @@ vec2 cells(sampler2D t, vec2 at) { // 32비트 텍스처는 하드웨어 보간�
   return mix(mix(texelFetch(t, ivec2(x, y), 0).xy, texelFetch(t, ivec2(r, y), 0).xy, f.x), mix(texelFetch(t, ivec2(x, v), 0).xy, texelFetch(t, ivec2(r, v), 0).xy, f.x), f.y);
 }
 uniform sampler2D uWind; // 동쪽, 북쪽 m/s
-vec2 shift(vec2 at, float hours) { // 그 시간에 가는 거리(uv)
-  float lat = (at.y - .5) * TAU / 2.;
-  return cells(uWind, at) * hours * 3600. / 6371000. / vec2(TAU * max(.04, cos(lat)), TAU / 2.);
-}
+vec2 pace(vec2 at) { return cells(uWind, at) * 3600. / 6371000. / vec2(TAU * max(.04, cos((at.y - .5) * TAU / 2.)), TAU / 2.); } // 한 시간에 가는 거리(uv)
 `
 const TRACE = /* glsl */`precision highp float; precision highp int; precision highp sampler2D;
 ${COMMON}
 uniform sampler2D uTrace; uniform bool uFresh; uniform float uHours; out vec4 o;
 void main() {
-  vec2 at = gl_FragCoord.xy / vec2(${TX}., ${TY}.), d = shift(at, uHours);
-  d = shift(at - .5 * d, uHours);
+  vec2 at = gl_FragCoord.xy / vec2(${TX}., ${TY}.), d = pace(at) * uHours;
+  d = pace(at - .5 * d) * uHours;
   o = vec4(-d + (uFresh ? vec2(0.) : cells(uTrace, at - d)), 0., 0.);
 }`
 
@@ -79,7 +77,7 @@ export async function createLook(renderer, head, { wet }) {
   const images = Array(GENS).fill(first), ages = new THREE.Vector3()
   const u = {
     uWind: { value: windTex }, uImage: { value: images }, uTrace: { value: [] }, uAge: { value: ages }, uPart: { value: 0 }, uWater: { value: water }, uStorm: { value: storm }, uSwell: { value: swellTex },
-    uRange: { value: new THREE.Vector2((sea.south + 90) / 180, sea.ny * sea.step / 180) }, uSea: { value: 0 }, uDim: { value: 0 },
+    uRange: { value: new THREE.Vector2((sea.south + 90) / 180, sea.ny * sea.step / 180) }, uSea: { value: 0 }, uDim: { value: 0 }, uDay: { value: 0 }, uClock: { value: 0 }, uSun: { value: new THREE.Vector3(1, 0, 0) }, uGrain: { value: grain() },
     uWhere: { value: Array.from({ length: MOST }, () => new THREE.Vector4()) }, uWhat: { value: Array.from({ length: MOST }, () => new THREE.Vector4()) }, uMany: { value: 0 },
   }
   const geometry = createBodyGeometry(6356.752 / 6378.137), material = new THREE.MeshStandardMaterial({ map: ground, normalMap: bumps, roughness: 1, metalness: 0 })
@@ -91,18 +89,17 @@ export async function createLook(renderer, head, { wet }) {
 varying vec2 vLiveUv;
 ${COMMON}
 uniform sampler2D uImage[${GENS}], uTrace[${GENS}], uWater, uStorm, uSwell;
-uniform vec3 uAge; uniform vec2 uRange; uniform float uPart, uSea, uDim; uniform int uMany;
+uniform vec3 uAge, uSun; uniform vec2 uRange; uniform float uPart, uSea, uDim, uDay, uClock; uniform int uMany;
 uniform vec4 uWhere[${MOST}], uWhat[${MOST}]; // 방향과 크기(라디안) / 1 태풍, -1 고기압 × 반구, 세기(0~1), 돈 시간, 눈이 메워진 정도
-float liveHash(vec3 c) { uvec3 v = uvec3(ivec3(c) + 1000) * 1664525u + 1013904223u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; v ^= v >> 16u; v.x += v.y * v.z; return float(v.x) / 4294967296.; }
-float liveNoise(vec3 p) {
-  vec3 i = floor(p), f = p - i; f = f * f * (3. - 2. * f); vec2 e = vec2(0, 1);
-  return mix(mix(mix(liveHash(i), liveHash(i + e.yxx), f.x), mix(liveHash(i + e.xyx), liveHash(i + e.yyx), f.x), f.y), mix(mix(liveHash(i + e.xxy), liveHash(i + e.yxy), f.x), mix(liveHash(i + e.xyy), liveHash(i + e.yyy), f.x), f.y), f.z);
-}
+uniform sampler3D uGrain; // r: 부드러운 얼룩, g: 뭉게뭉게 솟은 알갱이
+float liveNoise(vec3 p) { return textureLod(uGrain, p / 4., 0.).r; }
 vec3 facing(vec2 at) { float l = (at.x - .5) * TAU, p = (at.y - .5) * TAU / 2.; return vec3(cos(p) * cos(l), sin(p), -cos(p) * sin(l)); }
-vec2 live(sampler2D image, sampler2D trace, vec2 back, float age, float seed) {
+vec2 gust; // 이 화소의 바람(pace)
+float share[3]; // 세대마다의 몫. 바람과 몫은 화소마다 한 번만 셈해, 그늘을 재는 옆자리에서도 쓴다
+float live(sampler2D image, sampler2D trace, vec2 back, int k, bool first) {
   vec2 at = back + cells(trace, back);
-  float s = sin(TAU / 2. * age);
-  return vec2(texture2D(image, at).r, 1.) * s * s * exp(7. * liveNoise(facing(at) * 7. + seed)); // 세대는 얼룩마다 다른 때에 바뀐다
+  if (first) { float s = sin(TAU / 2. * uAge[k]); share[k] = s * s * exp(11. * liveNoise(facing(at) * 7. + 37. * float(k))); } // 세대는 얼룩마다 다른 때에 바뀐다
+  return share[k] * texture2D(image, at).r;
 }
 // 태풍의 구름. 안쪽일수록 빨리 도는 것을 두 벌로 번갈아 감아 끝없이 감기지 않게 한다
 float stamp(vec2 p, float r, float hours, float side) {
@@ -114,10 +111,26 @@ float stamp(vec2 p, float r, float hours, float side) {
   }
   return a;
 }
-float skyAt(vec2 at) {
-  vec2 back = at - shift(at, uPart);
-  vec2 sum = ${Array.from({ length: GENS }, (_, k) => `live(uImage[${k}], uTrace[${k}], back, uAge[${k}], ${k * 37}.)`).join(' + ')};
-  float c = sum.x / max(sum.y, 1e-6);
+// 그림보다 잔 뭉게구름. 바람에 잠깐씩만 실어 보내는 두 벌을 번갈아 보여서 늘어나지 않는다. -1~1
+float shield, fine; // 태풍의 매끈한 윗구름이 덮은 몫, 화소 하나의 크기(잡음 그림의 칸)
+float bump(vec3 p, float scale) { float lod = log2(fine * scale); return lod > 3.5 ? .475 : textureLod(uGrain, p * scale, max(0., lod)).g; } // 멀어서 뭉개지면 평균
+const mat3 TILT = mat3(.4926, .7926, -.3593, -.6365, .6097, .4724, .5935, -.0040, .8049); // 결마다 기울여 잡음 그림의 칸이 나란히 보이지 않게 한다
+float puffs(vec2 at) {
+  float n = 0.;
+  for (int k = 0; k < 2; k++) {
+    float t = uClock / 5. + .5 * float(k), f = fract(t), w = 1. - abs(2. * f - 1.);
+    vec3 d = facing(at - gust * (f - .5) * 5.) + 17.3 * mod(floor(t) + .31 * float(k), 7.);
+    vec3 e = TILT * d, g = TILT * e;
+    n += w * (.42 * bump(e, 3.1) + .34 * bump(g, 11.3) + .24 * bump(TILT * g, 37.) - .475) / sqrt(w * w + (1. - w) * (1. - w));
+  }
+  return clamp(3.4 * n, -1., 1.) * (1. - .7 * shield);
+}
+float heightOf(float c, float puff) { return max(0., .78 * c + .6 * c * (1. - .45 * c) * puff); } // 사진의 짙기에 잔결을 얹은 높이
+float skyAt(vec2 at, bool first) {
+  vec2 back = at - gust * uPart;
+  float c = ${Array.from({ length: GENS }, (_, k) => `live(uImage[${k}], uTrace[${k}], back, ${k}, first)`).join(' + ')};
+  c /= max(share[0] + share[1] + share[2], 1e-6);
+  shield = 0.;
   vec3 d = normalize(facing(at));
   for (int k = 0; k < uMany; k++) {
     vec3 s = uWhere[k].xyz; float size = uWhere[k].w, r = 2. * asin(min(1., .5 * distance(d, s))) / size; // acos(dot) 는 중심 가까이에서 어긋나 눈이 사라진다
@@ -129,11 +142,12 @@ float skyAt(vec2 at) {
     float body = stamp(p, r, w.z, w.x), edge = .1 * (liveNoise(d * 40.) - .5);
     body *= 1. - (1. - w.w) * .75 * (1. - smoothstep(.012, .045, r)); // 눈. 실제로는 이 반쯤이다
     body = max(body, w.w * .93 * (1. - smoothstep(.05, .09, r))); // 약하면 눈이 메워진다
-    c = mix(c, body, w.y * (1. - smoothstep(.55, 1., r + edge)));
+    float here = w.y * (1. - smoothstep(.55, 1., r + edge));
+    c = mix(c, body, here); shield = max(shield, here);
   }
   return c;
 }`).replace('#include <map_fragment>', /* glsl */`#include <map_fragment>
-  float wetness = smoothstep(.3, .6, texture2D(uWater, vLiveUv).r);
+  float covered = 0., wetness = smoothstep(.3, .6, texture2D(uWater, vLiveUv).r);
   diffuseColor.rgb *= 1. - .45 * uDim * (.6 + .4 * wetness);
   if (uSea > 0.) {
     vec2 sw = cells(uSwell, vec2(vLiveUv.x, (vLiveUv.y - uRange.x) / uRange.y));
@@ -142,11 +156,23 @@ float skyAt(vec2 at) {
   }
   float veil = (1. - uSea) * (1. - .7 * uDim);
   if (veil > 0.) {
-    float cloud = skyAt(vLiveUv);
-    diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.50, .58, .68), vec3(.90, .92, .94), pow(min(1., cloud), 4.)), veil * smoothstep(.04, .9, cloud)); // 얇은 구름은 어둡다
-  }`)
+    // 해 쪽으로 조금 간 곳이 더 높으면 그늘이고, 낮으면 햇빛을 받는 비탈이다
+    float pole = max(.15, cos((vLiveUv.y - .5) * TAU / 2.)), far = mix(.0035, .0016, smoothstep(.004, .0008, fwidth(vLiveUv.y)));
+    vec3 here = facing(vLiveUv), eastward = normalize(vec3(here.z, 0., -here.x) + 1e-6), side = uSun - here * dot(uSun, here);
+    vec2 toward = vec2(dot(side, eastward) / pole / 2., dot(side, cross(here, eastward))) * far / max(.35, length(side));
+    fine = 64. * length(fwidth(here));
+    gust = pace(vLiveUv);
+    float high = skyAt(vLiveUv, true), wall = skyAt(vLiveUv + toward, false);
+    if (high + wall > .06) { high = heightOf(high, puffs(vLiveUv)); wall = heightOf(wall, puffs(vLiveUv + toward)); } // 맑은 곳은 건너뛴다
+    float slope = clamp((high - wall) * 5., -1., 1.), cover = smoothstep(.1, .66, high);
+    diffuseColor.rgb *= 1. - .45 * veil * smoothstep(.15, .7, wall) * (1. - cover); // 바다와 땅에 진 구름의 그늘
+    vec3 tone = mix(vec3(.50, .58, .68), vec3(.89, .91, .93), smoothstep(.15, .85, high)) * (1. + (slope < 0. ? .42 : .22) * slope);
+    diffuseColor.rgb = mix(diffuseColor.rgb, min(tone, vec3(.98)), veil * cover * mix(.72, 1., smoothstep(.2, .7, high)));
+    covered = veil * cover;
+  }`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  totalEmissiveRadiance *= uDay * smoothstep(.06, -.14, dot(facing(vLiveUv), uSun)) * (1. - .85 * covered); // 밤의 불빛`)
   })
-  const mesh = new THREE.Mesh(geometry, material), even = { value: 1 }, sun = { value: new THREE.Vector3(1, 0, 0) }
+  const mesh = new THREE.Mesh(geometry, material), even = { value: 1 }, sun = u.uSun
   const glow = createAtmosphere(geometry, { sun, even, air: { value: 1 } }, createShade(even))
 
   // 큰 화면이면 촘촘한 땅 그림으로 바꾼다
@@ -155,7 +181,7 @@ float skyAt(vec2 at) {
   let hours = 0, moved = 0, spare = null, next = null, want = 1, loading = null
   const fetchNext = () => cloudImage(want % head.clouds, spare ?? undefined).then(t => { next = t; spare = null }, e => console.error(`구름 그림 ${want}`, e)) // 못 받으면 앞의 그림을 한 번 더 쓴다
   const look = {
-    mesh, glow, blown,
+    mesh, glow, blown, night: u.uDay,
     // 한 걸음(hours 시간)을 흐른 뒤. 바람은 그 걸음의 것
     step(air, span) {
       blown(air)
@@ -181,7 +207,9 @@ float skyAt(vec2 at) {
     },
     swell(h, usual) { for (let k = 0; k < wet.length; k++) swellData[2 * k] = wet[k] * (h[k] - usual[k]); swellTex.needsUpdate = true },
     // part: 마지막 걸음 뒤로 지난 시간
-    update({ part, storms, view, dt }) {
+    // day: 낮과 밤을 그리는가. sun: 해(고른 조명이면 빛)의 방향
+    update({ part, storms, view, dt, day, sun }) {
+      if (day && !material.emissiveMap) { material.emissiveMap = ground; material.emissive.set('#000'); material.needsUpdate = true; plain('textures/earth_night.jpg', true).then(t => { material.emissiveMap = t; material.emissive.set('#fff') }, e => console.error('밤의 불빛', e)) }
       const glide = 1 - Math.exp(-dt / .15)
       u.uTrace.value = traces.map(t => t[0].texture)
       u.uPart.value = moved + part
@@ -189,6 +217,8 @@ float skyAt(vec2 at) {
       const to = (x, y) => x + (y - x) * glide
       u.uSea.value = to(u.uSea.value, view === 'sea' ? 1 : 0); u.uDim.value = to(u.uDim.value, view === 'clouds' ? 0 : 1)
       if (u.uSea.value < .002) u.uSea.value = 0; else if (u.uSea.value > .998) u.uSea.value = 1
+      u.uDay.value = to(u.uDay.value, day ? 1 : 0); if (u.uDay.value < .002) u.uDay.value = 0
+      even.value = 1 - u.uDay.value; u.uSun.value.copy(sun); u.uClock.value = hours + part
       u.uMany.value = Math.min(MOST, storms.length)
       storms.slice(0, MOST).forEach((s, k) => {
         const p = s.lat * Math.PI / 180, l = s.lon * Math.PI / 180, low = s.kind === 'low', grown = Math.min(1, s.hours / 6 + (s.ready ? 1 : .25)) // 만들자마자 조금 보이다 여섯 시간에 걸쳐 자란다

@@ -53,7 +53,7 @@ export const elapsedText = hours => hours >= 24 * 365.25 ? yearsAndDays(hours / 
 
 function yearsAndDays(days) { const years = Math.floor(days / 365.25), rest = Math.floor(days - years * 365.25); return EN ? `${plural(years, 'year')} ${plural(rest, 'day')}` : `${years}년 ${rest}일` }
 
-// change(): modes 의 sliders 를 움직였다
+// change(key): modes 의 sliders 나 choices 를 바꿨다
 export function createUI({ root, planet, state, restart, change }) {
   const about = ALL[planet], modes = Object.values(about.modes ?? { one: about }), modeNow = () => modes.find(m => !about.modes || m.views.includes(state.view)), slider = ({ key, label, min, max, step }) => `<label class="slider"><span>${label} <b data-text="${key}"></b></span><input type="range" min="${min}" max="${max}" step="${step}" value="${state[key]}" data-key="${key}"></label>`, seg = (name, list, now) => `<div class="seg">${list.map(([v, text]) => `<label><input type="radio" name="${name}" value="${v}"${v === now ? ' checked' : ''}>${text}</label>`).join('')}</div>`
   const ui = document.createElement('div')
@@ -64,10 +64,10 @@ export function createUI({ root, planet, state, restart, change }) {
   <nav class="bodies" aria-label="${L('천체', 'Body')}">${Object.entries(ALL).map(([id, { name }]) => `<a class="go" href="${id}.html"${id === planet ? ' aria-current="page"' : ''}>${name}</a>`).join('')}</nav>
   ${modes.map(m => `<p data-mode>${m.intro}</p>`).join('')}
   ${about.views ? `<fieldset><legend>${L('보기', 'View')}</legend>${seg('view', about.views, state.view)}</fieldset>` : ''}
-  ${modes.map(m => `<div data-mode>${m.legend ? `<fieldset><legend>${m.legend}</legend>${seg('spin', m.turns, state.spin)}</fieldset>` : ''}${[m.size, ...m.sliders ?? []].filter(Boolean).map(slider).join('')}
-  <p class="hint">${m.hint}</p></div>`).join('')}
-  <dl data-el="facts"></dl>
+  ${modes.map(m => `<div data-mode>${m.legend ? `<fieldset><legend>${m.legend}</legend>${seg('spin', m.turns, state.spin)}</fieldset>` : ''}${[m.size, ...m.sliders ?? []].filter(Boolean).map(slider).join('')}${(m.choices ?? []).map(c => `<fieldset><legend>${c.label}</legend>${seg(c.key, c.list, state[c.key])}</fieldset>`).join('')}</div>`).join('')}
+  <dl data-el="facts"></dl><div data-el="more"></div>
   <button type="button" data-el="restart">${L('처음부터 다시', 'Start over')}</button>
+  ${modes.map(m => `<p class="hint" data-mode>${m.hint}</p>`).join('')}
   ${about.claims.map(claimHtml).join('')}
   <p class="hint">${about.credit}</p>
 </div></details></div></div>
@@ -90,14 +90,15 @@ export function createUI({ root, planet, state, restart, change }) {
   el.restart.onclick = restart
   for (const { key, text } of modes.flatMap(m => [m.size, ...m.sliders ?? []]).filter(Boolean)) {
     const input = ui.querySelector(`[data-key=${key}]`), show = () => { ui.querySelector(`[data-text=${key}]`).textContent = text(state[key] = +input.value) }
-    input.oninput = () => { show(); change?.() }
+    input.oninput = () => { show(); change?.(key) }
     show()
   }
+  for (const { key } of modes.flatMap(m => m.choices ?? [])) for (const r of ui.querySelectorAll(`[name=${key}]`)) r.onchange = () => { state[key] = +r.value; change?.(key) }
   for (const r of ui.querySelectorAll('[name=spin]')) r.onchange = () => { state.spin = +r.value }
   for (const r of ui.querySelectorAll('[name=view]')) r.onchange = () => { state.view = r.value; enter() }
   addSpace(toggle, () => false)
   const notice = ui.querySelector('.notice')
-  let playing = null, passed = null, shown = '', mode = null, timer = 0
+  let playing = null, passed = null, shown = '', extra = '', mode = null, timer = 0
   const rates = new Map(modes.map(m => [m, about.modes ? m.rate : state.rate])) // 하늘과 바다는 고른 빠르기를 따로 기억한다
   function enter() { // 보기가 바뀌었다
     const m = modeNow()
@@ -106,8 +107,7 @@ export function createUI({ root, planet, state, restart, change }) {
     mode = m
     state.rate = rates.get(m)
     el.rate.innerHTML = m.rates.map(r => `<option value="${r}"${r === state.rate ? ' selected' : ''}>${m.rateText(r)}</option>`).join('')
-    ui.querySelectorAll('p[data-mode]').forEach((e, k) => { e.hidden = modes[k] !== m })
-    ui.querySelectorAll('div[data-mode]').forEach((e, k) => { e.hidden = modes[k] !== m })
+    ui.querySelectorAll('[data-mode]').forEach((e, k) => { e.hidden = modes[k % modes.length] !== m }) // 설명, 조작, 도움말이 보기의 차례대로 놓여 있다
     clearTimeout(timer)
     notice.textContent = narrow.matches ? m.tapped : '' // 설명이 접혀 있어 보이지 않는다
   }
@@ -116,12 +116,14 @@ export function createUI({ root, planet, state, restart, change }) {
     room: createMenu(ui).room,
     made() { clearTimeout(timer); notice.textContent = '' },
     say(text) { clearTimeout(timer); notice.textContent = text; timer = setTimeout(() => { notice.textContent = '' }, 5000) },
-    update(hours, facts) { // facts: 태양의 주기와 극 자기장, 또는 이름과 값의 목록
+    pace(rate) { state.rate = +(el.rate.value = rate) }, // 빠르기를 바꾼다
+    update(hours, facts, html = '') { // facts: 태양의 주기와 극 자기장, 또는 이름과 값의 목록. html: 그 아래의 그림
       if (playing !== state.playing) drawPlay(el.play, playing = state.playing)
       const text = elapsedText(hours >= 720 && mode.rate > 24 ? 24 * Math.floor(hours / 24) : hours)
       if (text !== passed) el.passed.textContent = passed = text
       const rows = facts ? rowsHtml(about.rows?.(facts) ?? facts) : ''
       if (rows !== shown) el.facts.innerHTML = shown = rows
+      if (html !== extra) el.more.innerHTML = extra = html
     },
   }
 }

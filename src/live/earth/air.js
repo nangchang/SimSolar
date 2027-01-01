@@ -30,11 +30,12 @@ export function createFFT(n) {
 }
 
 // 바다 온도(°C)에서 태풍이 오를 수 있는 바람의 끝(m/s): DeMaria & Kaplan(1994). 26° 아래에서는 20°까지 0으로 줄인다(고른 값)
-export const limitOf = sst => (28.2 + 55.8 * Math.exp(.1813 * (sst - 30))) * Math.min(1, Math.max(0, (sst - 20) / 6))
+// warm: 평소보다 데운 만큼(°C). 바다만 데우면 1°C에 7.5m/s, 하늘까지 함께 데우면 1m/s 씩 는다(Ramsay & Sobel 2011). 하늘까지 데우면 태풍이 살 수 있는 수온의 문턱도 함께 오른다
+export const limitOf = (sst, warm = 0, whole = false) => Math.max(0, 28.2 + 55.8 * Math.exp(.1813 * (sst - 30)) + warm * (whole ? 1 : 7.5)) * Math.min(1, Math.max(0, (sst + (whole ? 0 : warm) - 20) / 6))
 // dt 시간 뒤의 세기(m/s). 바다: LGEM(DeMaria 2009)의 꼴 dV/dt = V(κ - (V/한계)^2.5/24), 육지: 시간당 0.095씩 13.75 m/s 로(Kaplan & DeMaria 1995)
 const GROW = .02 // κ(1/시간). 가로막는 것이 적은 태풍의 값을 골랐다
-export function strengthen(v, sst, land, hours) {
-  const top = limitOf(sst), sea = Math.max(-.06, GROW - (top > 1 ? (v / top) ** 2.5 : 9) / 24) * v, dry = -.095 * Math.max(0, v - 10)
+export function strengthen(v, sst, land, hours, warm, whole) {
+  const top = limitOf(sst, warm, whole), sea = Math.max(-.06, GROW - (top > 1 ? (v / top) ** 2.5 : 9) / 24) * v, dry = -.095 * Math.max(0, v - 10)
   return Math.max(0, v + hours * (sea * (1 - land) + dry * land))
 }
 
@@ -175,7 +176,7 @@ export function createAir({ nx, ny }, { start, climate, sst, land }, { random = 
     s.lat = Math.min(88, Math.max(-88, s.lat + v * dt / A / RAD))
     s.lon = ((s.lon + u * dt / (A * Math.cos(s.lat * RAD)) / RAD + 540) % 360 + 360) % 360 - 180
     s.hours += STEP_HOURS
-    s.v = s.kind === 'high' ? s.v * Math.exp(-STEP_HOURS / 24 / 8) : strengthen(s.v, air.sstAt(s), read(land, xOf(s.lon), yOf(s.lat)), STEP_HOURS)
+    s.v = s.kind === 'high' ? s.v * Math.exp(-STEP_HOURS / 24 / 8) : strengthen(s.v, air.sstAt(s), read(land, xOf(s.lon), yOf(s.lat)), STEP_HOURS, air.warm, air.whole)
   }
 
   // ---- 날씨가 얻는 힘 ----
@@ -206,7 +207,7 @@ export function createAir({ nx, ny }, { start, climate, sst, land }, { random = 
     yield* solve(next, uNew, vNew)
   }
   const air = {
-    nx, ny, steps: 0, storms: [],
+    nx, ny, steps: 0, storms: [], warm: 0, whole: false, // warm, whole: 바다를 데운 만큼과, 하늘까지 데웠는가
     get u() { return u }, get v() { return v }, get q() { return q }, wind,
     get hours() { return air.steps * STEP_HOURS },
     landAt: s => read(land, xOf(s.lon), yOf(s.lat)),

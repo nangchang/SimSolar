@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-en="Live Earth">실시간 지구</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%232f6fc4'/><path d='M7 9q5-4 9 0t3 8-7 4-5-12zM20 17q5-1 7 2-2 6-7 7-2-5 0-9z' fill='%235fa85a'/></svg>">
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body data-planet="earth">
+  <canvas id="view" tabindex="0" role="application" data-en="3D view of Earth, simulated live. Use the arrow keys to rotate, and plus and minus to zoom. Click to create a typhoon there, or to scatter buoys on the sea." aria-label="실시간으로 계산하는 지구의 3차원 화면. 화살표 키로 돌리고 더하기와 빼기 키로 확대합니다. 누르면 그 자리에 태풍을 만들거나 바다에 부표를 뿌립니다."></canvas>
+  <div id="ui"><p class="notice" role="status" data-en="Preparing the simulation.">계산을 준비하고 있습니다.</p></div>
+  <script type="module" src="/src/live/earth/main.js"></script>
+</body>
+</html>

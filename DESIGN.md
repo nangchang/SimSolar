@@ -83,6 +83,15 @@
 - `sun.json`: `{ "nx": 512, "ny": 256, "step", "epochMs" }`. `step`은 정수 하나의 크기(가우스)다.
 - `sun.bin`: 리틀 엔디언 int16, nx × ny. 행은 남쪽부터, 위도 간격이 고르고, 가운데가 카링턴 경도 0°.
 
+### 실시간 지구의 자료 규약
+
+`tools/live_earth.py`가 만든다. 바다의 출발 상태는 `tools/live_earth_spin.mjs`가 `src/live/earth/sea.js`를 40년 돌려 얻는다. 행은 남쪽부터, 열은 경도 -180°부터다.
+
+- `earth.json`: 출발 시각(`startMs`), 하늘의 격자(`air`, 512×256), 바다의 격자(`sea`, 1°, 72°S~66°N), 그때 있던 태풍(`storms`: 이름, 자리, 바람 m/s, 격자에 둘 강풍 반지름 km), 구름 그림의 수(`clouds`), 태풍 그림의 반지름(`stampKm`), 그리고 `fields`.
+- `earth.bin`: `fields`에 적힌 차례로 이어 붙인 정수. 항목은 `[이름, 형식, 배, 처음, 개수]`이고 값 = 정수 × 배 + 처음이다. `start`, `climate`(출발과 9월 평년의 회전, 1e-5/s), `tx`, `ty`(바람이 바다를 끄는 힘, N/m²), `h`, `u`, `v`(바다의 출발 상태. m, m/s)는 int16, `sst`(°C), `land`, `wet`은 uint8이다. 읽는 것은 `src/live/earth/data.js`.
+- `earth_clouds_<번호>.webp`: 하루 간격의 구름 그림(2048×1024). 계산 속의 태풍은 실제와 다른 데로 가므로 그림 속의 태풍은 다른 날의 구름으로 지웠다.
+- `earth_storm.webp`: 태풍의 구름(라가사, 512×512). 눈이 한가운데다.
+
 ## 태양 자료 규약: `public/sun/`
 
 - `visible.jpg`(가시광), `aia_171.jpg`, `aia_193.jpg`, `aia_304.jpg`: 모두 흑백이고 색은 셰이더가 입힌다. 텍스처 규약과 같음. 가운데가 카링턴 0°. 빈 곳은 메워져 있다.
@@ -214,17 +223,22 @@
 | `src/birth/words.js` | `num`, `yearsText`, `ageText`, `sinceText` 숫자와 때의 표기 · `KIND` 근거의 종류 · `badge`, `claimHtml`, `rowsHtml`, `ticksHtml`, `drawPlay` 두 조작 화면이 함께 쓰는 HTML 조각과 재생 단추 · `NARROW` 패널이 서랍이 되는 화면의 조건. `text.js`와 `ui.js`가 본 화면으로 딸려 가지 않게 아무것도 불러오지 않는다 |
 | `src/birth/text.js`, `ui.js`, `main.js` | 설명과 출처, 조작 화면, 전부 연결. 주소 매개변수 `t`(백만 년)를 주면 그 시각에 멈춘 채 열고, `run`(결과의 번호)만 주면 `rocks` 장부터 재생한다. 결과를 바꿀 때는 페이지를 다시 연다. `allHtml`은 모든 결과의 안쪽 행성을 한 줄씩 그린 것이고, 창을 처음 열 때 `run2.json`~`run12.json`을 받는다. `window.__birth` |
 
-실시간 목성(`jupiter.html`), 토성(`saturn.html`), 태양(`sun.html`)도 다른 페이지다. 목성과 토성은 스크립트가 같고 `<body data-planet>`으로 행성을 고른다. 태양은 푸는 것이 달라 `src/live/sun/`에 따로 있고, 무대와 조작 화면만 함께 쓴다. 페이지를 나눠 두면 행성을 바꿀 때 앞 행성의 GPU 메모리가 비워진다. 고른 조명이라 토성의 고리와 본체가 서로 드리우는 그림자는 없다. 원칙 1의 예외로, 앞 상태에서 다음 상태를 이어 계산한다. 그래서 날짜와 이어지지 않고 앞으로만 흐른다. `src/style.css`, `src/keys.js`, `src/geo.js`, `src/patch.js`, `src/shading.js`의 `patchMatte`와 `createRing`, `src/upload.js`, `src/birth/words.js`를 다른 화면과 함께 쓴다.
+실시간 지구(`earth.html`), 목성(`jupiter.html`), 토성(`saturn.html`), 태양(`sun.html`)도 다른 페이지다. 목성과 토성은 스크립트가 같고 `<body data-planet>`으로 행성을 고른다. 태양과 지구는 푸는 것이 달라 `src/live/sun/`, `src/live/earth/`에 따로 있고, 무대와 조작 화면만 함께 쓴다. 페이지를 나눠 두면 행성을 바꿀 때 앞 행성의 GPU 메모리가 비워진다. 고른 조명이라 토성의 고리와 본체가 서로 드리우는 그림자는 없다. 원칙 1의 예외로, 앞 상태에서 다음 상태를 이어 계산한다. 그래서 날짜와 이어지지 않고 앞으로만 흐른다. `src/style.css`, `src/keys.js`, `src/geo.js`, `src/patch.js`, `src/shading.js`의 `patchMatte`와 `createRing`, `src/upload.js`, `src/birth/words.js`를 다른 화면과 함께 쓴다.
 
 | 파일 | 내보내는 것 |
 |---|---|
 | `src/live/fluid.js` | `createFluid(renderer, head, buffer)` → `{ step(fresh, calm), work(share, fresh), add(patches), reset(), state, psi, vel, traces, hour }`. `tools/flow/dynamics.py`의 계산을 셰이더로 옮긴 것이라 한쪽을 고치면 다른 쪽도 고치고 `compare_live.mjs`로 견준다. 경도는 푸리에 변환, 위도는 순환 축약으로 풀어 되풀이해 맞추는 과정이 없다. 와도가 실수라 이웃한 두 위도를 복소수 하나로 묶어 변환한다(`psi`도 그렇게 묶여 있다). `state`, `vel`의 0번은 화면에 보이는 지금, 1번은 만드는 중인 다음 걸음이고, `work(share)`가 한 걸음을 여러 프레임에 나눠 만든다. `traces`는 구름이 태어난 뒤로 흘러온 거리이고 한 시간(`hour` 걸음)에 한 번만 옮긴다 토성의 육각형은 멈춰 있는 배경(유선함수와 배경 와도)으로 더한다 · `hexagonField(head, buffer)`, `randomPatches(forcing, random)` |
 | `src/live/clouds.js` | `createClouds(renderer, fluid, head, planet)` → `{ mesh, step(), work(share), update(part), loading }`. 세 세대의 그림을 `traces`로 읽어 섞는다. 색을 옮기지 않으므로 그림이 번지지 않는다. 그림 한 화소(110km)보다 가는 결은 같은 그림에서 띠의 경계가 적은 위도(`GRAIN`)를 8배 촘촘하게 읽어 얹은 보기용이다 · `ageOf(k, hours)`, `birthAt(hours)` |
-| `src/live/stage.js` | 실시간 화면 셋이 함께 쓰는 무대. `createStage({ renderer, canvas, scene, mesh, eye, state, room, tap, advance, draw, after })` 카메라, 누르기, 프레임 돌리기 · `openRenderer`, `launch`, `get` 준비와 실패 안내 |
+| `src/live/stage.js` | 실시간 화면 넷이 함께 쓰는 무대. `createStage({ renderer, canvas, scene, mesh, eye, state, room, tap, advance, draw, after })` 카메라, 누르기, 프레임 돌리기 · `openRenderer`, `launch`, `get` 준비와 실패 안내 |
 | `src/live/sun/flux.js` | `createFlux(head, seed)` → `{ advance(days), add(groups), field(), mean(from, to), reset() }`. 표면 자속 수송 모형. 자전, 극 쪽 흐름, 확산이 위도에만 달려 있어 경도 파수마다 따로 풀린다. 위도는 음해법이라 극에서도 안정하고, 흐름과 확산을 칸 사이의 유량으로 적어 알짜 자속이 새지 않는다 · `emerge(since, days, random)` 새 흑점 무리 · `driftAt`, `flowAt`, `spotNumber`, `spanOf`. three.js와 DOM을 쓰지 않아 `test/live-sun.test.js`가 그대로 돌려 본다 |
 | `src/live/sun/look.js` | `createLook(head)`. 자기장의 세기에 잔무늬를 곱해 문턱을 넘은 곳을 흑점으로 칠한다. 흑점의 목록을 따로 두지 않으므로, 자기장이 흩어지면 흑점도 저절로 사라진다. 잔무늬 두 벌을 12일마다 번갈아 새로 골라 차등 자전에 늘어지지 않게 한다. 셰이더 조각은 `src/sunglsl.js`를 본 화면의 태양과 함께 쓴다 |
 | `src/live/sun/main.js` | 태양의 연결. 1초에 20걸음만 풀고 그 사이는 셰이더가 두 걸음을 섞는다. 한 걸음의 길이는 고른 빠르기에 따라 다르다 |
-| `src/live/ui.js`, `main.js` | 조작 화면(셋이 함께 쓴다), 목성과 토성의 연결. `play=0`이면 멈춘 채 연다. 32비트 텍스처에 그리지 못하는 기기에서는 안내만 띄운다 |
+| `src/live/earth/air.js` | `createAir(head, fields)` → `{ step(), work(share), add(storm), reset(storms), storms, u, v, q, at(field, lon, lat), sstAt, landAt }`. 구면의 순압 와도 방정식. 태풍은 바깥 소용돌이만 격자에 두고 자리와 세기는 따로 센다. CPU로 풀고 한 걸음(30분, 여기서 17ms)을 `work`가 여러 프레임에 나눈다 · `strengthen`, `limitOf` 태풍의 세기 |
+| `src/live/earth/sea.js` | `createSea(head, fields)` → `{ step(), blow(trade, westerly), velocity(lon, lat, out), mean(...), isSea, reset(), h, days }`. 따뜻한 윗물 한 층과 바람에 직접 끌리는 얇은 겉물. 한 걸음은 두 시간. 둘 다 three.js와 DOM을 쓰지 않아 `test/live-earth.test.js`와 `tools/live_earth_check.mjs`가 그대로 돌린다 |
+| `src/live/earth/look.js` | `createLook(renderer, head, fields)` → `{ mesh, glow, step(air, hours), reset(air), swell(h, usual), update(...) }`. 구름은 목성처럼 그림을 옮기지 않고 흘러온 거리를 옮겨 세 세대를 섞는다. 중심 가까이의 거리는 `acos`가 아니라 현으로 구한다(`acos`는 오차가 커서 태풍의 눈이 사라진다) |
+| `src/live/earth/drift.js` | `createDrift(...)` 흐름에 실려 가는 줄기(바람, 해류), `createDots(...)` 점(부표, 태풍이 지나온 자리), `carry(at, flow, hours)` |
+| `src/live/earth/words.js`, `main.js`, `data.js` | 글, 연결, 자료 읽기. 하늘과 바다는 빠르기가 수십 배 달라 시간이 따로 흐르고, 보고 있는 쪽만 돈다. 주소 매개변수 `view`(`wind`, `sea`), `play=0` |
+| `src/live/ui.js`, `main.js` | 조작 화면(넷이 함께 쓴다), 목성과 토성의 연결. 보기마다 설명, 조작, 빠르기가 다르면 `modes`로 나눈다(지구의 하늘과 바다). `play=0`이면 멈춘 채 연다. 32비트 텍스처에 그리지 못하는 기기에서는 안내만 띄운다 |
 
 ## 받기와 그리기
 
@@ -277,11 +291,12 @@
   - 달을 만든 충돌은 따로 돌린 입자 유체 계산 하나를 재생한다. 완전 병합 계산에서는 달이 생기지 않으므로 거기서는 때와 두 천체의 질량(글과 장면의 크기)만 가져온다. 계산은 충돌 9시간 뒤에 끝나고, 그 뒤에는 원반의 입자가 그때의 궤도를 돌다가 정해 둔 때에 작은 위성과 달로 뭉친다. 궤도가 둥글어지는 빠르기와 뭉치는 때는 보기용이다. 입자 하나가 약 300km라 그대로 이으면 겉이 물처럼 매끈하다. 그래서 식은 껍질과 틈, 뜯긴 가장자리, 잔 파편과 증기를 보기용으로 더한다. 움직임은 바꾸지 않는다.
   - 자료를 받지 못하거나 소수로 된 그림(HalfFloat)에 그릴 수 없는 기기에서는 입자 없이 두 천체와 달만 그린다.
 - 실시간 태양: 표면을 지나는 자기장 하나만 푼다. 카링턴 좌표에서 보므로 자전은 보이지 않고 위도마다의 차이만 보인다. 새 흑점 무리는 평균 주기의 통계에서 뽑은 것이라 예보가 아니고, 주기의 길이는 늘 11년이다. 한 번에 통째로 솟는다. 흑점의 모양, 자기장 화면의 그물 무늬, 가장자리의 밝은 무늬, 멈춰 있는 쌀알무늬는 보기용이다.
+- 실시간 지구: 대기를 한 층으로 보고 바람의 소용돌이만 푼다. 온도, 습기, 비, 산맥, 계절, 낮과 밤이 없다. 중위도의 저기압이 온도 차이에서 얻는 힘이 없으므로, 출발한 때보다 약해진 만큼 있는 소용돌이를 키워 준다. 태풍의 세기는 수온과 육지만으로 정하고, 바람의 위아래 차이(시어)는 보지 않는다. 바다는 1° 격자의 한 층이라 좁은 해류가 실제보다 느리고, 얕은 바다의 깊이와 소용돌이가 없다. 하늘과 바다는 서로 영향을 주지 않는다. 방법과 실제와 견준 값은 [reference/README.md](reference/README.md) 26번에 있다.
 - 플라스마(MHD)나 3차원 대기는 풀지 않는다.
 
 ## 실시간 화면의 다음 후보
 
-목성, 토성, 태양까지 만들었다. 아직 만들지 않은 것은 다음과 같다.
+지구, 목성, 토성, 태양까지 만들었다. 아직 만들지 않은 것은 다음과 같다.
 
 | 후보 | 가능성 | 이미 있는 것 | 새로 필요한 것 | 볼거리 |
 |---|---|---|---|---|
@@ -290,5 +305,6 @@
 | 태양의 쌀알무늬 | 일부만 | 없음 | 좁은 영역의 대류 계산. 표면에 수백만 개라 전체는 풀 수 없다 | 가까이서 끓는 표면 |
 
 - 목성과 토성에 더할 것: 풍속 바꾸기, 대적점 없애기, 혜성 떨어뜨리기.
+- 지구에 더할 것: 수온을 바꿔 태풍의 세기 견주기, 산맥과 낮밤, 엘니뇨가 바람을 바꾸는 되먹임.
 - 태양에 더할 것: 위도와 시간으로 편 자기장 그림(나비 그림), 주기의 세기 바꾸기.
-- 암석 행성과 위성은 표면에 흐르는 것이 없어 뺐다. 지구의 바다는 본 화면에서 잰 해류로 보인다.
+- 암석 행성과 위성은 표면에 흐르는 것이 없어 뺐다.

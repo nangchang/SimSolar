@@ -268,10 +268,13 @@ const SIGHTS = [
   ['측정', L('실제 크기와 거리로 본 지구와 달', 'Earth and the Moon at true size and distance'), L('둘은 지구 지름의 서른 배쯤 떨어져 있습니다.', 'They are about thirty Earth diameters apart.'), '', '?focus=earth&t=2025-03-10T00:00Z&size=1&dist=1&rate=43200&cam=320,35,170'],
   ['측정', L('마주 보고 도는 명왕성과 카론', 'Pluto and Charon, always face to face'), L('둘 다 6.4일에 한 바퀴씩 돌아 늘 같은 면을 마주 봅니다.', 'Both turn once every 6.4 days, so each always shows the other the same side.'), '', '?focus=pluto&size=1&dist=1&rate=43200&cam=130,15,50'],
 ]
+const VORTEX = L('실시간 시뮬레이션: 소용돌이 만들기', 'Live simulation: make a vortex')
+const LIVE = { sun: L('실시간 시뮬레이션: 흑점 만들기', 'Live simulation: make sunspots'), earth: L('실시간 시뮬레이션: 태풍 만들기', 'Live simulation: make a typhoon'), jupiter: VORTEX, saturn: VORTEX } // <천체>.html 이 있는 천체와 정보 창의 단추
 // 따로 여는 시뮬레이션. 고른 천체나 시대의 정보 창에서도 연다
 const SIMULATIONS = [
   ['모형', L('태양계의 탄생', 'Birth of the Solar System'), L('구름이 무너져 행성이 자라기까지를 중력 계산으로 봅니다.', 'From a collapsing cloud to grown planets, with computed gravity.'), '', 'birth.html'],
   ['모형', L('실시간 태양', 'Live Sun'), L('흑점 무리를 만들고, 자기장이 극으로 흘러가 뒤집히는 것을 봅니다. 태양을 고르면 정보 창에도 있습니다.', 'Make sunspot groups and watch the magnetic field drift to the poles and flip. Also in the info panel when you choose the Sun.'), '', 'sun.html'],
+  ['모형', L('실시간 지구', 'Live Earth'), L('태풍을 만들어 어디로 가는지 보고, 바람을 바꿔 해류와 엘니뇨를 봅니다. 지구를 고르면 정보 창에도 있습니다.', 'Make a typhoon and see where it goes, or change the winds and watch the currents and El Niño respond. Also in the info panel when you choose Earth.'), '', 'earth.html'],
   ['모형', L('실시간 목성', 'Live Jupiter'), L('구름을 눌러 소용돌이를 만듭니다. 목성을 고르면 정보 창에도 있습니다.', 'Click the clouds to make a vortex. Also in the info panel when you choose Jupiter.'), '', 'jupiter.html'],
   ['모형', L('실시간 토성', 'Live Saturn'), L('북극의 육각형 둘레로 소용돌이가 휘어 돕니다. 토성을 고르면 정보 창에도 있습니다.', 'Vortices bend around the north polar hexagon. Also in the info panel when you choose Saturn.'), '', 'saturn.html'],
 ]
@@ -442,10 +445,10 @@ export function createUI({ root, state, actions }) {
       el.ocean.hidden = s.focusId !== 'earth'
       el.flowHint.hidden = !hasFlow(s.focusId)
       el.gas.hidden = !hasFlow(s.focusId) && s.focusId !== 'earth'
-      el.live.hidden = !hasFlow(s.focusId) && s.focusId !== 'sun'
+      el.live.hidden = !(s.focusId in LIVE)
       if (!el.live.hidden) {
         el.live.href = `${s.focusId}.html`
-        el.live.textContent = s.focusId === 'sun' ? L('실시간 시뮬레이션: 흑점 만들기', 'Live simulation: make sunspots') : L('실시간 시뮬레이션: 소용돌이 만들기', 'Live simulation: make a vortex')
+        el.live.textContent = LIVE[s.focusId]
       }
       lastDraw = -Infinity
     }

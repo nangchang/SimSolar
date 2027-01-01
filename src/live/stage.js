@@ -1,4 +1,4 @@
-// 실시간 화면(목성, 토성, 태양)이 함께 쓰는 무대: 그리기 준비, 카메라, 누르기, 프레임 돌리기
+// 실시간 화면(지구, 목성, 토성, 태양)이 함께 쓰는 무대: 그리기 준비, 카메라, 누르기, 프레임 돌리기
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { latLonToVec } from '../geo.js'

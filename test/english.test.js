@@ -21,6 +21,12 @@ test('영어: 이름, 단위, 정보 창', () => {
   const span = { startMs: Date.UTC(1997, 9, 15), endMs: Date.UTC(2017, 8, 15), forecastMs: Date.UTC(1992, 3, 24) }
   clean(Object.values(BODY).flatMap(b => [0, Date.UTC(2030, 0)].flatMap(ms => [1, 600].flatMap(size => ui.notes(b, ms, size, b.kind === 'probe' ? span : null)))), [...PROBES, ...COMETS].map(b => ui.spanText(b, span)))
 })
+test('영어: 실시간 지구의 태풍과 바다', async () => {
+  const w = await load('live/earth/words.js'), at = (lon, lat, v) => ({ kind: 'low', ko: '라가사', en: 'Ragasa', lon, lat, v })
+  assert.deepEqual([at(140, 20, 60), at(-60, 27, 40), at(60, -15, 40), at(140, 20, 20), at(140, 20, 13)].map(w.kindOf), ['Typhoon', 'Hurricane', 'Cyclone', 'Tropical storm', 'Tropical depression'])
+  clean(Object.values(w.SAY), w.newName(1), w.skyRows([]).flat(), w.skyRows([at(140, 20, 60)]).flat(), [-9, 0, 9].map(east => w.seaRows({ east, afloat: 3, ashore: 1 })), w.nameOf({ kind: 'high' }))
+  clean(Object.values(w.EARTH.modes).flatMap(m => [m.intro, m.tapped, m.hint, m.rates.map(m.rateText), [m.size, ...m.sliders ?? []].filter(Boolean).map(s => [s.label, s.text(s.max)])]), said(w.EARTH.claims), w.EARTH.credit)
+})
 test('영어: 큰 수는 만·억·조가 아니라 million·billion·trillion 으로 센다', () => {
   assert.deepEqual([1, 1000, 25000, 1.5e5, 6e7, 1.6e8, 4.567e9, 1e14, 1e15].map(words.yearsText),
     ['1 year', '1,000 years', '25,000 years', '150,000 years', '60 million years', '160 million years', '4.57 billion years', '100 trillion years', '1 quadrillion years'])

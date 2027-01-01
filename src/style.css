@@ -290,7 +290,7 @@ dialog form { position: sticky; top: 0; display: flex; justify-content: space-be
 }
 
 /* 실시간 목성, 토성, 태양(jupiter.html, saturn.html, sun.html) */
-.trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px }
+.bodies { display: grid; grid-template-columns: 1fr 1fr; gap: 6px }
 .live nav { margin-bottom: 10px }
 .live nav .go { margin: 0 }
 .live .go[aria-current], .live .go[aria-current]:hover { background: var(--accent); color: var(--on-accent) }

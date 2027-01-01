@@ -13,7 +13,7 @@ const HIDE = `  <style>[data-el=share] { display: none }</style><!-- 아티팩�
 // 첫 a 를 b 로 바꾼다. 없으면(이미 바꿨거나 HTML 이 달라졌으면) 멈춘다
 const swap = (text, a, b) => { if (!text.includes(a)) throw new Error(`찾지 못함: ${a}`); return text.replace(a, () => b) }
 
-const pages = ['index', 'birth', 'jupiter', 'saturn', 'sun'].map(name => {
+const pages = ['index', 'birth', 'earth', 'jupiter', 'saturn', 'sun'].map(name => {
   const file = join(dir, `${name}.html`), text = swap(readFileSync(file, 'utf8'), '<script type="module"', `${SHIM}<script type="module"`) // 받는 코드보다 먼저 돌게
   return [file, name === 'index' ? swap(swap(text, '<title data-en="Solar System Simulator">태양계 시뮬레이터</title>', HEAD), '</head>', HIDE) : text]
 })

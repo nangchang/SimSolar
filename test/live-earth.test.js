@@ -1,0 +1,86 @@
+// 실시간 지구의 계산과 자료. 실제와 견준 값은 tools/live_earth_check.mjs 와 reference/README.md 26번
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { existsSync, readFileSync, statSync } from 'node:fs'
+import { createAir, limitOf, strengthen } from '../src/live/earth/air.js'
+import { readFields } from '../src/live/earth/data.js'
+import { carry } from '../src/live/earth/drift.js'
+import { createSea } from '../src/live/earth/sea.js'
+
+const at = name => new URL(`../public/live/${name}`, import.meta.url), raw = readFileSync(at('earth.bin')), head = JSON.parse(readFileSync(at('earth.json')))
+const fields = readFields(head, raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)), { nx, ny } = head.air, RAD = Math.PI / 180, n = nx * ny
+const far = (a, b) => 2 * 6371 * Math.asin(Math.sqrt(Math.sin((a.lat - b.lat) * RAD / 2) ** 2 + Math.cos(a.lat * RAD) * Math.cos(b.lat * RAD) * Math.sin((a.lon - b.lon) * RAD / 2) ** 2))
+const seeded = n => () => (n = n * 16807 % 2147483647) / 2147483647
+const calm = () => createAir(head.air, { start: new Float32Array(n), climate: null, sst: new Float32Array(n).fill(29), land: new Float32Array(n) }, { weather: false })
+const storms = () => head.storms.map(s => ({ kind: 'low', ...s }))
+
+test('실시간 지구: 자료의 크기가 맞고 모두 합쳐 4MB를 넘지 않는다', () => {
+  assert.equal(fields.start.length, n); assert.equal(fields.sst.length, n); assert.equal(fields.h.length, head.sea.nx * head.sea.ny)
+  const files = ['earth.bin', 'earth.json', 'earth_storm.webp', ...Array.from({ length: head.clouds }, (_, k) => `earth_clouds_${k}.webp`)]
+  assert.ok(files.every(f => existsSync(at(f))) && files.reduce((s, f) => s + statSync(at(f)).size, 0) < 4e6)
+  const read = (f, lon, lat) => f[Math.floor((lat + 90) / 180 * ny) * nx + Math.floor((lon + 180) / 360 * nx)]
+  assert.ok(read(fields.land, 103, 35) > .9 && read(fields.land, -140, 0) < .1) // 티베트, 태평양: 위아래와 좌우가 뒤집히지 않았다
+  assert.ok(read(fields.sst, 150, 5) > 28 && read(fields.sst, 150, -60) < 6)
+})
+test('실시간 지구: 바람이 관측처럼 서풍 제트와 열대의 동풍으로 나뉘고, 태풍 둘레로 반구마다 반대로 돈다', () => {
+  const air = createAir(head.air, fields), jet = lat => air.wind[Math.floor((lat + 90) / 180 * ny)]
+  assert.ok(jet(42) > 8 && jet(-45) > 12 && jet(8) < 0, [jet(42), jet(-45), jet(8)].join())
+  for (const lat of [20, -20]) {
+    const quiet = calm(), s = quiet.add({ kind: 'low', lon: 0, lat, v: 50, km: 300 })
+    assert.equal(Math.sign(quiet.at(quiet.v, s.lon + 3, lat)), Math.sign(lat)) // 북반구는 시계 반대 방향: 동쪽에서는 북으로 분다
+    const edge = Math.abs(quiet.at(quiet.v, 300 / 111.2 / Math.cos(lat * RAD), lat)) // 둘러 놓은 반대 고리만큼 15m/s보다 약하다
+    assert.ok(edge > 8 && edge < 15, `${edge}`)
+  }
+})
+test('실시간 지구: 바람이 없으면 태풍은 자전 효과로 서쪽과 극 쪽으로 초속 1~3m로 간다', () => {
+  for (const lat of [20, -20]) {
+    const air = calm(), s = air.add({ kind: 'low', lon: 0, lat, v: 50, km: 300 }), from = { ...s }
+    for (let k = 0; k < 96; k++) air.step()
+    const speed = far(s, from) * 1e3 / (48 * 3600)
+    assert.ok(s.lon < 0 && Math.sign(lat) * (s.lat - lat) > 0 && speed > .7 && speed < 3.5, `${s.lon}, ${s.lat}, ${speed}`)
+  }
+})
+test('실시간 지구: 태풍은 따뜻한 바다에서 한계까지 세지고, 찬 바다와 육지에서 약해진다', () => {
+  const run = (v, sst, land, hours) => { for (let t = 0; t < hours; t += .5) v = strengthen(v, sst, land, .5); return v }
+  assert.ok(limitOf(30) > 80 && limitOf(26) > 50 && limitOf(26) < 60 && limitOf(20) === 0)
+  assert.ok(run(35, 29.5, 0, 48) > 50 && run(35, 29.5, 0, 24 * 30) < limitOf(29.5))
+  assert.ok(run(60, 22, 0, 48) < 30)
+  const land = run(60, 29, 1, 12)
+  assert.ok(Math.abs(land - (10 + 50 * Math.exp(-.095 * 12))) < 1.5, `${land}`) // Kaplan & DeMaria(1995)의 꼴
+})
+test('실시간 지구: 라가사가 사흘 뒤 중국 남부에 닿고, 바람이 날뛰거나 잦아들지 않는다', () => {
+  const air = createAir(head.air, fields, { random: seeded(3) }), strength = () => Math.sqrt(air.v.reduce((s, v) => s + v * v, 0) / n)
+  air.reset(storms())
+  const from = strength(), s = air.storms[0]
+  while (air.hours < 72) air.step()
+  assert.ok(far(s, { lon: 112.5, lat: 21.5 }) < 400, `${s.lon}, ${s.lat}`) // GFS 분석에서 기압이 가장 낮은 곳
+  while (air.hours < 240) air.step()
+  const now = strength()
+  assert.ok(now > .7 * from && now < 1.3 * from && air.u.every(u => Math.abs(u) < 110), `${from} → ${now}`)
+  air.reset(storms())
+  assert.ok(air.hours === 0 && air.storms.length === 3 && Math.abs(strength() - from) < 1e-3)
+})
+test('실시간 지구: 걸음을 나눠 만들어도 한 번에 만든 것과 같고, 만들던 중에 태풍을 넣어도 된다', () => {
+  const [a, b] = [1, 2].map(() => createAir(head.air, fields, { random: seeded(5) }))
+  a.step(); a.step(); b.step(); for (const s of [.2, .5, .9]) b.work(s); b.step()
+  assert.ok(a.q.every((q, k) => q === b.q[k]))
+  b.work(.6); b.add({ kind: 'high', lon: 150, lat: 35, v: 14, km: 960 }); b.step()
+  assert.ok(b.storms.length === 1 && b.at(b.v, 140, 35) > b.at(b.v, 160, 35)) // 고기압은 시계 방향: 서쪽에서 북쪽으로 분다
+})
+test('실시간 지구: 바람이 그대로면 바다도 그대로고, 해류의 방향이 맞다', () => {
+  const sea = createSea(head.sea, { ...fields, start: fields }), usual = fields.h, o = [0, 0], flow = (lon, lat) => [...sea.velocity(lon, lat, o) ?? o]
+  for (const [name, lon, lat, k, sign] of [['멕시코 만류', -79.5, 29.5, 1, 1], ['쿠로시오', 123.5, 25.5, 1, 1], ['남적도 해류', -120.5, -3.5, 0, -1], ['남극 순환류', 80.5, -50.5, 0, 1], ['아굴라스 해류', 32.5, -29.5, 1, -1]]) { flow(lon, lat); assert.equal(Math.sign(o[k]), sign, `${name} ${o}`) }
+  while (sea.days < 60) sea.step()
+  let most = 0
+  sea.h.forEach((h, k) => { most = Math.max(most, Math.abs(h - usual[k])) })
+  assert.ok(most < 3, `${most}`)
+})
+test('실시간 지구: 무역풍이 약해지면 동태평양의 윗물이 두꺼워지고, 세지면 얇아지며, 처음부터 다시 하면 돌아온다', () => {
+  const change = (trade, days) => { const sea = createSea(head.sea, { ...fields, start: fields }), from = sea.mean(-150, -90, -5, 5); sea.blow(trade, 1); while (sea.days < days) sea.step(); const d = sea.mean(-150, -90, -5, 5) - from; sea.reset(); assert.equal(sea.days, 0); assert.ok(sea.h.every((h, k) => h === fields.h[k])); return d }
+  assert.ok(change(.5, 90) > 8 && change(1.3, 90) < -4)
+})
+test('실시간 지구: 부표가 흐름의 빠르기로 가고 날짜변경선을 넘는다', () => {
+  const p = carry([179.9, 0], [1, 0], 24)
+  assert.ok(Math.abs(p[0] - (179.9 + 86.4 / 111.195 - 360)) < 1e-6 && p[1] === 0)
+  assert.ok(Math.abs(carry([0, 60], [1, 0], 24)[0] - 86.4 / 111.195 * 2) < .01)
+})

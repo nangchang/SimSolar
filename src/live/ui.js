@@ -1,7 +1,8 @@
-// 실시간 목성, 토성, 태양의 조작 화면
+// 실시간 목성, 토성, 태양, 지구의 조작 화면
 import { addSpace } from '../keys.js'
 import { EN, L, plural, setLangLink } from '../lang.js'
 import { appTools, createMenu } from '../menu.js'
+import { EARTH } from './earth/words.js'
 import { NARROW, claimHtml, drawPlay, num, rowsHtml } from '../birth/words.js'
 
 const EARTH_KM = 12742
@@ -22,7 +23,8 @@ const SUN = {
   intro: L('표면을 누르면 그 자리에 흑점 무리가 생깁니다. 끌면 돌아가고, Enter 키를 누르면 보이는 면의 가운데에 생깁니다.', 'Click the surface to create a sunspot group there. Drag to rotate the view, or press Enter to create one at the center of the visible side.'),
   views: [['visible', L('가시광', 'Visible light')], ['magnetic', L('자기장', 'Magnetic field')]],
   legend: L('새 무리의 극성', 'Polarity of the new group'), turns: [[1, L('보통', 'Usual')], [-1, L('거꾸로', 'Reversed')]],
-  size: { label: L('폭', 'Width'), min: 40000, max: 160000, step: 5000 },
+  rows: f => sunRows(f),
+  size: { key: 'sizeKm', text: v => sizeText(v, `${num(v / 1e4, 3)}만`), label: L('폭', 'Width'), min: 40000, max: 160000, step: 5000 },
   hint: L('흑점은 며칠에서 몇 주 만에 흩어지고, 남은 자기장은 몇 년에 걸쳐 극으로 옮겨 갑니다. 자기장 화면에서 금색은 나오는 쪽(+), 파란색은 들어가는 쪽(−)입니다. 적도 가까이에 거꾸로 된 무리를 만들면 극에 쌓이는 자기장이 조금 약해집니다.', 'Sunspots break up in days to weeks, and the field they leave behind drifts to the poles over years. In the magnetic view, gold is field coming out (+) and blue is field going in (−). A reversed group near the equator slightly weakens the field that builds up at the poles.'),
   rates: [6, 24, 48, 120, 360, 720], rateText: r => r < 24 ? L(`${r}시간/초`, `${plural(r, 'hour')}/s`) : L(`${r / 24}일/초`, `${plural(r / 24, 'day')}/s`),
   claims: [
@@ -32,6 +34,7 @@ const SUN = {
   ],
   credit: L('출발 자기장: NASA/SDO와 HMI 과학팀. 계산값: Jiang 외(2011).', 'Starting field: courtesy of NASA/SDO and the HMI science team. Model values: Jiang et al. (2011).'),
 }
+const sizeText = (v, korean) => L(`${korean} km · 지구의 ${num(v / EARTH_KM)}배`, `${num(v, 3)} km · ${num(v / EARTH_KM)}× Earth`)
 const gauss = b => `${b < 0 ? '−' : '+'}${Math.abs(b).toFixed(1)} G`
 export const sunRows = ({ cycle, north, south }) => [
   [L('활동 주기', 'Solar cycle'), L(`${25 + Math.floor(cycle)}주기 ${Math.floor(cycle % 1 * 11) + 1}년째`, `Cycle ${25 + Math.floor(cycle)}, year ${Math.floor(cycle % 1 * 11) + 1}`)],
@@ -41,28 +44,28 @@ const planetAbout = p => ({
   ...p, tapped: L('구름을 누르면 그 자리에 소용돌이가 생깁니다.', 'Tap the clouds to create a vortex there.'),
   intro: L('구름을 누르면 그 자리에 소용돌이가 생깁니다. 끌면 돌아가고, Enter 키를 누르면 보이는 면의 가운데에 생깁니다.', 'Click the clouds to create a vortex there. Drag to rotate the view, or press Enter to create one at the center of the visible side.'),
   legend: L('도는 방향', 'Spin direction'), turns: [[1, L('반시계', 'Counterclockwise')], [-1, L('시계', 'Clockwise')]],
-  size: { label: L('지름', 'Diameter'), min: 5000, max: 20000, step: 500 },
+  size: { key: 'sizeKm', text: v => sizeText(v, `${num(v / 1000, 3)}천`), label: L('지름', 'Diameter'), min: 5000, max: 20000, step: 500 },
   hint: L(`바람에 실려 떠다니며 서서히 약해져, 열흘이면 세기가 ${p.left}쯤 됩니다.`, `It drifts with the wind and slowly weakens, to about ${p.left} of its strength after ten days.`),
   rates: [1, 3, 6, 12, 24], rateText: r => L(`${r}시간/초`, `${plural(r, 'hour')}/s`), claims: claims(p),
 })
-const ALL = { sun: SUN, jupiter: planetAbout(PLANETS.jupiter), saturn: planetAbout(PLANETS.saturn) }
+const ALL = { sun: SUN, earth: EARTH, jupiter: planetAbout(PLANETS.jupiter), saturn: planetAbout(PLANETS.saturn) }
 export const elapsedText = hours => hours >= 24 * 365.25 ? yearsAndDays(hours / 24) : EN ? `${hours >= 24 ? `${plural(Math.floor(hours / 24), 'day')} ` : ''}${plural(Math.floor(hours % 24), 'hour')}` : `${hours >= 24 ? `${Math.floor(hours / 24)}일 ` : ''}${Math.floor(hours % 24)}시간`
 
 function yearsAndDays(days) { const years = Math.floor(days / 365.25), rest = Math.floor(days - years * 365.25); return EN ? `${plural(years, 'year')} ${plural(rest, 'day')}` : `${years}년 ${rest}일` }
 
-export function createUI({ root, planet, state, restart }) {
-  const about = ALL[planet], seg = (name, list, now) => `<div class="seg">${list.map(([v, text]) => `<label><input type="radio" name="${name}" value="${v}"${v === now ? ' checked' : ''}>${text}</label>`).join('')}</div>`
+// change(): modes 의 sliders 를 움직였다
+export function createUI({ root, planet, state, restart, change }) {
+  const about = ALL[planet], modes = Object.values(about.modes ?? { one: about }), modeNow = () => modes.find(m => !about.modes || m.views.includes(state.view)), slider = ({ key, label, min, max, step }) => `<label class="slider"><span>${label} <b data-text="${key}"></b></span><input type="range" min="${min}" max="${max}" step="${step}" value="${state[key]}" data-key="${key}"></label>`, seg = (name, list, now) => `<div class="seg">${list.map(([v, text]) => `<label><input type="radio" name="${name}" value="${v}"${v === now ? ' checked' : ''}>${text}</label>`).join('')}</div>`
   const ui = document.createElement('div')
   ui.className = 'ui live'
   ui.innerHTML = `
 <div class="cols"><div class="side"><details class="panel info"><summary><h2>${L('실시간', 'Live')} ${about.name}</h2></summary><div class="body">
   <a class="go" href="./?focus=${planet}">← ${L('지금의 태양계', 'The Solar System today')}</a>
-  <nav class="trio" aria-label="${L('천체', 'Body')}">${Object.entries(ALL).map(([id, { name }]) => `<a class="go" href="${id}.html"${id === planet ? ' aria-current="page"' : ''}>${name}</a>`).join('')}</nav>
-  <p>${about.intro}</p>
+  <nav class="bodies" aria-label="${L('천체', 'Body')}">${Object.entries(ALL).map(([id, { name }]) => `<a class="go" href="${id}.html"${id === planet ? ' aria-current="page"' : ''}>${name}</a>`).join('')}</nav>
+  ${modes.map(m => `<p data-mode>${m.intro}</p>`).join('')}
   ${about.views ? `<fieldset><legend>${L('보기', 'View')}</legend>${seg('view', about.views, state.view)}</fieldset>` : ''}
-  <fieldset><legend>${about.legend}</legend>${seg('spin', about.turns, state.spin)}</fieldset>
-  <label class="slider"><span>${about.size.label} <b data-el="sizeText"></b></span><input type="range" min="${about.size.min}" max="${about.size.max}" step="${about.size.step}" value="${state.sizeKm}" data-el="size"></label>
-  <p class="hint">${about.hint}</p>
+  ${modes.map(m => `<div data-mode>${m.legend ? `<fieldset><legend>${m.legend}</legend>${seg('spin', m.turns, state.spin)}</fieldset>` : ''}${[m.size, ...m.sliders ?? []].filter(Boolean).map(slider).join('')}
+  <p class="hint">${m.hint}</p></div>`).join('')}
   <dl data-el="facts"></dl>
   <button type="button" data-el="restart">${L('처음부터 다시', 'Start over')}</button>
   ${about.claims.map(claimHtml).join('')}
@@ -71,7 +74,7 @@ export function createUI({ root, planet, state, restart }) {
 <section class="panel bar" aria-label="${L('시간 조절', 'Time controls')}">
   <div class="play"><button type="button" class="round" data-el="play"><svg viewBox="0 0 20 20" aria-hidden="true"><path/></svg></button></div>
   <p class="passed">${L('흐른 시간', 'Elapsed')} <b data-el="passed"></b></p>
-  <label class="speed">${L('빠르기', 'Speed')} <select data-el="rate">${about.rates.map(r => `<option value="${r}"${r === state.rate ? ' selected' : ''}>${about.rateText(r)}</option>`).join('')}</select></label>
+  <label class="speed">${L('빠르기', 'Speed')} <select data-el="rate"></select></label>
   ${appTools}
 </section>
 <p class="notice" role="status"></p>`
@@ -85,23 +88,39 @@ export function createUI({ root, planet, state, restart }) {
   el.play.onclick = toggle
   el.rate.onchange = () => { state.rate = +el.rate.value }
   el.restart.onclick = restart
-  const size = () => { state.sizeKm = +el.size.value; el.sizeText.textContent = L(`${about === SUN ? `${num(state.sizeKm / 1e4, 3)}만` : `${num(state.sizeKm / 1000, 3)}천`} km · 지구의 ${num(state.sizeKm / EARTH_KM)}배`, `${num(state.sizeKm, 3)} km · ${num(state.sizeKm / EARTH_KM)}× Earth`) }
-  el.size.oninput = size
-  size()
+  for (const { key, text } of modes.flatMap(m => [m.size, ...m.sliders ?? []]).filter(Boolean)) {
+    const input = ui.querySelector(`[data-key=${key}]`), show = () => { ui.querySelector(`[data-text=${key}]`).textContent = text(state[key] = +input.value) }
+    input.oninput = () => { show(); change?.() }
+    show()
+  }
   for (const r of ui.querySelectorAll('[name=spin]')) r.onchange = () => { state.spin = +r.value }
-  for (const r of ui.querySelectorAll('[name=view]')) r.onchange = () => { state.view = r.value }
+  for (const r of ui.querySelectorAll('[name=view]')) r.onchange = () => { state.view = r.value; enter() }
   addSpace(toggle, () => false)
   const notice = ui.querySelector('.notice')
-  if (narrow.matches) notice.textContent = about.tapped // 설명이 접혀 있어 보이지 않는다
-  let playing = null, passed = null, shown = ''
+  let playing = null, passed = null, shown = '', mode = null, timer = 0
+  const rates = new Map(modes.map(m => [m, about.modes ? m.rate : state.rate])) // 하늘과 바다는 고른 빠르기를 따로 기억한다
+  function enter() { // 보기가 바뀌었다
+    const m = modeNow()
+    if (m === mode) return
+    if (mode) rates.set(mode, state.rate)
+    mode = m
+    state.rate = rates.get(m)
+    el.rate.innerHTML = m.rates.map(r => `<option value="${r}"${r === state.rate ? ' selected' : ''}>${m.rateText(r)}</option>`).join('')
+    ui.querySelectorAll('p[data-mode]').forEach((e, k) => { e.hidden = modes[k] !== m })
+    ui.querySelectorAll('div[data-mode]').forEach((e, k) => { e.hidden = modes[k] !== m })
+    clearTimeout(timer)
+    notice.textContent = narrow.matches ? m.tapped : '' // 설명이 접혀 있어 보이지 않는다
+  }
+  enter()
   return {
     room: createMenu(ui).room,
-    made() { notice.textContent = '' },
-    update(hours, facts) { // facts: 태양의 주기와 극 자기장
+    made() { clearTimeout(timer); notice.textContent = '' },
+    say(text) { clearTimeout(timer); notice.textContent = text; timer = setTimeout(() => { notice.textContent = '' }, 5000) },
+    update(hours, facts) { // facts: 태양의 주기와 극 자기장, 또는 이름과 값의 목록
       if (playing !== state.playing) drawPlay(el.play, playing = state.playing)
-      const text = elapsedText(hours)
+      const text = elapsedText(hours >= 720 && mode.rate > 24 ? 24 * Math.floor(hours / 24) : hours)
       if (text !== passed) el.passed.textContent = passed = text
-      const rows = facts ? rowsHtml(sunRows(facts)) : ''
+      const rows = facts ? rowsHtml(about.rows?.(facts) ?? facts) : ''
       if (rows !== shown) el.facts.innerHTML = shown = rows
     },
   }

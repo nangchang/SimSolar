@@ -7,11 +7,12 @@ import { L } from '../../lang.js'
 import { createStage, get, launch, openRenderer } from '../stage.js'
 import { createUI } from '../ui.js'
 import { STEP_HOURS as AIR_STEP, createAir, limitOf } from './air.js'
+import { createBirths } from './births.js'
 import { readFields } from './data.js'
 import { carry, createDots, createDrift } from './drift.js'
 import { MOST, createLook } from './look.js'
 import { STEP_HOURS as SEA_STEP, createSea } from './sea.js'
-import { SAY, chartHtml, nameOf, newName, seaRows, skyRows } from './words.js'
+import { SAY, chartHtml, nameOf, newName, seaRows, skyRows, takenText, wildName } from './words.js'
 
 const WIND = [[0, '#8fa9c8'], [10, '#bfe6f0'], [20, '#a4f5a6'], [35, '#ffe26a'], [50, '#ff7440']] // 바람의 빠르기(m/s)와 빛깔
 const TICK = { air: .3, sea: 12 } // 줄기를 옮기는 간격(시간). 빠르기를 바꿔도 줄기의 길이는 같다
@@ -23,7 +24,7 @@ launch(async () => {
   if (!renderer.extensions.has('EXT_color_buffer_float') && !renderer.extensions.has('EXT_color_buffer_half_float')) throw Object.assign(new Error('EXT_color_buffer_float'), { notice: L('이 기기나 브라우저의 그래픽 기능으로는 실시간 계산을 할 수 없습니다.', 'The graphics features of this device or browser cannot run the live simulation.') })
   renderer.toneMapping = THREE.NeutralToneMapping
   const [head, buffer] = await Promise.all([get('earth.json', 'json'), get('earth.bin', 'arrayBuffer')]), fields = readFields(head, buffer)
-  const air = createAir(head.air, fields), sea = createSea(head.sea, { ...fields, start: fields }), look = await createLook(renderer, head, fields)
+  const air = createAir(head.air, fields, { coarse: head.nino }), births = createBirths(head.nino, fields.births), sea = createSea(head.sea, { ...fields, start: fields }), look = await createLook(renderer, head, fields)
 
   const coarse = matchMedia('(pointer: coarse)').matches, flow = [0, 0]
   const wind = createDrift({ count: coarse ? 2500 : 5000, keep: 40, ramp: WIND, velocity(lon, lat, out) { out[0] = air.at(air.u, lon, lat); out[1] = air.at(air.v, lon, lat) } })
@@ -33,20 +34,26 @@ launch(async () => {
   scene.add(look.mesh, look.glow, fill, light, wind.mesh, current.mesh, tracks.mesh, buoys.mesh) // 본 화면의 표면 시점과 같은 고른 조명
 
   const view = query.get('view')
-  const state = { playing: query.get('play') !== '0', view: ['wind', 'sea'].includes(view) ? view : 'clouds', rate: 6, spin: 1, galeKm: 600, trade: 1, westerly: 1, warm: 0, whole: 0, day: 0, coupled: 0 }
+  const state = { playing: query.get('play') !== '0', view: ['wind', 'sea'].includes(view) ? view : 'clouds', rate: 6, spin: 1, galeKm: 600, trade: 1, westerly: 1, warm: 0, whole: 0, nino: 0, wild: 1, cradle: 0, day: 0, coupled: 0 }
   const inSea = () => state.view === 'sea', clock = { air: 0, sea: 0, tick: 0 } // 다음 걸음까지 온 몫
   let drawn = 0, slow = .016, made = 0, floats = [], marks = [], east0 = 0
   const PACIFIC = [-150, -90, -5, 5]
 
   function restart() { // 보고 있는 쪽만 처음으로
     if (inSea()) { sea.reset(); sea.blow(state.trade, state.westerly); clock.sea = 0; floats = []; buoys.set(floats); look.swell(sea.h, fields.h); current.fill(12) }
-    else { air.reset(head.storms.map(s => ({ kind: 'low', ready: true, ...s }))); clock.air = made = 0; marks = []; tracks.set(marks); look.reset(air); wind.fill(.3) }
+    else { births.reset(); air.reset(head.storms.map(s => ({ kind: 'low', ready: true, ...s }))); clock.air = made = 0; marks = []; tracks.set(marks); look.reset(air); wind.fill(.3) }
   }
   const ui = createUI({ root: document.getElementById('ui'), planet: 'earth', state, restart, change })
 
   function change(key) {
     air.warm = state.warm; air.whole = !!state.whole; sea.coupled = !!state.coupled
     sea.blow(state.trade, state.westerly)
+    if (key === 'view' && !inSea() && sea.coupled) { // 해류 보기에서 저절로 생긴 엘니뇨를 하늘로 잇는다
+      const now = Math.max(-2, Math.min(2, Math.round(2 * sea.warm) / 2))
+      if (now !== state.nino) ui.slide('nino', now)
+      if (now) ui.say(takenText(now))
+    }
+    if (air.nino !== state.nino) { air.nino = state.nino; births.set(state.nino); look.cradle(births.map) }
     if (key === 'day' && state.day && state.rate > 1) ui.pace(1) // 빨리 돌리면 낮과 밤이 깜박인다
     if (key === 'coupled' && state.coupled) ui.pace(960) // 몇 년을 기다려야 보인다
   }
@@ -80,6 +87,8 @@ launch(async () => {
   function skyStep() {
     air.step()
     look.step(air, AIR_STEP)
+    const born = state.wild && births.step(AIR_STEP, air.storms, s => air.landAt(s) < .5)
+    if (born) air.add({ ...born, name: wildName(born) }), look.blown(air)
     if (air.hours % 3) return
     for (const s of air.storms) if (s.kind === 'low') marks.push([s.lon, s.lat, s.v < 33 ? 0 : s.v < 50 ? 1 : 2]) // 세 시간마다 지나온 자리
     if (marks.length > 1500) marks = marks.slice(-1200)
@@ -142,19 +151,20 @@ launch(async () => {
       const px = renderer.getPixelRatio(), size = { width: canvas.width, height: canvas.height }
       wind.mesh.visible = state.view === 'wind'; current.mesh.visible = buoys.mesh.visible = inSea(); tracks.mesh.visible = !inSea()
       wind.look(clock.tick, size, px); current.look(clock.tick, size, px); tracks.look(px); buoys.look(px)
-      look.update({ part: clock.air * AIR_STEP, storms: air.storms, view: state.view, dt: lag, day: !!state.day && !inSea(), sun })
+      look.update({ part: clock.air * AIR_STEP, storms: air.storms, view: state.view, dt: lag, day: !!state.day && !inSea(), sun, cradle: !!state.cradle && !inSea() })
     },
     after() {
       label(stage.camera)
       const ashore = floats.reduce((n, f) => n + f[2], 0)
       if (inSea()) ui.update(24 * sea.days + clock.sea * SEA_STEP, seaRows({ warm: sea.warm, east: sea.mean(...PACIFIC) - east0, afloat: floats.length - ashore, ashore }), chartHtml(sea.log))
-      else ui.update(air.hours + clock.air * AIR_STEP, skyRows(air.storms, limitOf(29, air.warm, air.whole)))
+      else ui.update(air.hours + clock.air * AIR_STEP, skyRows(air.storms, limitOf(29, air.warm, air.whole), births.all))
     },
   })
   east0 = sea.mean(...PACIFIC)
   air.reset(head.storms.map(s => ({ kind: 'low', ready: true, ...s })))
   look.reset(air)
   look.swell(sea.h, fields.h)
+  look.cradle(births.map)
   wind.fill(.3); current.fill(12)
-  window.__live = { state, renderer, head, fields, air, sea, look, wind, current, skyStep, get floats() { return floats }, ...stage }
+  window.__live = { state, renderer, head, fields, air, births, sea, look, wind, current, skyStep, get floats() { return floats }, ...stage }
 })

@@ -31,16 +31,19 @@ export function createFFT(n) {
 
 // 바다 온도(°C)에서 태풍이 오를 수 있는 바람의 끝(m/s): DeMaria & Kaplan(1994). 26° 아래에서는 20°까지 0으로 줄인다(고른 값)
 // warm: 평소보다 데운 만큼(°C). 바다만 데우면 1°C에 7.5m/s, 하늘까지 함께 데우면 1m/s 씩 는다(Ramsay & Sobel 2011). 하늘까지 데우면 태풍이 살 수 있는 수온의 문턱도 함께 오른다
-export const limitOf = (sst, warm = 0, whole = false) => Math.max(0, 28.2 + 55.8 * Math.exp(.1813 * (sst - 30)) + warm * (whole ? 1 : 7.5)) * Math.min(1, Math.max(0, (sst + (whole ? 0 : warm) - 20) / 6))
+// local: 엘니뇨나 라니냐로 그곳이 열대의 평균보다 더 더워진 만큼(°C). 바다만 데운 것과 같다
+export const limitOf = (sst, warm = 0, whole = false, local = 0) => Math.max(0, 28.2 + 55.8 * Math.exp(.1813 * (sst - 30)) + warm * (whole ? 1 : 7.5) + local * 7.5) * Math.min(1, Math.max(0, (sst + (whole ? 0 : warm) + local - 20) / 6))
 // dt 시간 뒤의 세기(m/s). 바다: LGEM(DeMaria 2009)의 꼴 dV/dt = V(κ - (V/한계)^2.5/24), 육지: 시간당 0.095씩 13.75 m/s 로(Kaplan & DeMaria 1995)
 const GROW = .02 // κ(1/시간). 가로막는 것이 적은 태풍의 값을 골랐다
-export function strengthen(v, sst, land, hours, warm, whole) {
-  const top = limitOf(sst, warm, whole), sea = Math.max(-.06, GROW - (top > 1 ? (v / top) ** 2.5 : 9) / 24) * v, dry = -.095 * Math.max(0, v - 10)
+const CALM = 8, TEAR = .002 // 위아래 바람의 차이(시어)가 CALM(m/s)을 넘으면 1m/s마다 κ 가 TEAR 씩 준다. 18m/s면 자라지 못한다(고른 값)
+export function strengthen(v, sst, land, hours, warm, whole, local, shear = 0) {
+  const top = limitOf(sst, warm, whole, local), sea = Math.max(-.06, GROW - TEAR * Math.max(0, shear - CALM) - (top > 1 ? (v / top) ** 2.5 : 9) / 24) * v, dry = -.095 * Math.max(0, v - 10)
   return Math.max(0, v + hours * (sea * (1 - land) + dry * land))
 }
 
 // head: { nx, ny }. fields: start(출발 회전, 동서 평균 포함), climate(평년), sst(°C), land(0~1)
-export function createAir({ nx, ny }, { start, climate, sst, land }, { random = Math.random, longRange = 1, weather = true } = {}) {
+// shearU, shearV: 200hPa 바람에서 850hPa 바람을 뺀 것(8~10월 평년, m/s). nino-: 동태평양 수온 1°C마다의 변화. 이 여섯은 coarse 격자이고 없어도 된다
+export function createAir({ nx, ny }, { start, climate, sst, land, shearU, shearV, ninoShearU, ninoShearV, ninoSst, ninoCurl }, { coarse: { nx: cx, ny: cy } = {}, random = Math.random, longRange = 1, weather = true } = {}) {
   const dl = 2 * Math.PI / nx, dp = Math.PI / ny, dt = STEP_HOURS * 3600, n = nx * ny
   const lat = Float64Array.from({ length: ny }, (_, j) => (j + .5) * dp - Math.PI / 2), cos = lat.map(Math.cos), edge = Float64Array.from({ length: ny + 1 }, (_, j) => Math.max(0, Math.cos(j * dp - Math.PI / 2)))
   const polar = lat.map(p => { const t = Math.min(1, Math.max(0, (90 - Math.abs(p) / RAD - 1) / (90 - FADE_LAT))); return t * t * (3 - 2 * t) })
@@ -54,6 +57,13 @@ export function createAir({ nx, ny }, { start, climate, sst, land }, { random = 
   const back = Float64Array.from({ length: ny }, (_, j) => SPIN * Math.sin(lat[j]) / UNIT + mean[j]) // 배경: 지구 자전 + 평균류의 회전
   const eddy = a => { const m = rowMean(a), o = new Float32Array(n); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) o[j * nx + i] = a[j * nx + i] - m[j]; return o }
   const first = eddy(start), usual = climate && eddy(climate)
+
+  const rough = (f, lon, deg) => { // 성긴 격자를 읽는다
+    if (!f || !cx) return 0
+    const x = (lon + 180) / 360 * cx - .5 + cx, y = Math.min(cy - 1.001, Math.max(0, (deg + 90) / 180 * cy - .5)), i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, o = j * cx, l = i % cx, r = (i + 1) % cx
+    return (f[o + l] * (1 - a) + f[o + r] * a) * (1 - b) + (f[o + cx + l] * (1 - a) + f[o + cx + r] * a) * b
+  }
+  const bend = ninoCurl && eddy(Float32Array.from({ length: n }, (_, k) => rough(ninoCurl, (k % nx + .5) * 360 / nx - 180, (Math.floor(k / nx) + .5) * 180 / ny - 90))) // 엘니뇨 1°C가 태풍을 미는 바람을 바꾸는 만큼
 
   // 위도 방향 삼중대각: 동서 물결 m 마다 (∇² - F) 를 미리 갈라 둔다. F 는 아주 긴 물결이 서쪽으로 내달리지 않게 한다(Cressman 1958)
   const M = WAVES + 1, up = new Float64Array(ny * M), pivot = new Float64Array(ny * M), low = new Float64Array(ny), high = new Float64Array(ny)
@@ -176,7 +186,7 @@ export function createAir({ nx, ny }, { start, climate, sst, land }, { random = 
     s.lat = Math.min(88, Math.max(-88, s.lat + v * dt / A / RAD))
     s.lon = ((s.lon + u * dt / (A * Math.cos(s.lat * RAD)) / RAD + 540) % 360 + 360) % 360 - 180
     s.hours += STEP_HOURS
-    s.v = s.kind === 'high' ? s.v * Math.exp(-STEP_HOURS / 24 / 8) : strengthen(s.v, air.sstAt(s), read(land, xOf(s.lon), yOf(s.lat)), STEP_HOURS, air.warm, air.whole)
+    s.v = s.kind === 'high' ? s.v * Math.exp(-STEP_HOURS / 24 / 8) : strengthen(s.v, air.sstAt(s), read(land, xOf(s.lon), yOf(s.lat)), STEP_HOURS, air.warm, air.whole, air.nino * rough(ninoSst, s.lon, s.lat), air.shearAt(s) + (s.gust ?? 0))
   }
 
   // ---- 날씨가 얻는 힘 ----
@@ -194,24 +204,27 @@ export function createAir({ nx, ny }, { start, climate, sst, land }, { random = 
     }
   }
 
-  let q = new Float32Array(n), next = new Float32Array(n), u = new Float32Array(n), v = new Float32Array(n), uNew = new Float32Array(n), vNew = new Float32Array(n), todo = null, done = 0, total = 1
+  let q = new Float32Array(n), next = new Float32Array(n), u = new Float32Array(n), v = new Float32Array(n), uNew = new Float32Array(n), vNew = new Float32Array(n), bent = 0, todo = null, done = 0, total = 1
   const drain = it => { while (!it.next().done); }
   function* advance() {
     for (let k = 0; k < n; k++) uMid[k] = 1.5 * u[k] - .5 * uNew[k], vMid[k] = 1.5 * v[k] - .5 * vNew[k] // uNew 에는 아직 앞 걸음의 바람이 있다
     yield
     yield* move(q, next)
-    if (usual) { const a = STEP_HOURS / 24 / CLIMATE_DAYS; for (let k = 0; k < n; k++) next[k] += a * (usual[k] - next[k]) }
+    if (usual) { const a = STEP_HOURS / 24 / CLIMATE_DAYS; for (let k = 0; k < n; k++) next[k] += a * (usual[k] + (bend ? air.nino * bend[k] : 0) - next[k]) }
+    if (bend && bent !== air.nino) { const d = air.nino - bent; bent = air.nino; for (let k = 0; k < n; k++) next[k] += d * bend[k] } // 막대를 움직이면 바로 달라진다
     if (weather) feed(next)
     yield
     for (const s of air.storms) live(s), put(next, s, s.kind === 'high' ? .15 : .4)
     yield* solve(next, uNew, vNew)
   }
   const air = {
-    nx, ny, steps: 0, storms: [], warm: 0, whole: false, // warm, whole: 바다를 데운 만큼과, 하늘까지 데웠는가
+    nx, ny, steps: 0, storms: [], warm: 0, whole: false, nino: 0, // nino: 동태평양의 수온이 평소와 다른 만큼(°C). warm, whole: 바다를 데운 만큼과, 하늘까지 데웠는가
     get u() { return u }, get v() { return v }, get q() { return q }, wind,
     get hours() { return air.steps * STEP_HOURS },
     landAt: s => read(land, xOf(s.lon), yOf(s.lat)),
     sstAt: s => read(sst, xOf(s.lon), yOf(s.lat)),
+    // 그곳의 시어(m/s). 달마다의 평균이라 날마다의 것보다 약하다. 그 나머지는 태풍마다의 gust 로 둔다
+    shearAt: ({ lon, lat }) => Math.hypot(rough(shearU, lon, lat) + air.nino * rough(ninoShearU, lon, lat), rough(shearV, lon, lat) + air.nino * rough(ninoShearV, lon, lat)),
     at: (f, lon, deg) => read(f, xOf(lon), yOf(deg)),
     // 다음 걸음을 share(0~1)만큼 만들어 둔다
     work(share) {
@@ -237,7 +250,8 @@ export function createAir({ nx, ny }, { start, climate, sst, land }, { random = 
     reset(storms = []) {
       todo = null
       air.steps = 0
-      q.set(first)
+      q.set(first); bent = air.nino
+      if (bend && bent) for (let k = 0; k < n; k++) q[k] += bent * bend[k]
       air.storms = storms.map(s => ({ hours: 0, ...s }))
       drain(solve(q, u, v))
       uNew.set(u); vNew.set(v)

@@ -22,7 +22,7 @@ function match(a, b) { // 위도 20~75° 에서 남북 바람의 상관
   }
   return (ab / Math.sqrt(aa * bb)).toFixed(2)
 }
-const air = createAir(head.air, fields), named = {}
+const air = createAir(head.air, fields, { coarse: head.nino }), named = {}
 air.reset(storms())
 for (const s of air.storms) named[s.ko] = { s, off: [], v: [] }
 console.log('바람  시간: 계산 / 처음 그대로')

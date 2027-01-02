@@ -1,7 +1,7 @@
 """실시간 지구(earth.html)의 출발 상태 → public/live/earth.json, earth.bin, earth_clouds_N.webp, earth_storm.webp. 형식은 DESIGN.md "실시간 지구의 자료 규약", 자료와 검증은 reference/README.md 26번.
 
   uv run -q --no-project --with numpy --with scipy --with eccodes --with numcodecs --with pillow python -I tools/live_earth.py <임시 폴더>
-받는 것은 약 0.85GB(GFS 분석, ERA5 평년값). 이미 받은 파일은 건너뛴다. 바다는 150년을 미리 돌려 두므로(tools/live_earth_spin.mjs) 9분쯤 더 걸린다. 구름은 public/flow/earth/ 의 그림에서 따므로 tools/prepare_clouds.py 가 먼저다.
+받는 것은 약 0.85GB(GFS 분석, ERA5 평년값)와, 저장하지 않고 흘려 받는 약 6GB(엘니뇨와 라니냐의 해들, tools/live_earth_nino.py). 이미 받은 파일은 건너뛴다. 바다는 150년을 미리 돌려 두므로(tools/live_earth_spin.mjs) 9분쯤 더 걸린다. 구름은 public/flow/earth/ 의 그림에서 따므로 tools/prepare_clouds.py 가 먼저다.
 """
 import datetime, glob, json, os, re, subprocess, sys, time, urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -202,6 +202,12 @@ def main(work):
     subprocess.run(['node', ROOT + '/tools/live_earth_spin.mjs', work], check=True)
     for name, a in zip('huv', np.fromfile(work + '/spin.bin', '<f4').reshape(3, -1)): put(name, a, 'i2')
     for name, a in (('sst', warm), ('land', land), ('wet', wet.astype('f8'))): put(name, a, 'u1')
+    sys.path.insert(0, ROOT + '/tools')  # -I 는 이 폴더를 빼놓는다
+    import live_earth_nino as pacific
+    changes, births = pacific.nino(work, fetch, keep)
+    for name, a in changes.items(): put(name, a, 'i2')
+    put('births', births, 'u1')
+    head['nino'] = dict(nx=pacific.NX, ny=pacific.NY, index=pacific.INDEX, top=round(float(np.quantile(births[2][births[2] > 0], .99)), 2))  # top: 그릴 때 가장 짙게 할 값
     head['fields'] = fields
     json.dump(head, open(OUT + 'earth.json', 'w'), separators=(',', ':'), ensure_ascii=False)
     open(OUT + 'earth.bin', 'wb').write(body)

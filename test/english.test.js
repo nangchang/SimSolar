@@ -24,8 +24,8 @@ test('영어: 이름, 단위, 정보 창', () => {
 test('영어: 실시간 지구의 태풍과 바다', async () => {
   const w = await load('live/earth/words.js'), at = (lon, lat, v) => ({ kind: 'low', ko: '라가사', en: 'Ragasa', lon, lat, v })
   assert.deepEqual([at(140, 20, 60), at(-60, 27, 40), at(60, -15, 40), at(140, 20, 20), at(140, 20, 13)].map(w.kindOf), ['Typhoon', 'Hurricane', 'Cyclone', 'Tropical storm', 'Tropical depression'])
-  clean(Object.values(w.SAY), w.newName(1), w.skyRows([], 75).flat(), w.skyRows([at(140, 20, 60)], 75).flat(), [-1, 0, 1].map(warm => w.seaRows({ warm, east: 9 * warm, afloat: 3, ashore: 1 })), w.chartHtml(Array.from({ length: 500 }, (_, k) => 2 * Math.sin(k / 20))).replace(/<path[^>]*>/g, ''), w.nameOf({ kind: 'high' }))
-  clean(Object.values(w.EARTH.modes).flatMap(m => [m.intro, m.tapped, m.hint, m.rates.map(m.rateText), [m.size, ...m.sliders ?? []].filter(Boolean).map(s => [s.label, s.text(s.max), s.text(0)]), (m.choices ?? []).map(c => [c.label, c.list.map(([, t]) => t)])]), said(w.EARTH.claims), w.EARTH.credit)
+  clean(Object.values(w.SAY), [-1, 1].map(w.takenText), w.newName(1), w.skyRows([], 75).flat(), w.skyRows([at(140, 20, 60)], 75, [0, 1, 2, 3, 4].map(sea => ({ sea, lon: 140, lat: 15 }))).flat(), [0, 1, 2, 3, 4].map(sea => w.wildName({ sea, no: 2 })), [-1, 0, 1].map(warm => w.seaRows({ warm, east: 9 * warm, afloat: 3, ashore: 1 })), w.chartHtml(Array.from({ length: 500 }, (_, k) => 2 * Math.sin(k / 20))).replace(/<path[^>]*>/g, ''), w.nameOf({ kind: 'high' }))
+  clean(Object.values(w.EARTH.modes).flatMap(m => [m.intro, m.tapped, m.hint, m.rates.map(m.rateText), [m.size, ...m.sliders ?? []].filter(Boolean).map(s => [s.label, s.text(s.max), s.text(0), s.text(s.min)]), (m.choices ?? []).map(c => [c.label, c.list.map(([, t]) => t)])]), said(w.EARTH.claims), w.EARTH.credit)
 })
 test('영어: 큰 수는 만·억·조가 아니라 million·billion·trillion 으로 센다', () => {
   assert.deepEqual([1, 1000, 25000, 1.5e5, 6e7, 1.6e8, 4.567e9, 1e14, 1e15].map(words.yearsText),

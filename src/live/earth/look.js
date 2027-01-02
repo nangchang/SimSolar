@@ -73,10 +73,14 @@ export async function createLook(renderer, head, { wet }) {
   const swellData = new Float32Array(2 * sea.nx * sea.ny), swellTex = new THREE.DataTexture(swellData, sea.nx, sea.ny, THREE.RGFormat, THREE.FloatType) // 달라진 두께 × 바다, 바다
   for (let k = 0; k < wet.length; k++) swellData[2 * k + 1] = wet[k]
 
+  // ---- 태풍이 생기기 쉬운 곳 ----
+  const { nx: cx, ny: cy } = head.nino, cradleData = new Uint8Array(cx * cy), cradleTex = new THREE.DataTexture(cradleData, cx, cy, THREE.RedFormat)
+  Object.assign(cradleTex, { wrapS: THREE.RepeatWrapping, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, unpackAlignment: 1 })
+
   // ---- 그리기 ----
   const images = Array(GENS).fill(first), ages = new THREE.Vector3()
   const u = {
-    uWind: { value: windTex }, uImage: { value: images }, uTrace: { value: [] }, uAge: { value: ages }, uPart: { value: 0 }, uWater: { value: water }, uStorm: { value: storm }, uSwell: { value: swellTex },
+    uWind: { value: windTex }, uImage: { value: images }, uTrace: { value: [] }, uAge: { value: ages }, uPart: { value: 0 }, uWater: { value: water }, uStorm: { value: storm }, uSwell: { value: swellTex }, uCradle: { value: cradleTex }, uShow: { value: 0 },
     uRange: { value: new THREE.Vector2((sea.south + 90) / 180, sea.ny * sea.step / 180) }, uSea: { value: 0 }, uDim: { value: 0 }, uDay: { value: 0 }, uClock: { value: 0 }, uSun: { value: new THREE.Vector3(1, 0, 0) }, uGrain: { value: grain() },
     uWhere: { value: Array.from({ length: MOST }, () => new THREE.Vector4()) }, uWhat: { value: Array.from({ length: MOST }, () => new THREE.Vector4()) }, uMany: { value: 0 },
   }
@@ -88,8 +92,8 @@ export async function createLook(renderer, head, { wet }) {
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', /* glsl */`#include <common>
 varying vec2 vLiveUv;
 ${COMMON}
-uniform sampler2D uImage[${GENS}], uTrace[${GENS}], uWater, uStorm, uSwell;
-uniform vec3 uAge, uSun; uniform vec2 uRange; uniform float uPart, uSea, uDim, uDay, uClock; uniform int uMany;
+uniform sampler2D uImage[${GENS}], uTrace[${GENS}], uWater, uStorm, uSwell, uCradle;
+uniform vec3 uAge, uSun; uniform vec2 uRange; uniform float uPart, uSea, uDim, uDay, uClock, uShow; uniform int uMany;
 uniform vec4 uWhere[${MOST}], uWhat[${MOST}]; // 방향과 크기(라디안) / 1 태풍, -1 고기압 × 반구, 세기(0~1), 돈 시간, 눈이 메워진 정도
 uniform sampler3D uGrain; // r: 부드러운 얼룩, g: 뭉게뭉게 솟은 알갱이
 float liveNoise(vec3 p) { return textureLod(uGrain, p / 4., 0.).r; }
@@ -154,7 +158,11 @@ float skyAt(vec2 at, bool first) {
     float h = sw.x / max(sw.y, .05) * smoothstep(.0, .3, sw.y), a = clamp(abs(h) / 30., 0., 1.);
     if (vLiveUv.y > uRange.x && vLiveUv.y < uRange.x + uRange.y) diffuseColor.rgb = mix(diffuseColor.rgb, h > 0. ? mix(vec3(.55, .13, .02), vec3(1., .5, .08), a) : mix(vec3(.02, .2, .5), vec3(.3, .8, 1.), a), uSea * wetness * .85 * smoothstep(.03, .6, a));
   }
-  float veil = (1. - uSea) * (1. - .7 * uDim);
+  if (uShow > 0.) { // 태풍이 생기기 쉬운 곳
+    float a = texture2D(uCradle, vLiveUv).r;
+    diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.50, .10, .22), vec3(1., .62, .12), smoothstep(.15, .8, a)), uShow * wetness * .9 * smoothstep(.06, .45, a));
+  }
+  float veil = (1. - uSea) * (1. - .7 * uDim) * (1. - .75 * uShow);
   if (veil > 0.) {
     // 해 쪽으로 조금 간 곳이 더 높으면 그늘이고, 낮으면 햇빛을 받는 비탈이다
     float pole = max(.15, cos((vLiveUv.y - .5) * TAU / 2.)), far = mix(.0035, .0016, smoothstep(.004, .0008, fwidth(vLiveUv.y)));
@@ -205,10 +213,11 @@ float skyAt(vec2 at, bool first) {
       renderer.setClearColor(0, 1)
       loading ??= fetchNext()
     },
+    cradle(map) { for (let k = 0; k < cradleData.length; k++) cradleData[k] = Math.min(255, 255 * map[k] / head.nino.top); cradleTex.needsUpdate = true },
     swell(h, usual) { for (let k = 0; k < wet.length; k++) swellData[2 * k] = wet[k] * (h[k] - usual[k]); swellTex.needsUpdate = true },
     // part: 마지막 걸음 뒤로 지난 시간
     // day: 낮과 밤을 그리는가. sun: 해(고른 조명이면 빛)의 방향
-    update({ part, storms, view, dt, day, sun }) {
+    update({ part, storms, view, dt, day, sun, cradle }) {
       if (day && !material.emissiveMap) { material.emissiveMap = ground; material.emissive.set('#000'); material.needsUpdate = true; plain('textures/earth_night.jpg', true).then(t => { material.emissiveMap = t; material.emissive.set('#fff') }, e => console.error('밤의 불빛', e)) }
       const glide = 1 - Math.exp(-dt / .15)
       u.uTrace.value = traces.map(t => t[0].texture)
@@ -217,6 +226,7 @@ float skyAt(vec2 at, bool first) {
       const to = (x, y) => x + (y - x) * glide
       u.uSea.value = to(u.uSea.value, view === 'sea' ? 1 : 0); u.uDim.value = to(u.uDim.value, view === 'clouds' ? 0 : 1)
       if (u.uSea.value < .002) u.uSea.value = 0; else if (u.uSea.value > .998) u.uSea.value = 1
+      u.uShow.value = to(u.uShow.value, cradle ? 1 : 0); if (u.uShow.value < .002) u.uShow.value = 0
       u.uDay.value = to(u.uDay.value, day ? 1 : 0); if (u.uDay.value < .002) u.uDay.value = 0
       even.value = 1 - u.uDay.value; u.uSun.value.copy(sun); u.uClock.value = hours + part
       u.uMany.value = Math.min(MOST, storms.length)

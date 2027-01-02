@@ -88,7 +88,7 @@
 `tools/live_earth.py`가 만든다. 바다의 출발 상태는 `tools/live_earth_spin.mjs`가 `src/live/earth/sea.js`를 150년 돌려 얻는다. 행은 남쪽부터, 열은 경도 -180°부터다.
 
 - `earth.json`: 출발 시각(`startMs`), 하늘의 격자(`air`, 512×256), 바다의 격자(`sea`, 1°, 72°S~66°N), 그때 있던 태풍(`storms`: 이름, 자리, 바람 m/s, 격자에 둘 강풍 반지름 km), 구름 그림의 수(`clouds`), 태풍 그림의 반지름(`stampKm`), 그리고 `fields`.
-- `earth.bin`: `fields`에 적힌 차례로 이어 붙인 정수. 항목은 `[이름, 형식, 배, 처음, 개수]`이고 값 = 정수 × 배 + 처음이다. `start`, `climate`(출발과 9월 평년의 회전, 1e-5/s), `tx`, `ty`(바람이 바다를 끄는 힘, N/m²), `h`, `u`, `v`(바다의 출발 상태. m, m/s)는 int16, `sst`(°C), `land`, `wet`은 uint8이다. 읽는 것은 `src/live/earth/data.js`.
+- `earth.bin`: `fields`에 적힌 차례로 이어 붙인 정수. 항목은 `[이름, 형식, 배, 처음, 개수]`이고 값 = 정수 × 배 + 처음이다. `start`, `climate`(출발과 9월 평년의 회전, 1e-5/s), `tx`, `ty`(바람이 바다를 끄는 힘, N/m²), `h`, `u`, `v`(바다의 출발 상태. m, m/s)는 int16, `sst`(°C), `land`, `wet`은 uint8이다. 이어서 3° 격자(`nino`의 `nx`×`ny`)의 `shearU`, `shearV`(8~10월 평년의 200hPa 바람에서 850hPa 바람을 뺀 것, m/s), `ninoShearU`, `ninoShearV`, `ninoSst`, `ninoCurl`(동태평양 수온 1°C마다 시어, 열대 평균보다 더 더워진 수온, 태풍을 미는 바람의 회전이 달라지는 만큼)이 int16, `births`(태풍이 생기기 쉬운 정도. `nino.index`의 수온마다 한 장)가 uint8이다. `nino.top`은 그 지도를 그릴 때 가장 짙게 할 값이다. 읽는 것은 `src/live/earth/data.js`.
 - `earth_clouds_<번호>.webp`: 하루 간격의 구름 그림(2048×1024). 계산 속의 태풍은 실제와 다른 데로 가므로 그림 속의 태풍은 다른 날의 구름으로 지웠다.
 - `earth_storm.webp`: 태풍의 구름(라가사, 512×512). 눈이 한가운데다.
 
@@ -233,7 +233,8 @@
 | `src/live/sun/flux.js` | `createFlux(head, seed)` → `{ advance(days), add(groups), field(), mean(from, to), reset() }`. 표면 자속 수송 모형. 자전, 극 쪽 흐름, 확산이 위도에만 달려 있어 경도 파수마다 따로 풀린다. 위도는 음해법이라 극에서도 안정하고, 흐름과 확산을 칸 사이의 유량으로 적어 알짜 자속이 새지 않는다 · `emerge(since, days, random)` 새 흑점 무리 · `driftAt`, `flowAt`, `spotNumber`, `spanOf`. three.js와 DOM을 쓰지 않아 `test/live-sun.test.js`가 그대로 돌려 본다 |
 | `src/live/sun/look.js` | `createLook(head)`. 자기장의 세기에 잔무늬를 곱해 문턱을 넘은 곳을 흑점으로 칠한다. 흑점의 목록을 따로 두지 않으므로, 자기장이 흩어지면 흑점도 저절로 사라진다. 잔무늬 두 벌을 12일마다 번갈아 새로 골라 차등 자전에 늘어지지 않게 한다. 셰이더 조각은 `src/sunglsl.js`를 본 화면의 태양과 함께 쓴다 |
 | `src/live/sun/main.js` | 태양의 연결. 1초에 20걸음만 풀고 그 사이는 셰이더가 두 걸음을 섞는다. 한 걸음의 길이는 고른 빠르기에 따라 다르다 |
-| `src/live/earth/air.js` | `createAir(head, fields)` → `{ step(), work(share), add(storm), reset(storms), storms, u, v, q, at(field, lon, lat), sstAt, landAt, warm, whole }`. 구면의 순압 와도 방정식. 태풍은 바깥 소용돌이만 격자에 두고 자리와 세기는 따로 센다. CPU로 풀고 한 걸음(30분, 여기서 17ms)을 `work`가 여러 프레임에 나눈다 · `strengthen`, `limitOf` 태풍의 세기 |
+| `src/live/earth/air.js` | `createAir(head, fields)` → `{ step(), work(share), add(storm), reset(storms), storms, u, v, q, at(field, lon, lat), sstAt, landAt, shearAt, warm, whole, nino }`. 구면의 순압 와도 방정식. 태풍은 바깥 소용돌이만 격자에 두고 자리와 세기는 따로 센다. CPU로 풀고 한 걸음(30분, 여기서 17ms)을 `work`가 여러 프레임에 나눈다 · `strengthen`, `limitOf` 태풍의 세기 |
+| `src/live/earth/births.js` | `createBirths(head.nino, maps)` → `{ set(nino), step(hours, storms, fits), reset(), map, all }`. 태풍이 저절로 생기는 자리와 때를 지도에서 확률로 뽑는다 · `seaOf` 어느 바다인가 |
 | `src/live/earth/sea.js` | `createSea(head, fields)` → `{ step(), blow(trade, westerly), velocity(lon, lat, out), mean(...), isSea, reset(), h, days, coupled, warm, log }`. 따뜻한 윗물 한 층과 바람에 직접 끌리는 얇은 겉물. 한 걸음은 두 시간. `coupled`면 하루에 한 번 동태평양의 수온(`warm`)을 셈해 가운데 태평양의 바람을 바꾼다(엘니뇨). 둘 다 three.js와 DOM을 쓰지 않아 `test/live-earth.test.js`와 `tools/live_earth_check.mjs`가 그대로 돌린다 |
 | `src/live/earth/look.js` | `createLook(renderer, head, fields)` → `{ mesh, glow, step(air, hours), reset(air), swell(h, usual), update(...) }`. 구름은 목성처럼 그림을 옮기지 않고 흘러온 거리를 옮겨 세 세대를 섞는다. 한 세대는 하루 반만 산다(더 살면 실처럼 늘어난다). 그림보다 잔 결은 3차원 잡음(`grain.js`)을 다섯 시간씩만 흘려 얹고, 해 쪽으로 조금 간 곳과 높이를 견줘 그늘을 만든다. 낮과 밤은 `day`와 해의 방향 `sun`으로 그린다. 중심 가까이의 거리는 `acos`가 아니라 현으로 구한다(`acos`는 오차가 커서 태풍의 눈이 사라진다) |
 | `src/live/earth/drift.js` | `createDrift(...)` 흐름에 실려 가는 줄기(바람, 해류), `createDots(...)` 점(부표, 태풍이 지나온 자리), `carry(at, flow, hours)` |
@@ -291,7 +292,7 @@
   - 달을 만든 충돌은 따로 돌린 입자 유체 계산 하나를 재생한다. 완전 병합 계산에서는 달이 생기지 않으므로 거기서는 때와 두 천체의 질량(글과 장면의 크기)만 가져온다. 계산은 충돌 9시간 뒤에 끝나고, 그 뒤에는 원반의 입자가 그때의 궤도를 돌다가 정해 둔 때에 작은 위성과 달로 뭉친다. 궤도가 둥글어지는 빠르기와 뭉치는 때는 보기용이다. 입자 하나가 약 300km라 그대로 이으면 겉이 물처럼 매끈하다. 그래서 식은 껍질과 틈, 뜯긴 가장자리, 잔 파편과 증기를 보기용으로 더한다. 움직임은 바꾸지 않는다.
   - 자료를 받지 못하거나 소수로 된 그림(HalfFloat)에 그릴 수 없는 기기에서는 입자 없이 두 천체와 달만 그린다.
 - 실시간 태양: 표면을 지나는 자기장 하나만 푼다. 카링턴 좌표에서 보므로 자전은 보이지 않고 위도마다의 차이만 보인다. 새 흑점 무리는 평균 주기의 통계에서 뽑은 것이라 예보가 아니고, 주기의 길이는 늘 11년이다. 한 번에 통째로 솟는다. 흑점의 모양, 자기장 화면의 그물 무늬, 가장자리의 밝은 무늬, 멈춰 있는 쌀알무늬는 보기용이다.
-- 실시간 지구: 대기를 한 층으로 보고 바람의 소용돌이만 푼다. 온도, 습기, 비, 산맥, 계절이 없다. 낮과 밤은 그림일 뿐 날씨를 바꾸지 않는다. 중위도의 저기압이 온도 차이에서 얻는 힘이 없으므로, 출발한 때보다 약해진 만큼 있는 소용돌이를 키워 준다. 태풍의 세기는 수온과 육지만으로 정하고, 바람의 위아래 차이(시어)는 보지 않는다. 바다는 1° 격자의 한 층이라 좁은 해류가 실제보다 느리고, 얕은 바다의 깊이와 소용돌이가 없다. 엘니뇨의 되먹임은 수온 하나와 정해 둔 바람 무늬로 만든 것이고, 주기가 실제와 비슷하도록 값을 골랐다. 구름 보기의 하늘과 해류 보기의 바다는 서로 영향을 주지 않는다. 방법과 실제와 견준 값은 [reference/README.md](reference/README.md) 26번에 있다.
+- 실시간 지구: 대기를 한 층으로 보고 바람의 소용돌이만 푼다. 온도, 습기, 비, 산맥, 계절이 없다. 낮과 밤은 그림일 뿐 날씨를 바꾸지 않는다. 중위도의 저기압이 온도 차이에서 얻는 힘이 없으므로, 출발한 때보다 약해진 만큼 있는 소용돌이를 키워 준다. 태풍의 세기는 수온과 육지만으로 정하고, 바람의 위아래 차이(시어)는 8~10월 평년값으로만 본다. 바다는 1° 격자의 한 층이라 좁은 해류가 실제보다 느리고, 얕은 바다의 깊이와 소용돌이가 없다. 엘니뇨의 되먹임은 수온 하나와 정해 둔 바람 무늬로 만든 것이고, 주기가 실제와 비슷하도록 값을 골랐다. 구름 보기의 하늘은 바다의 엘니뇨를 받지만(보기를 바꿀 때 한 번), 바다는 하늘의 태풍을 받지 않는다. 방법과 실제와 견준 값은 [reference/README.md](reference/README.md) 26번에 있다.
 - 플라스마(MHD)나 3차원 대기는 풀지 않는다.
 
 ## 실시간 화면의 다음 후보
@@ -305,6 +306,6 @@
 | 태양의 쌀알무늬 | 일부만 | 없음 | 좁은 영역의 대류 계산. 표면에 수백만 개라 전체는 풀 수 없다 | 가까이서 끓는 표면 |
 
 - 목성과 토성에 더할 것: 풍속 바꾸기, 대적점 없애기, 혜성 떨어뜨리기.
-- 지구에 더할 것: 산맥, 계절, 엘니뇨에 따라 달라지는 태풍.
+- 지구에 더할 것: 산맥, 계절.
 - 태양에 더할 것: 위도와 시간으로 편 자기장 그림(나비 그림), 주기의 세기 바꾸기.
 - 암석 행성과 위성은 표면에 흐르는 것이 없어 뺐다.
